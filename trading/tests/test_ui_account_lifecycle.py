@@ -181,3 +181,21 @@ class AccountLifecycleTests(TestCase):
         settings_obj = SystemSettings.get_settings()
         self.assertEqual(settings_obj.target_portfolio_id, book.id)
         self.assertFalse(settings_obj.auto_trading_enabled)
+
+    # ---- unconfirmed broker connection (#321) -------------------------
+
+    def test_unconfirmed_connection_shows_a_warning_not_a_success(self):
+        book = self._book(name="Unvalued Book", sync_status="PARTIAL")
+        body = self.client.get(
+            reverse("ui:account", args=[book.id]) + "?connected=1&unconfirmed=1"
+        ).content.decode()
+        self.assertIn("broker balance could not be read", body)
+        self.assertNotIn("This book is now the target portfolio", body)
+
+    def test_confirmed_connection_still_shows_the_success_flash(self):
+        book = self._book(name="Valued Book")
+        body = self.client.get(
+            reverse("ui:account", args=[book.id]) + "?connected=1"
+        ).content.decode()
+        self.assertIn("This book is now the target portfolio", body)
+        self.assertNotIn("broker balance could not be read", body)

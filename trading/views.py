@@ -1430,10 +1430,16 @@ def snaptrade_callback(request):
                     total_equity = float(balance_data.get('total', 0) or total_cash)
         except Exception as bal_err:
             logger.warning(f"Failed to fetch account balance directly: {bal_err}")
-            
-        if total_cash <= 0 and total_equity <= 0:
-            total_cash = 100000.0
-            total_equity = total_cash
+
+        # #321: never invent a balance.  A failed or empty balance lookup used
+        # to fall through to a fabricated $100,000 book, which then became the
+        # target portfolio with execution_mode="broker".  A book we could not
+        # value is created at $0, flagged PARTIAL, and is NOT armed as the
+        # target: the user has to see it and fix the connection first.
+        balance_confirmed = total_cash > 0 or total_equity > 0
+        if not balance_confirmed:
+            total_cash = 0.0
+            total_equity = 0.0
         elif total_equity <= 0:
             total_equity = total_cash
             
@@ -1454,7 +1460,14 @@ def snaptrade_callback(request):
             snaptrade_user_id=user_id,
             snaptrade_account_id=account_id,
             snaptrade_user_secret=user_secret,
-            is_active=True
+            is_active=True,
+            sync_status="OK" if balance_confirmed else "PARTIAL",
+            broker_sync_error=(
+                ""
+                if balance_confirmed
+                else "Broker balance could not be read at connection time; "
+                "the book was created at $0 and is not the target portfolio."
+            ),
         )
         logger.info(f"Portfolio created successfully: {portfolio.id} - {portfolio.name}")
         from trading.services.portfolio_restorer import save_portfolio_snapshot
@@ -1463,9 +1476,13 @@ def snaptrade_callback(request):
         # Safety: Disable auto_trading_enabled globally upon new live account connection
         sys_settings = SystemSettings.get_settings()
         sys_settings.auto_trading_enabled = False
-        sys_settings.target_portfolio = portfolio
-        sys_settings.execution_mode = "broker"
-        sys_settings.save(update_fields=['auto_trading_enabled', 'target_portfolio', 'execution_mode'])
+        if balance_confirmed:
+            sys_settings.target_portfolio = portfolio
+            sys_settings.execution_mode = "broker"
+            sys_settings.save(update_fields=['auto_trading_enabled', 'target_portfolio', 'execution_mode'])
+        else:
+            # An unvalued book must not become the engine's target.
+            sys_settings.save(update_fields=['auto_trading_enabled'])
         
         # Synchronize positions from SnapTrade immediately
         try:
@@ -1483,10 +1500,11 @@ def snaptrade_callback(request):
         
         brokerage_name = (portfolio_data.get('selected_brokerage') or 'Brokerage').title()
         logger.info(
-            "SnapTrade connection complete: portfolio %s (%s, cash %.2f, equity %.2f)",
-            portfolio.id, brokerage_name, total_cash, total_equity,
+            "SnapTrade connection complete: portfolio %s (%s, cash %.2f, equity %.2f, confirmed=%s)",
+            portfolio.id, brokerage_name, total_cash, total_equity, balance_confirmed,
         )
-        return redirect(f"{reverse('ui:account', args=[portfolio.id])}?connected=1")
+        suffix = "connected=1" if balance_confirmed else "connected=1&unconfirmed=1"
+        return redirect(f"{reverse('ui:account', args=[portfolio.id])}?{suffix}")
         
     except Exception as e:
         logger.exception("SnapTrade callback handling error")

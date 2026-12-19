@@ -56,6 +56,38 @@ class _FakeSnapTrade:
         _FakeSnapTrade.instance = self
 
 
+class _FakeAccountInfoNoBalance:
+    """The balance endpoint raises, and the account carries no balance summary."""
+
+    def list_user_accounts(self, **kwargs):
+        return SimpleNamespace(body=[{"id": "acct-no-balance"}])
+
+    def get_user_account_balance(self, **kwargs):
+        raise RuntimeError("balance endpoint unavailable")
+
+
+class _FakeAccountInfoZeroBalance:
+    """The balance endpoint answers, but with zero cash and zero equity."""
+
+    def list_user_accounts(self, **kwargs):
+        return SimpleNamespace(body=[{"id": "acct-zero-balance"}])
+
+    def get_user_account_balance(self, **kwargs):
+        return SimpleNamespace(body=[{"cash": 0.0}])
+
+
+class _FakeSnapTradeNoBalance(_FakeSnapTrade):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account_information = _FakeAccountInfoNoBalance()
+
+
+class _FakeSnapTradeZeroBalance(_FakeSnapTrade):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account_information = _FakeAccountInfoZeroBalance()
+
+
 class SnapTradeOAuthStateTests(TestCase):
     def setUp(self):
         self.settings = SystemSettings.get_settings()
@@ -78,9 +110,9 @@ class SnapTradeOAuthStateTests(TestCase):
             timeout=600,
         )
 
-    def _callback(self, query):
+    def _callback(self, query, snaptrade_cls=None):
         with (
-            patch("snaptrade_client.SnapTrade", _FakeSnapTrade),
+            patch("snaptrade_client.SnapTrade", snaptrade_cls or _FakeSnapTrade),
             patch("trading.services.portfolio_restorer.save_portfolio_snapshot"),
             patch(
                 "trading.services.snaptrade_client.get_trading_executor",
@@ -148,6 +180,65 @@ class SnapTradeOAuthStateTests(TestCase):
         self.assertEqual(self.settings.target_portfolio_id, portfolio.id)
         self.assertEqual(self.settings.execution_mode, "broker")
         self.assertIsNone(cache.get(f"snaptrade_oauth_{state}"))
+
+    def test_callback_does_not_fabricate_cash_when_balance_lookup_fails(self):
+        # #321: a failed balance lookup used to invent a $100,000 book and arm
+        # it as the target portfolio with execution_mode="broker".
+        state = "no-balance-state"
+        session = self.client.session
+        session["snaptrade_oauth_state"] = state
+        session["snaptrade_user_id"] = "no-balance-user"
+        session["snaptrade_user_secret"] = "no-balance-secret"
+        session["portfolio_creation_data"] = {
+            "name": "No Balance Portfolio",
+            "description": "connected",
+            "selected_brokerage": "ALPACA",
+        }
+        session.save()
+
+        response = self._callback(f"?state={state}", _FakeSnapTradeNoBalance)
+
+        portfolio = Portfolio.objects.get(snaptrade_user_id="no-balance-user")
+        self.assertEqual(portfolio.initial_cash, Decimal("0"))
+        self.assertEqual(portfolio.current_cash, Decimal("0"))
+        self.assertEqual(portfolio.total_value, Decimal("0"))
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertTrue(portfolio.broker_sync_error)
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.target_portfolio)
+        self.assertEqual(self.settings.execution_mode, "paper")
+        self.assertFalse(self.settings.auto_trading_enabled)
+        self.assertEqual(
+            response["Location"],
+            f"/accounts/{portfolio.id}/?connected=1&unconfirmed=1",
+        )
+
+    def test_callback_does_not_treat_zero_balance_as_100k(self):
+        state = "zero-balance-state"
+        session = self.client.session
+        session["snaptrade_oauth_state"] = state
+        session["snaptrade_user_id"] = "zero-balance-user"
+        session["snaptrade_user_secret"] = "zero-balance-secret"
+        session["portfolio_creation_data"] = {
+            "name": "Zero Balance Portfolio",
+            "description": "connected",
+            "selected_brokerage": "ALPACA",
+        }
+        session.save()
+
+        response = self._callback(f"?state={state}", _FakeSnapTradeZeroBalance)
+
+        portfolio = Portfolio.objects.get(snaptrade_user_id="zero-balance-user")
+        self.assertEqual(portfolio.initial_cash, Decimal("0"))
+        self.assertEqual(portfolio.total_value, Decimal("0"))
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.target_portfolio)
+        self.assertEqual(self.settings.execution_mode, "paper")
+        self.assertEqual(
+            response["Location"],
+            f"/accounts/{portfolio.id}/?connected=1&unconfirmed=1",
+        )
 
     def test_state_keyed_cache_cannot_resurrect_broker_credentials(self):
         # #105: even a cache entry keyed by the correct state must not be

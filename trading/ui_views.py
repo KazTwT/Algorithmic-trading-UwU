@@ -990,6 +990,14 @@ def account(request, portfolio_id: int):
                 "Brokerage connected. This book is now the target portfolio; "
                 "auto-trading stays off until you turn it on."
                 if request.GET.get("connected") == "1"
+                and request.GET.get("unconfirmed") != "1"
+                else ""
+            ),
+            "flash_warn": (
+                "Brokerage connected, but the broker balance could not be read. "
+                "This book was created at $0 and is not the target portfolio \u2014 "
+                "reconnect or sync it before trading."
+                if request.GET.get("unconfirmed") == "1"
                 else ""
             ),
         }
