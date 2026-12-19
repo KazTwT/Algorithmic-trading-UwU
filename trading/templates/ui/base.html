@@ -31,7 +31,9 @@
   }
   if (t === 'light' || t === 'dark') r.setAttribute('data-theme', t);
   try {
-    if (localStorage.getItem('instrument-dev') === '0') r.setAttribute('data-dev', 'off');
+    var dv = localStorage.getItem('instrument-dev');
+    if (dv === '0') r.setAttribute('data-dev', 'off');
+    else if (dv === '1') r.setAttribute('data-dev', 'on');
     if (localStorage.getItem('instrument-eli5') === '1') r.setAttribute('data-eli5', 'on');
   } catch (e) {}
 })();

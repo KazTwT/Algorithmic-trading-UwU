@@ -194,12 +194,12 @@
           <div class="row">
             <div class="row-main">
               <div class="row-t">Execution mode</div>
-              <div class="row-s">Auto sends orders straight to the broker. Manual queues them for
-                approval.</div>
+              <div class="row-s">Paper fills against the local ledger. Broker sends orders to the
+                connected account.</div>
             </div>
             <select class="select" name="execution_mode" aria-label="Execution mode">
-              <option value="auto" {% if settings.execution_mode == 'auto' %}selected{% endif %}>Auto</option>
-              <option value="manual" {% if settings.execution_mode == 'manual' %}selected{% endif %}>Manual</option>
+              <option value="paper" {% if settings.execution_mode == 'paper' %}selected{% endif %}>Paper</option>
+              <option value="broker" {% if settings.execution_mode == 'broker' %}selected{% endif %}>Broker</option>
             </select>
           </div>
           <div class="row">
@@ -230,9 +230,10 @@
               <div class="row-s">Whether orders may be routed to the overnight session.</div>
             </div>
             <select class="select" name="overnight_execution_mode" aria-label="Overnight execution mode">
-              <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off</option>
-              <option value="entry_only" {% if settings.overnight_execution_mode == 'entry_only' %}selected{% endif %}>Entry only</option>
-              <option value="both" {% if settings.overnight_execution_mode == 'both' %}selected{% endif %}>Entry and exit</option>
+              <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off (regular session only)</option>
+              <option value="exits_only" {% if settings.overnight_execution_mode == 'exits_only' %}selected{% endif %}>Exits only</option>
+              <option value="guarded" {% if settings.overnight_execution_mode == 'guarded' %}selected{% endif %}>Guarded (entries + exits)</option>
+              <option value="guarded_entries" {% if settings.overnight_execution_mode == 'guarded_entries' %}selected{% endif %}>Guarded entries (buy only)</option>
             </select>
           </div>
           <div class="row">
@@ -437,10 +438,10 @@
                 history and never touches a real account.</div>
             </div>
             <button type="button" class="switch" role="switch"
-                    aria-checked="{{ settings.developer_mode|yesno:'true,false' }}"
+                    aria-checked="{% if pref_dev == 'on' %}true{% else %}false{% endif %}"
                     data-switch="developer_mode" aria-label="Show developer tools"></button>
             <input type="hidden" name="developer_mode"
-                   value="{% if settings.developer_mode %}on{% endif %}">
+                   value="{% if pref_dev == 'on' %}on{% endif %}">
           </div>
         </div>
       </section>

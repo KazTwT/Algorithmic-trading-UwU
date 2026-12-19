@@ -160,7 +160,7 @@
                   <td class="num">
                     <button type="button" class="btn btn-ghost btn-sm"
                             data-post="{% url 'trading:liquidate_all_positions' portfolio.id %}"
-                            data-confirm="Liquidate the whole book, not just {{ pos.stock.ticker }}?">Sell</button>
+                            data-confirm="Liquidate the whole book, not just {{ pos.stock.ticker }}?">Sell all</button>
                   </td>
                 </tr>
                 {% empty %}

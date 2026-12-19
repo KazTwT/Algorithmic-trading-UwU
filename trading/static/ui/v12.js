@@ -88,12 +88,20 @@ window.__savePref = function (key, value) {
 /* ---------- 1b. developer tools --------------------------------------------
    The Simulator is a dev tool, so it is opt-in. The markup ships with
    data-dev="on" (the showcase default); a stored "off" hides every
-   [data-dev-only] node via CSS. The Settings switch writes the same key. */
+   [data-dev-only] node via CSS. The Settings switch writes the same key.
+   localStorage is authoritative in both directions, so turning the switch
+   back on is not undone by a stale "0" on the next load. */
 (function () {
   var root = document.documentElement;
-  var off = false;
-  try { off = localStorage.getItem('instrument-dev') === '0'; } catch (e) {}
-  if (off) root.setAttribute('data-dev', 'off');
+  var stored = null;
+  try { stored = localStorage.getItem('instrument-dev'); } catch (e) {}
+  if (stored === '0') root.setAttribute('data-dev', 'off');
+  else if (stored === '1') root.setAttribute('data-dev', 'on');
+  window.__setDev = function (next) {
+    root.setAttribute('data-dev', next ? 'on' : 'off');
+    try { localStorage.setItem('instrument-dev', next ? '1' : '0'); } catch (e) {}
+    if (window.__savePref) window.__savePref('dev', !!next);
+  };
 })();
 
 /* ---------- 1c. explain like I'm 5 -----------------------------------------
@@ -432,7 +440,8 @@ window.fmtPct = function (v, dp) {
       if (hidden) hidden.value = on ? 'on' : '';
       if (name === 'eli5' && window.__setEli5) window.__setEli5(on);
       if (name === 'developer_mode') {
-        document.documentElement.setAttribute('data-dev', on ? 'on' : 'off');
+        if (window.__setDev) window.__setDev(on);
+        else document.documentElement.setAttribute('data-dev', on ? 'on' : 'off');
       }
     });
   });

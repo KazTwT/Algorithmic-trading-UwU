@@ -131,6 +131,7 @@ class DeskSellButtonTests(DeskTestCase):
         url = reverse("trading:liquidate_all_positions", args=[self.portfolio.pk])
         self.assertIn(f'data-post="{url}"', html)
         self.assertIn("Liquidate the whole book, not just QQQ?", html)
+        self.assertIn(">Sell all</button>", html)
 
     def test_sell_button_is_disabled_without_a_position(self):
         html = self._desk()
