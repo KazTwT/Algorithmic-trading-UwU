@@ -86,7 +86,7 @@ window.EquityChart = function (opts) {
   var MONEY = opts.money !== false;
   var NTICK = opts.ticks || 4;
   var NS = 'http://www.w3.org/2000/svg';
-  if (!chart || !svg || !EQ || !EQ.length) return { draw: function () {}, redraw: function () {} };
+  if (!chart || !svg || !EQ || !EQ.length) return { draw: function () {}, redraw: function () {}, setData: function () {} };
 
   /* round tick values so the axis reads $97,500 not $96,961 */
   function niceTicks(lo, hi, n) {
@@ -185,6 +185,16 @@ window.EquityChart = function (opts) {
     chart._iw = iw; chart._w = w;
   }
 
+  /* Swap the series in place (the range tabs on the desk hero use this) and
+     redraw.  The resize observer and the mousemove handler read EQ/DATES from
+     this closure, so they follow the new data without being re-bound. */
+  function setData(values, dates) {
+    if (!values || values.length < 2) return;
+    EQ = values;
+    DATES = dates || [];
+    draw();
+  }
+
   draw();
   new ResizeObserver(draw).observe(chart);
 
@@ -208,7 +218,7 @@ window.EquityChart = function (opts) {
     chart.addEventListener('mouseleave', function () { chart.classList.remove('hovering'); });
   }
 
-  return { draw: draw, redraw: draw };
+  return { draw: draw, redraw: draw, setData: setData };
 };
 
 /* ---------- 3. helpers ---------------------------------------------------- */

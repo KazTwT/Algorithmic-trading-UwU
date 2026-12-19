@@ -318,7 +318,13 @@ def prefs(request):
 # ---------------------------------------------------------------------------
 
 
-def _equity_series(portfolio, limit: int = 120):
+# One trading year of sessions.  The desk hero's 1Y range tab needs a year of
+# points to slice, and the annualised/max-drawdown figures read better over a
+# full year than over the six months a 120-point cap allowed.
+_EQUITY_SERIES_LIMIT = 252
+
+
+def _equity_series(portfolio, limit: int = _EQUITY_SERIES_LIMIT):
     """Real equity history for the hero chart, oldest first.
 
     ``EquitySnapshot`` is the broker-truth series; ``PerformanceMetric`` is the

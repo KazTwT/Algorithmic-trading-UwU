@@ -40,11 +40,11 @@
           </div>
         </div>
         <div class="seg" role="tablist" aria-label="Chart range">
-          <button role="tab" aria-selected="false">1M</button>
-          <button role="tab" aria-selected="false">3M</button>
-          <button role="tab" aria-selected="false">6M</button>
-          <button role="tab" aria-selected="false">1Y</button>
-          <button role="tab" aria-selected="true" class="on">All</button>
+          <button role="tab" aria-selected="false" data-range="1M">1M</button>
+          <button role="tab" aria-selected="false" data-range="3M">3M</button>
+          <button role="tab" aria-selected="false" data-range="6M">6M</button>
+          <button role="tab" aria-selected="false" data-range="1Y">1Y</button>
+          <button role="tab" aria-selected="true" class="on" data-range="all">All</button>
         </div>
       </div>
 
@@ -205,13 +205,40 @@
   const base = read('eq-base');
   if (values.length < 2) return;
 
+  const svg = document.getElementById('svg');
   const ec = EquityChart({
     chart: document.getElementById('chart'),
-    svg:   document.getElementById('svg'),
+    svg,
     tip:   document.getElementById('tip'),
     values, base, dates,
   });
   window.__redrawChart = ec.redraw;
+
+  /* Range tabs slice the same series by date.  A range wider than the data
+     shows everything; a range narrower than two points keeps the last two so
+     the line still has something to draw. */
+  const DAYS = { '1M': 30, '3M': 91, '6M': 182, '1Y': 365 };
+  const tabs = Array.from(document.querySelectorAll('.seg [data-range]'));
+  const slice = range => {
+    const days = DAYS[range];
+    if (!days) return { values, dates };
+    const cutoff = dates[dates.length - 1].getTime() - days * 86400000;
+    let i = 0;
+    while (i < dates.length && dates[i].getTime() < cutoff) i++;
+    if (dates.length - i < 2) i = Math.max(0, dates.length - 2);
+    return { values: values.slice(i), dates: dates.slice(i) };
+  };
+  tabs.forEach(btn => btn.addEventListener('click', () => {
+    tabs.forEach(b => {
+      const on = b === btn;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const s = slice(btn.dataset.range);
+    ec.setData(s.values, s.dates);
+    svg.setAttribute('aria-label',
+      'Equity, ' + btn.textContent.trim() + ', ' + s.values.length + ' sessions');
+  }));
 })();
 </script>
 {% endblock %}
