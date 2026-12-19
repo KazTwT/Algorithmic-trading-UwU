@@ -87,39 +87,52 @@ def _required_sessions(start: date, end: date) -> List[date]:
     return sessions
 
 
+def _ticker_is_stale(row: Dict[str, Any], expected_iso: str) -> bool:
+    last = row.get("last")
+    return (
+        int(row.get("rows") or 0) < MIN_HISTORY_ROWS
+        or last is None
+        or str(last) < expected_iso
+        # A newer partial bar can hide the fact that the completed session
+        # itself is missing.  Check for that date explicitly instead of
+        # trusting MAX(date) alone.
+        or not row.get("expected_present", True)
+        or int(row.get("missing_adjusted") or 0) > 0
+        or int(row.get("invalid_close") or 0) > 0
+        # A gap *inside* the SMA200/vol20 window shifts the indicators
+        # without changing the first/last row, so row counts alone cannot
+        # detect it.
+        or int(row.get("missing_sessions") or 0) > 0
+        # A present bar with unknown/extended/overnight provenance is
+        # dropped by the engine, shifting the SMA200 window.  Treat it as
+        # stale so the auto-repair re-fetches and stamps the session.
+        or int(row.get("unverified_recent") or 0) > 0
+    )
+
+
+def stale_tickers(
+    diagnostics: Optional[Dict[str, Dict[str, Any]]] = None,
+    expected: Optional[date] = None,
+) -> List[str]:
+    """The V10 funds that lack a session the indicators can read."""
+
+    diag = diagnostics or history_diagnostics()
+    expected_day = expected or expected_decision_session()
+    expected_iso = expected_day.isoformat()
+    return [
+        ticker
+        for ticker in HISTORY_TICKERS
+        if _ticker_is_stale(diag.get(ticker) or {}, expected_iso)
+    ]
+
+
 def history_is_stale(
     diagnostics: Optional[Dict[str, Dict[str, Any]]] = None,
     expected: Optional[date] = None,
 ) -> bool:
     """True when any V10 fund lacks a session the indicators can read."""
 
-    diag = diagnostics or history_diagnostics()
-    expected_day = expected or expected_decision_session()
-    expected_iso = expected_day.isoformat()
-    for ticker in HISTORY_TICKERS:
-        row = diag.get(ticker) or {}
-        last = row.get("last")
-        if (
-            int(row.get("rows") or 0) < MIN_HISTORY_ROWS
-            or last is None
-            or str(last) < expected_iso
-            # A newer partial bar can hide the fact that the completed session
-            # itself is missing.  Check for that date explicitly instead of
-            # trusting MAX(date) alone.
-            or not row.get("expected_present", True)
-            or int(row.get("missing_adjusted") or 0) > 0
-            or int(row.get("invalid_close") or 0) > 0
-            # A gap *inside* the SMA200/vol20 window shifts the indicators
-            # without changing the first/last row, so row counts alone cannot
-            # detect it.
-            or int(row.get("missing_sessions") or 0) > 0
-            # A present bar with unknown/extended/overnight provenance is
-            # dropped by the engine, shifting the SMA200 window.  Treat it as
-            # stale so the auto-repair re-fetches and stamps the session.
-            or int(row.get("unverified_recent") or 0) > 0
-        ):
-            return True
-    return False
+    return bool(stale_tickers(diagnostics, expected))
 
 
 def history_diagnostics(
@@ -484,6 +497,7 @@ __all__ = [
     "ensure_v10_history",
     "history_diagnostics",
     "history_is_stale",
+    "stale_tickers",
     "refresh_v10_history_if_stale",
     "start_v10_history_refresh_thread",
     "stop_v10_history_refresh_thread",

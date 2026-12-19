@@ -104,6 +104,21 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
             defaults={"name": "NVIDIA Corp", "is_active": True},
         )
 
+        # #322: the health probe now degrades on a missing V10.1 decision
+        # history.  These tests are about the watchdog/health contract, not
+        # history readiness, so pretend the four-fund history is fresh.
+        v10_patch = patch(
+            "trading.services.watchdog._v10_history_health",
+            return_value={
+                "expected_session": "2026-12-16",
+                "stale": False,
+                "stale_tickers": [],
+                "tickers": {},
+            },
+        )
+        v10_patch.start()
+        self.addCleanup(v10_patch.stop)
+
     def tearDown(self):
         from django.core.cache import cache
         from trading.services.watchdog import stop_watchdog

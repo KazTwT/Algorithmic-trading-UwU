@@ -42,6 +42,20 @@ class BrokerSyncHealthTests(TestCase):
         watchdog_patch.start()
         self.addCleanup(watchdog_patch.stop)
 
+        # #322: these tests are about broker sync, not V10 history readiness.
+        # Pretend the four-fund history is fresh so the new gate stays quiet.
+        v10_patch = patch(
+            "trading.services.watchdog._v10_history_health",
+            return_value={
+                "expected_session": "2026-12-16",
+                "stale": False,
+                "stale_tickers": [],
+                "tickers": {},
+            },
+        )
+        v10_patch.start()
+        self.addCleanup(v10_patch.stop)
+
     def test_fresh_broker_sync_is_healthy(self):
         health = check_system_health()
 

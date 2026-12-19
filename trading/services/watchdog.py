@@ -546,6 +546,51 @@ def stop_watchdog(timeout: float = 2.0) -> None:
             _watchdog_instance = None
 
 
+def _v10_history_health() -> Optional[Dict[str, Any]]:
+    """Redacted V10.1 decision-history readiness for the health probe (#322).
+
+    The host refuses to plan when the four-fund history is missing, stale or
+    unverified, but the probe stayed green.  Report ticker + stale flag only
+    (no prices) so a status-code probe can see a blocked strategy.
+    """
+
+    try:
+        from trading.services.market_calendar import expected_decision_session
+        from trading.services.v10_history import (
+            HISTORY_TICKERS,
+            history_diagnostics,
+            stale_tickers,
+        )
+
+        expected_day = expected_decision_session()
+        diag = history_diagnostics(expected=expected_day)
+        stale = stale_tickers(diag, expected=expected_day)
+        return {
+            "expected_session": expected_day.isoformat(),
+            "stale": bool(stale),
+            "stale_tickers": stale,
+            "tickers": {
+                ticker: {
+                    "rows": int((diag.get(ticker) or {}).get("rows") or 0),
+                    "last": (diag.get(ticker) or {}).get("last"),
+                    "expected_present": bool(
+                        (diag.get(ticker) or {}).get("expected_present")
+                    ),
+                    "missing_sessions": int(
+                        (diag.get(ticker) or {}).get("missing_sessions") or 0
+                    ),
+                    "unverified_recent": int(
+                        (diag.get(ticker) or {}).get("unverified_recent") or 0
+                    ),
+                    "stale": ticker in stale,
+                }
+                for ticker in HISTORY_TICKERS
+            },
+        }
+    except Exception:
+        return None
+
+
 def check_system_health(strict: bool = False) -> Dict[str, Any]:
     """
     Comprehensive system health check for Gunicorn, Render production probes,
@@ -599,6 +644,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         settings_obj = SystemSettings.get_settings()
         settings_info = {
             "auto_trading_enabled": settings_obj.auto_trading_enabled,
+            "strategy": settings_obj.strategy,
             "rapid_fire_enabled": getattr(settings_obj, "rapid_fire_enabled", False),
             "rapid_fire_mode": getattr(settings_obj, "rapid_fire_mode", "hybrid"),
             "rapid_fire_interval_seconds": getattr(settings_obj, "rapid_fire_interval_seconds", 3),
@@ -725,6 +771,15 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception:
         v10_data_info = None
 
+    # #322: the V10.1 host refuses to plan on missing/stale/unverified history.
+    # Expose that readiness and degrade while automation is enabled, mirroring
+    # the broker_sync / trade_sync / order_cancels gates.
+    v10_history_info = _v10_history_health()
+    v10_history_stale = bool(v10_history_info and v10_history_info.get("stale"))
+    v10_strategy_active = bool(
+        settings_info and settings_info.get("strategy") != "v8"
+    )
+
     # Determine overall status
     if not db_ok:
         overall_status = "unhealthy"
@@ -743,6 +798,13 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     elif cancel_status_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif audit_chain_invalid:
+        overall_status = "degraded"
+    elif (
+        v10_history_stale
+        and v10_strategy_active
+        and settings_info
+        and settings_info.get("auto_trading_enabled")
+    ):
         overall_status = "degraded"
     else:
         overall_status = "healthy"
@@ -786,6 +848,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "trade_sync": trade_sync_info,
         "order_cancels": cancel_status_info,
         "v10_data": v10_data_info,
+        "v10_history": v10_history_info,
         "audit_chain": (
             {
                 key: audit_chain_info.get(key)
