@@ -1,12 +1,13 @@
-"""The desk hero chart's range tabs slice the real equity series.
+"""The desk page's interactive controls must actually do something.
 
-The 1M/3M/6M/1Y buttons used to be inert: the chart drew whatever the view
-sent and the buttons did nothing.  The view now sends a full trading year
-(252 sessions) and the template slices it by date on click.
+Two defects this pins down:
 
-These tests pin the server half of that contract: the desk page ships the
-range buttons with their ``data-range`` keys, and the series it embeds is
-capped at one trading year rather than the old 120 points.
+* The 1M/3M/6M/1Y range tabs were inert: the chart drew whatever the view
+  sent and the buttons did nothing.  The view now sends a full trading year
+  (252 sessions) and the template slices it by date on click.
+* The Position card's Sell button had no handler at all.  It now posts to the
+  same ``liquidate_all_positions`` endpoint the account page's Sell button
+  uses, with a confirm that says the whole book is liquidated.
 """
 
 from __future__ import annotations
@@ -21,8 +22,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from portfolio.models import EquitySnapshot, Portfolio
-from trading.models import SystemSettings
+from portfolio.models import EquitySnapshot, Portfolio, Position
+from trading.models import Stock, SystemSettings
 from trading.ui_views import _EQUITY_SERIES_LIMIT, _equity_series
 
 SERIES_RE = re.compile(
@@ -30,7 +31,7 @@ SERIES_RE = re.compile(
 )
 
 
-class DeskRangeTabsTests(TestCase):
+class DeskTestCase(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user(
             username="kaz", password="devpass123", is_staff=True
@@ -61,6 +62,19 @@ class DeskRangeTabsTests(TestCase):
                 positions_value=Decimal("0.00"),
             )
 
+    def _position(self, ticker="QQQ"):
+        stock = Stock.objects.create(ticker=ticker, name="Invesco QQQ Trust")
+        return Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=Decimal("10"),
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("110.00"),
+            current_value=Decimal("1100.00"),
+            unrealized_pnl=Decimal("100.00"),
+            unrealized_pnl_percent=Decimal("10.00"),
+        )
+
     def _desk(self):
         response = self.client.get(reverse("ui:desk"))
         self.assertEqual(response.status_code, 200)
@@ -71,6 +85,8 @@ class DeskRangeTabsTests(TestCase):
         self.assertIsNotNone(match, "eq-values json_script missing from the desk page")
         return json.loads(match.group(1))
 
+
+class DeskRangeTabsTests(DeskTestCase):
     # ---- the buttons -------------------------------------------------
 
     def test_desk_ships_the_five_range_tabs(self):
@@ -106,3 +122,17 @@ class DeskRangeTabsTests(TestCase):
         self.assertEqual(len(values), 252)
         self.assertEqual(len(dates), 252)
         self.assertLess(dates[0], dates[-1])
+
+
+class DeskSellButtonTests(DeskTestCase):
+    def test_sell_button_posts_to_liquidate_when_a_position_exists(self):
+        self._position("QQQ")
+        html = self._desk()
+        url = reverse("trading:liquidate_all_positions", args=[self.portfolio.pk])
+        self.assertIn(f'data-post="{url}"', html)
+        self.assertIn("Liquidate the whole book, not just QQQ?", html)
+
+    def test_sell_button_is_disabled_without_a_position(self):
+        html = self._desk()
+        self.assertIn("Nothing to sell", html)
+        self.assertNotIn("liquidate-all", html)
