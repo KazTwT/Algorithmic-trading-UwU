@@ -7,6 +7,31 @@
    No framework, no build step. Everything degrades to a static page.
    ========================================================================== */
 
+/* ---------- 0. reading prefs, server-side ----------------------------------
+   localStorage is the instant store; /ui/prefs/ is the session copy the server
+   renders into <html data-theme/data-eli5>, so a cold load on a new device
+   paints the right theme instead of the default.  Fire-and-forget: a failed
+   POST must never block the switch. */
+window.__savePref = function (key, value) {
+  var meta = document.querySelector('meta[name="prefs-url"]');
+  var csrf = document.querySelector('meta[name="csrf-token"]');
+  if (!meta || !csrf || !window.fetch) return;
+  var body = {};
+  body[key] = value;
+  try {
+    fetch(meta.content, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrf.content,
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: JSON.stringify(body)
+    }).catch(function () {});
+  } catch (e) {}
+};
+
 /* ---------- 1. theme switch ------------------------------------------------
    Demo placement is the topbar; production moves it to Settings. A ?theme=
    override must not write back — the demo embeds both themes as iframes on one
@@ -19,7 +44,12 @@
   var q = new URLSearchParams(location.search).get('theme');
   var forced = (q === 'light' || q === 'dark');
   if (forced) saved = q;
-  if (saved !== 'light' && saved !== 'dark') saved = 'dark';
+  if (saved !== 'light' && saved !== 'dark') {
+    /* No local choice yet: trust the session copy the server rendered into
+       <html data-theme>.  Defaulting to 'dark' here would overwrite it and
+       undo the whole point of persisting the pref server-side. */
+    saved = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  }
 
   function apply(t, persist) {
     var light = t === 'light';
@@ -39,12 +69,20 @@
 
   apply(saved, !forced);
 
+  /* Only a user action writes the session copy — the initial apply() above
+     must not POST on every page load. */
+  function save(t) {
+    if (window.__savePref) window.__savePref('theme', t);
+  }
+
   if (btn) {
     btn.addEventListener('click', function () {
-      apply(root.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+      var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      apply(next);
+      save(next);
     });
   }
-  window.__setTheme = apply;
+  window.__setTheme = function (t) { apply(t); save(t); };
 })();
 
 /* ---------- 1b. developer tools --------------------------------------------
@@ -71,6 +109,7 @@
     if (next) root.setAttribute('data-eli5', 'on');
     else root.removeAttribute('data-eli5');
     try { localStorage.setItem('instrument-eli5', next ? '1' : '0'); } catch (e) {}
+    if (window.__savePref) window.__savePref('eli5', !!next);
   };
 })();
 

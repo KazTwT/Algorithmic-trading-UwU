@@ -71,6 +71,30 @@ class UIFirstPaintTests(TestCase):
         html = self._desk()
         self.assertIn('data-theme="light"', html.split(">", 2)[1] + ">")
 
+    def test_the_switch_can_reach_the_session_copy(self):
+        """The server renders <html data-theme> from the session, so the switch
+        has to POST /ui/prefs/ — localStorage alone never updates it."""
+        html = self._desk()
+        self.assertIn('name="prefs-url"', html)
+        self.assertIn(reverse("ui:prefs"), html)
+        response = self.client.get("/static/ui/v12.js")
+        js = b"".join(response.streaming_content).decode("utf-8")
+        self.assertIn("prefs-url", js)
+        self.assertIn("__savePref", js)
+
+    def test_the_script_trusts_the_server_theme_when_local_storage_is_empty(self):
+        """A cold load has no localStorage entry.  The script used to default
+        that to 'dark' and overwrite the session theme the server had just
+        rendered, so the POST was pointless."""
+        response = self.client.get("/static/ui/v12.js")
+        js = b"".join(response.streaming_content).decode("utf-8")
+        self.assertNotIn(
+            "if (saved !== 'light' && saved !== 'dark') saved = 'dark';",
+            js,
+            "the empty-localStorage fallback must not hardcode dark",
+        )
+        self.assertIn("root.getAttribute('data-theme')", js)
+
     # -- 2. the canvas is the right colour before any body rule --------------
 
     def test_color_scheme_is_declared_on_the_root(self):
