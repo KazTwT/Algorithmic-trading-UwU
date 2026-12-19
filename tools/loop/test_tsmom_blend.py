@@ -123,6 +123,98 @@ class TrendReplay(unittest.TestCase):
         cash = {dates[0]: pd.Series(dtype=float)}
         self.assertTrue(B.target_plans(cash, risk, 0.32, 1.25)[dates[0]].empty)
 
+    def test_run_charges_financing_on_negative_cash(self):
+        # a negative cash balance is a margin loan: FIN_SPREAD/252 per session
+        self.assertEqual(V8.FIN_SPREAD, 0.025)
+        self.assertAlmostEqual(V8.charge_financing(-100.0, 0.025), -100.0 - 100 * 0.025 / 252)
+        self.assertEqual(V8.charge_financing(50.0, 0.025), 50.0)
+        self.assertEqual(V8.charge_financing(-100.0, 0.0), -100.0)
+
+        d = pd.bdate_range("2016-01-04", periods=400)
+        rng = np.random.default_rng(7)
+        px = pd.DataFrame(
+            {c: 100 * np.exp(np.cumsum(rng.normal(0.0005 + 0.0002 * k, 0.01, 400)))
+             for k, c in enumerate("ABC")},
+            index=d,
+        )
+        vol = pd.DataFrame(1e7, index=d, columns=px.columns)
+        kw = dict(top_n=1, target_vol=0.99)
+        levered0, _ = V8.run(px, px * 1.001, px * 0.999, vol, None, None, None,
+                             max_name=1.25, fin_spread=0.0, **kw)
+        levered1, _ = V8.run(px, px * 1.001, px * 0.999, vol, None, None, None,
+                             max_name=1.25, fin_spread=V8.FIN_SPREAD, **kw)
+        self.assertLess(levered1.iloc[-1], levered0.iloc[-1])
+        self.assertGreater(levered0.iloc[-1] - levered1.iloc[-1], 1e-4)
+
+        # a book that never borrows is untouched by the fee
+        flat0, _ = V8.run(px, px * 1.001, px * 0.999, vol, None, None, None,
+                          max_name=1.0, fin_spread=0.0, **kw)
+        flat1, _ = V8.run(px, px * 1.001, px * 0.999, vol, None, None, None,
+                          max_name=1.0, fin_spread=V8.FIN_SPREAD, **kw)
+        self.assertLess(float((flat0 - flat1).abs().max()), 1e-5)
+
+    def test_stale_post_acquisition_prints_are_masked(self):
+        # A delisted name can carry a flat print at the deal price after its
+        # last real session.  Masking it is return-neutral and lets
+        # mark_positions take the delisting path instead of raising.
+        d = pd.bdate_range("2021-07-26", periods=4)
+        px = pd.DataFrame({"ALXN": [182.50, 182.50, 182.50, np.nan]}, index=d)
+        vol = pd.DataFrame({"ALXN": [1e6, 0.0, 258.0, np.nan]}, index=d)
+        C, H, L, V = V8.mask_stale_prints(px.copy(), px.copy(), px.copy(), vol.copy())
+        self.assertTrue(np.isnan(C.at[pd.Timestamp("2021-07-27"), "ALXN"]))
+        self.assertTrue(np.isnan(C.at[pd.Timestamp("2021-07-28"), "ALXN"]))
+        self.assertEqual(C.at[d[0], "ALXN"], 182.50)
+        # the masked prints sit at the last valid close, so no return is lost
+        self.assertEqual(px.at[d[1], "ALXN"], px.at[d[0], "ALXN"])
+        self.assertEqual(px.at[d[2], "ALXN"], px.at[d[0], "ALXN"])
+
+    def test_stale_prints_are_flat_at_the_last_valid_close(self):
+        for t, d in V8.STALE_PRINTS:
+            f = Path(V8.DATA) / f"{t}.csv"
+            if not f.exists():
+                continue
+            df = pd.read_csv(f, usecols=["date", "close"])
+            df["date"] = (pd.to_datetime(df["date"], utc=True)
+                           .dt.tz_localize(None).dt.normalize())
+            df = df.set_index("date").sort_index()
+            ts = pd.Timestamp(d)
+            self.assertEqual(df.at[ts, "close"], df.loc[:ts].iloc[-2]["close"],
+                             f"{t} {d} is not a flat print")
+
+    def test_settle_drops_a_planned_name_that_delisted_before_the_fill(self):
+        # A name picked on its last session cannot be bought the next day: the
+        # order does not fill and its dollars stay in cash.
+        d = pd.bdate_range("2018-11-26", periods=4)
+        px = pd.DataFrame({"AET": [210.10, 212.00, 212.70, np.nan],
+                           "SPY": [100.0, 101.0, 102.0, 103.0]}, index=d)
+        vol = pd.DataFrame({"AET": [1e6, 1e6, 1e6, np.nan],
+                            "SPY": [1e6] * 4}, index=d)
+        target, net, cash, traded = V8.settle(
+            px, vol, 2, 3, {}, {"AET": 50.0, "SPY": 50.0}, 100.0, 0.0)
+        self.assertEqual(set(target), {"SPY"})
+        self.assertAlmostEqual(target["SPY"], 50.0 * 103.0 / 102.0)
+        self.assertAlmostEqual(net, 100.0)
+        self.assertAlmostEqual(cash, 100.0 - target["SPY"])
+        self.assertAlmostEqual(traded, target["SPY"])
+        # a held name with no valid fill is still a hard error
+        with self.assertRaises(ValueError):
+            V8.settle(px, vol, 2, 3, {"AET": 50.0}, {}, 100.0, 0.0)
+
+    def test_trailing_zero_volume_prints_are_masked(self):
+        # A delisted name can end its series with zero-volume prints at the deal
+        # price.  They are not tradable, so the trailing run is masked; a
+        # mid-life zero-volume bar is left alone.
+        d = pd.bdate_range("2022-12-19", periods=5)
+        px = pd.DataFrame({"ABMD": [381.30, 380.79, 381.02, 381.02, 381.02],
+                           "MID": [10.0, 10.0, 10.0, 10.0, 10.0]}, index=d)
+        vol = pd.DataFrame({"ABMD": [1e6, 1e6, 1e6, 0.0, 0.0],
+                            "MID": [1e6, 0.0, 1e6, 1e6, 1e6]}, index=d)
+        C, H, L, V = V8.mask_stale_prints(px.copy(), px.copy(), px.copy(), vol.copy())
+        self.assertTrue(np.isnan(C.at[d[3], "ABMD"]))
+        self.assertTrue(np.isnan(C.at[d[4], "ABMD"]))
+        self.assertEqual(C.at[d[2], "ABMD"], 381.02)
+        self.assertEqual(C.at[d[1], "MID"], 10.0)
+
     def test_tuition_paths_match_reference(self):
         r = np.random.default_rng(67).normal(0.0012, 0.016, 409)
         with patch.object(HL, "N_BOOT", 61):

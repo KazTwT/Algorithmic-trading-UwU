@@ -189,6 +189,7 @@ def main():
         eq, pr, W, n = build_book(C, spy, adds, "add", hold, offset)
         member = V8.load_membership(C.index, C.columns)
         rf = V8.load_series(os.path.join(ROOT, "data", "tsmom", "SHY.csv"), C.index)
+        rf = rf.pct_change().fillna(0.0)          # bill proxy as a RETURN, not a price
         veq, _ = V8.run(C, H, L, V, spy, rf, member)
         vr = veq.pct_change()
         j = pd.concat([pr.rename("idx"), vr.rename("v8")], axis=1).dropna()

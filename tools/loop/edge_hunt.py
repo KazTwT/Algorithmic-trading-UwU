@@ -210,7 +210,8 @@ def main():
         eq, info = engine(C, H, L, V, spy_, rf, member, comp, sma200, dvol, atrp, ret, **kw)
         if label == "baseline_noregime":
             reference, _ = V8.run(C, H, L, V, None, rf, member, top_n=TOP_N,
-                                  max_name=MAX_NAME, target_vol=VOL_T, comp_override=comp)
+                                  max_name=MAX_NAME, target_vol=VOL_T, comp_override=comp,
+                                  fin_spread=0.0)
             np.testing.assert_allclose(eq, reference, atol=1e-12, rtol=1e-12)
         m = V8.metrics(eq, label)
         lev = np.asarray(info["lev"], dtype=float)[eq.index >= pd.Timestamp(V8.START)]

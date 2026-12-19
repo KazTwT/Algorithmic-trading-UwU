@@ -10,7 +10,7 @@ Ordered by priority. Each item is done only when verified.
 
 ## P1 — correctness
 
-- [ ] 4. Fix `v8_trend.run()` — charges no financing when cash < 0 (18 scripts overstated ~4pp)
+- [x] 4. Fix `v8_trend.run()` — charges no financing when cash < 0 (18 scripts overstated ~4pp) — done: `FIN_SPREAD = 0.025` + `charge_financing(cash, fin_spread)` charges `-cash*FIN_SPREAD/252` per session on a negative balance, called from `run()` after `mark_positions`; `run(..., fin_spread=FIN_SPREAD)` so callers can opt out (`edge_hunt`'s baseline self-check passes 0.0, `turnover_test.run_variant` mirrors `run()` line for line and self-checks to 0.0e+00). `V8.run` default lowers final equity 4.689422 → 4.542143 (−3.14%). Two pre-existing engine bugs surfaced by the re-run and fixed: `settle` now drops a planned name that delisted between decision and fill (AET 2018-11-29, top_n≥50) instead of raising, and `mask_stale_prints` masks every trailing run of zero-volume prints (ABMD 2022-12-22, ACAS, AMCC, APOL, ARG, ALTR, ARC, BCR). `index_events.py` passed the SHY *price* as `rf` (never produced output) — now `pct_change()`. Headline reproduces bit-for-bit after all of it: 53.80 / 1.4859 / −25.85 / 32.52, max|d| 3.9e-15 over 2260 bars. 12 tests in `test_tsmom_blend.py` green. 11 of 14 `V8.run` scripts re-run clean; `sharpe_robust/three/wf` still fail on `sharpe_lab.build_library` (removed API, pre-existing).
 - [ ] 5. Fix SnapTrade callback inventing a $100,000 cash balance when the broker balance fetch fails (issue 321)
 - [ ] 6. Fix healthz: degrade when the V10.1 decision history is missing/stale/unverified (issue 322)
 - [ ] 7. Fix health probe reading in-process settlement/cancel/audit-lock counters (issue 320)

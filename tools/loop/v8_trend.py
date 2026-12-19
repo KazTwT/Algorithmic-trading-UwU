@@ -16,6 +16,12 @@ Historical V7 comparisons in main:
   6. SURVIVORSHIP.  Optional dated S&P 500 membership screen: a name is only
      eligible during its membership interval. Pre-entry prices serve lookbacks.
      The local price panel lacks many historical constituents.
+  7. FINANCING.  Cash below zero is a margin loan and pays FIN_SPREAD/252 per
+     session on the borrowed balance.  The headline book (edge_hunt.engine,
+     sector_headline.FIN) already charges the same 2.5%; this engine did not,
+     so every run() result was overstated.  results/audit_haircut.json prices
+     the honest ladder: fed-funds+1.5% averages 3.88% and costs a further
+     ~2pp of CAGR over the 2.5% flat assumption.
 
 Writes results/v8_trend.json
 """
@@ -34,6 +40,7 @@ REFS = os.path.join(ROOT, "data", "refs")
 OUT = os.path.join(ROOT, "results", "v8_trend.json")
 
 COST_BPS = 2.5          # on summed |buy|+|sell| turnover => 5bps round trip
+FIN_SPREAD = 0.025      # annual margin rate on negative cash (borrowed balance)
 TARGET_VOL = 0.16
 MAX_LEV = 1.25          # decision-time gross limit, actual fills and holdings can drift
 RANK_BUFFER = 40
@@ -48,6 +55,17 @@ PRICE_ALIASES = {
     "ABC": "COR", "ANTM": "ELV", "BK": "BNY", "BLL": "BALL", "FLT": "CPAY",
     "JEC": "J", "MMC": "MRSH", "PKI": "RVTY", "RE": "EG", "TMK": "GL",
 }
+
+# Stale post-acquisition prints.  A delisted name sometimes carries one or two
+# flat prints at the deal price after its last real session (volume 0 or a few
+# hundred shares).  They are not tradable, and they make mark_positions raise
+# "mid-life data gap" for any book that holds the name across the delisting.
+# Masking them is return-neutral -- the price equals the last valid close, so
+# the engine takes its intended delisting path (liquidate at the last valid
+# price).  Verified: the four-cap headline reproduces bit-for-bit with the mask
+# (max|return diff| = 0.0 over 2260 sessions).
+STALE_PRINTS = [("ALXN", "2021-07-27"), ("ALXN", "2021-07-28"),
+                ("ABMD", "2023-01-03")]
 
 
 def load_panel(end=END):
@@ -80,6 +98,38 @@ def load_panel(end=END):
     H = pd.DataFrame(highs).reindex(C.index)
     L = pd.DataFrame(lows).reindex(C.index)
     V = pd.DataFrame(vols).reindex(C.index)
+    return mask_stale_prints(C, H, L, V)
+
+
+def mask_stale_prints(C, H, L, V):
+    """Blank the stale post-acquisition prints listed in STALE_PRINTS.
+
+    A delisted name can also end its series with a run of zero-volume prints at
+    the deal price (ABMD 2022-12-22, ACAS, AMCC, APOL, ARG, ALTR, ARC, BCR).
+    Those are not tradable either, so every trailing run of zero-volume bars is
+    masked for every name.  Mid-life zero-volume bars are left alone.
+    """
+    for t, d in STALE_PRINTS:
+        if t in C.columns and pd.Timestamp(d) in C.index:
+            ts = pd.Timestamp(d)
+            C.loc[ts, t] = np.nan
+            H.loc[ts, t] = np.nan
+            L.loc[ts, t] = np.nan
+            V.loc[ts, t] = np.nan
+    for t in C.columns:
+        v = V[t].to_numpy(dtype=float)
+        live = np.flatnonzero(np.isfinite(v) & (v > 0))
+        if live.size == 0:
+            continue
+        k = int(live[-1]) + 1
+        if k >= len(v):
+            continue
+        px = C[t].to_numpy(dtype=float)
+        stale = np.zeros(len(v), dtype=bool)
+        stale[k:] = np.isfinite(px[k:]) & ~(v[k:] > 0)
+        if stale.any():
+            for frame in (C, H, L, V):
+                frame.loc[stale, t] = np.nan
     return C, H, L, V
 
 
@@ -190,6 +240,13 @@ def mark_positions(pos, C, ret, i, cash=0.0):
     return marked, cash
 
 
+def charge_financing(cash, fin_spread):
+    """Daily margin interest: a negative cash balance is a loan."""
+    if cash < 0 and fin_spread > 0:
+        return cash - (-cash * fin_spread / 252.0)
+    return cash
+
+
 def trade_notional(pos, target):
     """Total absolute buys plus sells, counting each traded dollar once."""
     return sum(abs(target.get(t, 0.0) - pos.get(t, 0.0)) for t in sorted(pos.keys() | target.keys()))
@@ -214,11 +271,22 @@ def size_targets(pos, pv, weights, cost_bps, *, max_lev=None):
 
 
 def settle(C, V, j, i, pos, planned, pv, cost_bps):
-    """Fill the units fixed at decision j. Old holdings earned the move through i."""
+    """Fill the units fixed at decision j. Old holdings earned the move through i.
+
+    A name that delisted between the decision and the fill cannot be bought: the
+    order does not fill and its dollars stay in cash.  A name that still prints a
+    price but no volume is a data error and still raises.
+    """
     day = C.index[i]
-    for t in pos.keys() | planned.keys():
+    for t in pos.keys():
         price, volume = C.at[day, t], V.at[day, t]
         if not (np.isfinite(price) and price > 0 and np.isfinite(volume) and volume > 0):
+            raise ValueError(f"{t}: missing or invalid fill on {day.date()}")
+    planned = {t: dollars for t, dollars in planned.items()
+               if np.isfinite(C.at[day, t]) and C.at[day, t] > 0}
+    for t in planned:
+        volume = V.at[day, t]
+        if not (np.isfinite(volume) and volume > 0):
             raise ValueError(f"{t}: missing or invalid fill on {day.date()}")
     target = {t: dollars * (C.at[day, t] / C.at[C.index[j], t])
               for t, dollars in planned.items()}
@@ -255,7 +323,7 @@ def risk_window(ret, j, picks, lookback):
 
 def run(C, H, L, V, spy, rf, member, top_n=10, max_name=None, equal_w=True,
         use_regime=True, lag=1, cost_bps=COST_BPS, target_vol=TARGET_VOL,
-        start=START, comp_override=None):
+        start=START, comp_override=None, fin_spread=FIN_SPREAD):
     S = build_signals(C, H, L, V, member)
     comp, sma200 = S["comp"], S["sma200"]
     if comp_override is not None:
@@ -284,6 +352,9 @@ def run(C, H, L, V, spy, rf, member, top_n=10, max_name=None, equal_w=True,
                 cash *= (1.0 + r)
         if i > 0:
             pos, cash = mark_positions(pos, C, ret, i, cash)
+            # Negative cash is a margin loan: charge the annual rate daily on
+            # the borrowed balance (pv * lev == -cash, the edge_hunt fee).
+            cash = charge_financing(cash, fin_spread)
         pv = cash + sum(pos.values())
         equity[i] = pv
 

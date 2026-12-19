@@ -24,6 +24,7 @@ Writes results/turnover_test.json and results/turnover_test.md
 import json
 import os
 import sys
+from collections import deque
 
 import numpy as np
 import pandas as pd
@@ -82,12 +83,17 @@ def select_picks(pos, cand, top_n, buffer_k, hyst):
 def run_variant(C, H, L, V, spy, rf, member, comp, S=None, top_n=TOP_N,
                 max_name=MAX_NAME, target_vol=TARGET_VOL, lag=LAG,
                 cost_bps=COST_PARAM, rebal=REBAL, buffer_k=BASE_BUFFER,
-                hyst=None, start=V8.START, use_regime=True):
-    """v8_trend.run() with buffer_k / hyst / rebal knobs.  Same accounting."""
+                hyst=None, start=V8.START, use_regime=True,
+                fin_spread=V8.FIN_SPREAD):
+    """v8_trend.run() with buffer_k / hyst / rebal knobs.  Same accounting.
+
+    Mirrors V8.run() line for line -- mark_positions, charge_financing,
+    risk_window, size_targets and settle are the engine's own functions, so the
+    self-check in main() is a real equality test and not a coincidence.
+    """
     if S is None:
         S = V8.build_signals(C, H, L, V)
     sma200, dvol, atrp, ret = S["sma200"], S["dollar_vol"], S["atr_pct"], S["ret"]
-    retf = ret.fillna(0.0)
     if max_name is None:
         max_name = 1.0 / top_n
 
@@ -97,23 +103,25 @@ def run_variant(C, H, L, V, spy, rf, member, comp, S=None, top_n=TOP_N,
     i0 = int(np.searchsorted(dates.values, np.datetime64(start)))
 
     pos, cash = {}, 1.0
+    history = deque(maxlen=lag)
     equity = np.ones(n)
     turn_sum, cost_sum, n_rebal = 0.0, 0.0, 0
     gross_hist, held_hist, swap_hist = [], [], []
     prev = []
 
     for i in range(n):
+        history.append(pos)
         if i > 0 and cash > 0 and rf is not None:
             r = rf.iat[i]
             if np.isfinite(r):
                 cash *= (1.0 + r)
         if i > 0:
-            for t in list(pos):
-                pos[t] *= (1.0 + retf.iat[i, C.columns.get_loc(t)])
+            pos, cash = V8.mark_positions(pos, C, ret, i, cash)
+            cash = V8.charge_financing(cash, fin_spread)
         pv = cash + sum(pos.values())
         equity[i] = pv
 
-        if i < max(V8.WARMUP, i0) or i % rebal != 0:
+        if i < max(V8.WARMUP, i0 + 1) or (i - i0 - 1) % rebal != 0:
             continue
         j = i - lag
         if j < V8.WARMUP:
@@ -127,7 +135,7 @@ def run_variant(C, H, L, V, spy, rf, member, comp, S=None, top_n=TOP_N,
 
         row = comp.iloc[j]
         elig = row.notna() & (C.iloc[j] > sma200.iloc[j]) & (dvol.iloc[j] > V8.MIN_DOLLAR_VOL)
-        elig &= atrp.iloc[j].notna() & (atrp.iloc[j] > 0)
+        elig &= (atrp.iloc[j] > 0) & (V.iloc[j] > 0)
         if member is not None:
             elig &= member.iloc[j]
 
@@ -141,7 +149,7 @@ def run_variant(C, H, L, V, spy, rf, member, comp, S=None, top_n=TOP_N,
 
         w = pd.Series(1.0 / len(picks), index=picks)
 
-        look = retf.iloc[max(0, j - 60):j][picks]
+        look = V8.risk_window(ret, j, picks, 60)
         if len(look) > 20:
             port_r = (look * w).sum(axis=1)
             rv = port_r.std() * np.sqrt(252)
@@ -150,23 +158,17 @@ def run_variant(C, H, L, V, spy, rf, member, comp, S=None, top_n=TOP_N,
         gross = min(gross, V8.MAX_LEV)
 
         w = (w * gross).clip(upper=max_name)
-        if w.sum() > 0:
-            w = w / w.sum() * min(w.sum(), V8.MAX_LEV)
-
-        target = {t: pv * float(w[t]) for t in w.index}
-        traded = set(target) | set(pos)
-        traded_notional = sum(abs(target.get(t, 0.0) - pos.get(t, 0.0)) for t in traded)
-        cost = traded_notional * cost_bps / 1e4
+        decision_pos = history[0] if lag else pos
+        planned = V8.size_targets(decision_pos, equity[j], w, cost_bps)
+        pos, equity[i], cash, traded_notional = V8.settle(
+            C, V, j, i, pos, planned, pv, cost_bps)
         turn_sum += traded_notional / max(pv, 1e-9)
-        cost_sum += cost / max(pv, 1e-9)
+        cost_sum += traded_notional * cost_bps / 1e4 / max(pv, 1e-9)
         n_rebal += 1
         gross_hist.append(float(w.sum()))
         held_hist.append(len(picks))
         swap_hist.append(len(set(picks) - set(prev)))
         prev = list(picks)
-
-        pos = target
-        cash = pv - sum(pos.values()) - cost
 
     eq = pd.Series(equity, index=dates)
     years = max(len(eq[eq.index >= pd.Timestamp(start)]) / 252.0, 1e-9)
