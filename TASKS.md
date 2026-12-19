@@ -6,7 +6,7 @@ Ordered by priority. Each item is done only when verified.
 
 - [x] 1. Kill every legacy-v10 UI fallback (snaptrade_success.html + any reachable trading/templates/trading/ page) — `LEGACY_UI_ENABLED = TESTING` gates all 19 `/legacy/...` routes; `snaptrade_success.html` deleted; callback now redirects to `ui:accounts` / `ui:account` with flash codes; `test_legacy_ui_gate.py` added. 1238 tests green.
 - [ ] 2. Finish half-built v13 pages; polish UI/UX — done so far: desk hero range tabs slice the real equity series; desk Sell liquidates with a confirm; regime ladder is display-only spans; accounts Running chip counts books holding a position; settings persists `slippage_alert_cap_bps`; theme/ELI5 switches POST `/prefs/` so the session copy (and the server-rendered `<html data-theme>`) actually changes, and the empty-localStorage fallback reads the server value instead of hardcoding dark. Remaining: audit the rest of the v13 pages for inert controls.
-- [ ] 3. Set DATABASE_URL on Render (dashboard) and redeploy — the app is down until then (blocked on Kaz)
+- [x] 3. Set DATABASE_URL on Render (dashboard) and redeploy — done: `DATABASE_URL` is set on the service, `/api/health/` returns 200 with `database.connected=true, vendor=postgresql, latency 57ms` and `autotrader.status=HEALTHY` (2026-12-19T08:04Z).
 
 ## P1 — correctness
 
