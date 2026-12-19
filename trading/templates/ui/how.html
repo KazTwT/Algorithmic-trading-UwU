@@ -51,7 +51,7 @@
 
       <div class="machine">
         {% for node in nodes %}
-        <button class="node{% if node.on %} on{% endif %}"><span class="pip"><i></i></span><span class="nm">{{ node.name }}</span><span class="tk2">{{ node.ticker }}</span></button>
+        <span class="node{% if node.on %} on{% endif %}"{% if node.on %} aria-current="true"{% endif %}><span class="pip"><i></i></span><span class="nm">{{ node.name }}</span><span class="tk2">{{ node.ticker }}</span></span>
         {% endfor %}
       </div>
 

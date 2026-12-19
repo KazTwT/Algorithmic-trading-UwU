@@ -381,8 +381,6 @@ svg{display:block}
 .node .pip i{width:5px;height:5px;border-radius:50%;background:var(--line-2);display:block}
 .node .nm{font-size:var(--fs-12);font-weight:600;color:var(--t3);line-height:1.2}
 .node .tk2{font-size:var(--fs-11);font-weight:700;color:var(--t3);letter-spacing:.04em}
-.node:hover .pip{border-color:var(--t3)}
-.node:hover .nm{color:var(--t2)}
 .node.on .pip{background:var(--t1);border-color:var(--t1);box-shadow:0 0 0 4px var(--t1-glow)}
 .node.on .pip i{background:var(--inv)}
 .node.on .nm{color:var(--t1);font-weight:700}

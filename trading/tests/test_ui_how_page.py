@@ -120,3 +120,14 @@ class HowPageTests(AuthenticatedTestCase):
         self.assertIn("Data pending", html)
         # The retired legacy BULL fallback must never come back.
         self.assertNotIn("BULL", html)
+
+    # -- the state ladder is a display, not a control ------------------------
+
+    def test_regime_nodes_are_not_buttons(self):
+        html = self._how().content.decode("utf-8")
+        self.assertNotIn('<button class="node', html)
+        self.assertEqual(html.count('class="node'), 5)
+        self.assertEqual(
+            html.count('class="node on" aria-current="true"'),
+            html.count('class="node on"'),
+        )

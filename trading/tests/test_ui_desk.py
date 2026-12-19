@@ -136,3 +136,25 @@ class DeskSellButtonTests(DeskTestCase):
         html = self._desk()
         self.assertIn("Nothing to sell", html)
         self.assertNotIn("liquidate-all", html)
+
+
+class DeskRegimeNodesTests(DeskTestCase):
+    """The 5-state ladder is a display, not a control (spec 4.3).
+
+    It used to be five ``<button>`` elements with no handler: focusable,
+    announced as buttons, dead on click.  They are spans now, and the lit
+    node carries ``aria-current``.
+    """
+
+    def test_regime_nodes_are_not_buttons(self):
+        html = self._desk()
+        self.assertNotIn('<button class="node', html)
+        self.assertEqual(html.count('class="node'), 5)
+
+    def test_only_the_lit_node_is_aria_current(self):
+        html = self._desk()
+        lit = html.count('class="node on"')
+        self.assertLessEqual(lit, 1)
+        self.assertEqual(
+            html.count('class="node on" aria-current="true"'), lit
+        )
