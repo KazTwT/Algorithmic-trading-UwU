@@ -531,6 +531,29 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] V10.1 history sync note: {hist_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_v10_history")
 
+        # Keep the V8 cross-section current.  V8 refuses to decide until the
+        # previous completed session is stored for the whole universe, so a
+        # boot after a weekend or a data outage has to fetch the missing tail
+        # before the first cycle instead of silently skipping every iteration.
+        try:
+            from trading.services.v8_panel import (
+                refresh_v8_panel_if_stale,
+                start_v8_panel_refresh_thread,
+            )
+
+            panel_boot = refresh_v8_panel_if_stale()
+            if panel_boot.get("attempted"):
+                logger.info(
+                    "[AutoTrader Startup] V8 panel sync: updated=%s written=%s failed=%s",
+                    panel_boot.get("updated"),
+                    panel_boot.get("written"),
+                    len(panel_boot.get("failed") or []),
+                )
+            start_v8_panel_refresh_thread()
+        except Exception as panel_err:
+            logger.warning(f"[AutoTrader Startup] V8 panel sync note: {panel_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_v8_panel")
+
         # The retired S&P 500 scanner universe is intentionally not seeded or
         # hydrated here: V10.1 only ever reads QQQ/TQQQ/QLD/BIL, and materialising
         # 500 stale scanner rows made every boot fetch hundreds of irrelevant

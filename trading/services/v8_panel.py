@@ -1,0 +1,368 @@
+"""Keep the stored V8 universe panel current.
+
+V8 reads its cross-section out of ``PriceData``.  The staged CSV panel
+(``data/stage_a``) is a snapshot cut on one date, so the live book needs the
+missing tail fetched and spliced onto the stored scale before the engine can
+decide.
+
+The splice is the whole point.  Yahoo re-bases its adjusted prices for every
+dividend, so a bar fetched today is on a different scale than the history that
+was staged months ago; appending it raw prints a fake return on the join date.
+The tail is rescaled so the last date both series share matches the stored
+close exactly, and only the bars after it are kept.
+
+The refresh is a no-op when the previous completed session is already stored,
+so the background worker can call it as often as it likes.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from django.db import transaction
+from django.db.models import Max
+
+from trading.models import PriceData, Stock
+from trading.services.market_calendar import expected_decision_session
+
+logger = logging.getLogger(__name__)
+
+#: How far back to re-fetch.  The splice needs at least one shared session to
+#: measure the scale ratio, and a weekend or a holiday can eat several days.
+REFRESH_LOOKBACK_DAYS = 10
+#: A failed fetch must not turn every cycle into another 600-request burst.
+REFRESH_COOLDOWN_SECONDS = 600.0
+#: How often the background worker checks whether the panel is stale.
+REFRESH_INTERVAL_SECONDS = 900.0
+
+BATCH = 5000
+
+#: ``PriceData`` stores prices as ``DecimalField(max_digits=12, decimal_places=4)``.
+MAX_PRICE = 99999999.9999
+
+Bar = Tuple[date, float, float, float, float, float, str, Optional[int]]
+
+
+def _dec(value: float) -> Decimal:
+    return Decimal(str(round(float(value), 4)))
+
+
+def universe_tickers() -> List[str]:
+    """Every ticker the stored V8 panel reads (cross-section + references)."""
+
+    return sorted(
+        Stock.objects.filter(price_data__isnull=False)
+        .values_list("ticker", flat=True)
+        .distinct()
+    )
+
+
+def panel_last_session() -> Optional[date]:
+    """Newest stored session in the V8 cross-section."""
+
+    from trading.services.strategy_v8 import REFERENCE_TICKERS
+
+    return (
+        PriceData.objects.exclude(stock__ticker__in=REFERENCE_TICKERS)
+        .aggregate(last=Max("date"))["last"]
+    )
+
+
+def panel_is_stale(expected: Optional[date] = None) -> bool:
+    """True when the previous completed session is not stored yet."""
+
+    expected = expected or expected_decision_session()
+    last = panel_last_session()
+    return last is None or last < expected
+
+
+def _stored_closes(since: date) -> Dict[str, Dict[date, float]]:
+    """Stored closes per ticker from ``since`` on -- the splice anchor."""
+
+    rows = PriceData.objects.filter(date__gte=since).values_list(
+        "stock__ticker", "date", "close"
+    )
+    out: Dict[str, Dict[date, float]] = {}
+    for ticker, day, close in rows:
+        if close is None or float(close) <= 0:
+            continue
+        out.setdefault(ticker, {})[day] = float(close)
+    return out
+
+
+def _fetch_adjusted(
+    ticker: str, start: date, end: date
+) -> List[Bar]:
+    """Yahoo bars on the adjusted scale, with their provenance.
+
+    ``seed_v10_history.fetch`` returns raw OHLC plus the adjusted close.  The
+    V8 panel is stored on the adjusted scale (``close == adjusted_close``), so
+    the raw fields are multiplied by ``adj / close`` and the volume divided by
+    the same factor -- the same conversion ``V8Engine.load_panel`` applies.
+    """
+
+    from trading.management.commands.seed_v10_history import fetch
+
+    out: List[Bar] = []
+    for day, o, h, l, c, v, adj, kind, minute in fetch(ticker, start, end):
+        if adj is None or adj <= 0 or c <= 0:
+            continue
+        factor = adj / c
+        out.append(
+            (
+                day,
+                o * factor,
+                h * factor,
+                l * factor,
+                adj,
+                v / factor if factor else v,
+                kind,
+                minute,
+            )
+        )
+    return out
+
+
+def splice(
+    stored: Dict[date, float], bars: List[Bar]
+) -> Tuple[List[Bar], Optional[float]]:
+    """Rescale ``bars`` onto the stored scale and keep only the new sessions.
+
+    Returns the new bars and the scale ratio (``None`` when the two series
+    share no date, in which case nothing is appended).
+    """
+
+    if not bars or not stored:
+        return [], None
+    common = [bar[0] for bar in bars if bar[0] in stored]
+    if not common:
+        return [], None
+    last = max(common)
+    anchor = next(bar for bar in bars if bar[0] == last)
+    stored_close = stored[last]
+    if anchor[4] <= 0 or stored_close <= 0:
+        return [], None
+    ratio = anchor[4] / stored_close
+    out = [
+        (
+            day,
+            o / ratio,
+            h / ratio,
+            l / ratio,
+            c / ratio,
+            v,
+            kind,
+            minute,
+        )
+        for day, o, h, l, c, v, kind, minute in bars
+        if day > last
+    ]
+    return out, ratio
+
+
+def _upsert(ticker: str, rows: List[Bar]) -> int:
+    """Write ``rows`` for ``ticker``; returns the number of bars written."""
+
+    if not rows:
+        return 0
+    stock, _ = Stock.objects.get_or_create(
+        ticker=ticker, defaults={"name": ticker, "is_active": True}
+    )
+    objs = []
+    for day, o, h, l, c, v, kind, minute in rows:
+        if max(o, h, l, c) > MAX_PRICE:
+            continue
+        objs.append(
+            PriceData(
+                stock=stock,
+                date=day,
+                open_price=_dec(o),
+                high=_dec(h),
+                low=_dec(l),
+                close=_dec(c),
+                volume=int(v),
+                adjusted_close=_dec(c),
+                session_kind=kind,
+                close_minute_et=minute,
+            )
+        )
+    for start in range(0, len(objs), BATCH):
+        PriceData.objects.bulk_create(
+            objs[start : start + BATCH],
+            update_conflicts=True,
+            unique_fields=["stock", "date"],
+            update_fields=[
+                "open_price",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "adjusted_close",
+                "session_kind",
+                "close_minute_et",
+            ],
+        )
+    return len(objs)
+
+
+def refresh_v8_panel(
+    *,
+    fetcher: Optional[Callable[[str, date, date], List[Any]]] = None,
+    expected: Optional[date] = None,
+    tickers: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Fetch the missing tail for every universe ticker and splice it in.
+
+    ``fetcher`` is injectable so tests can prove the path without a network
+    call.  A ticker that fails is reported and does not abort the others.
+    """
+
+    expected = expected or expected_decision_session()
+    names = tickers if tickers is not None else universe_tickers()
+    since = expected - timedelta(days=REFRESH_LOOKBACK_DAYS)
+    stored = _stored_closes(since)
+
+    if fetcher is None:
+        fetcher = _fetch_adjusted
+
+    written = 0
+    updated = 0
+    failed: List[str] = []
+    skipped = 0
+    for ticker in names:
+        anchor = stored.get(ticker)
+        if not anchor:
+            skipped += 1
+            continue
+        if max(anchor) >= expected:
+            continue
+        try:
+            bars = fetcher(ticker, since, expected)
+        except Exception as exc:  # noqa: BLE001 - one ticker must not kill the run
+            logger.warning("[V8Panel] %s fetch failed: %s", ticker, exc)
+            failed.append(ticker)
+            continue
+        new_rows, _ = splice(anchor, bars)
+        if not new_rows:
+            continue
+        with transaction.atomic():
+            written += _upsert(ticker, new_rows)
+        updated += 1
+
+    return {
+        "attempted": True,
+        "expected": expected.isoformat(),
+        "tickers": len(names),
+        "updated": updated,
+        "written": written,
+        "failed": failed,
+        "skipped": skipped,
+    }
+
+
+_REFRESH_LOCK = threading.Lock()
+_REFRESH_THREAD: Optional[threading.Thread] = None
+_REFRESH_STOP = threading.Event()
+_REFRESH_STARTED_LOCK = threading.Lock()
+_LAST_REFRESH_ATTEMPT: Optional[float] = None
+_LAST_REFRESH_RESULT: Optional[Dict[str, Any]] = None
+
+
+def refresh_v8_panel_if_stale(
+    *,
+    fetcher: Optional[Callable[[str, date, date], List[Any]]] = None,
+    cooldown_seconds: float = REFRESH_COOLDOWN_SECONDS,
+    expected: Optional[date] = None,
+) -> Dict[str, Any]:
+    """Refresh the panel only when the previous completed session is missing."""
+
+    global _LAST_REFRESH_ATTEMPT, _LAST_REFRESH_RESULT
+    expected = expected or expected_decision_session()
+    if not panel_is_stale(expected):
+        return {
+            "attempted": False,
+            "reason": "up_to_date",
+            "expected": expected.isoformat(),
+        }
+
+    now = time.monotonic()
+    with _REFRESH_LOCK:
+        if (
+            _LAST_REFRESH_ATTEMPT is not None
+            and now - _LAST_REFRESH_ATTEMPT < cooldown_seconds
+        ):
+            return {
+                "attempted": False,
+                "reason": "cooldown",
+                "expected": expected.isoformat(),
+            }
+        _LAST_REFRESH_ATTEMPT = now
+        try:
+            result = refresh_v8_panel(fetcher=fetcher, expected=expected)
+        except Exception as exc:  # noqa: BLE001 - must not kill a cycle
+            logger.warning("[V8Panel] refresh failed: %s", exc)
+            result = {
+                "attempted": True,
+                "expected": expected.isoformat(),
+                "error": str(exc),
+            }
+        _LAST_REFRESH_RESULT = result
+        return result
+
+
+def start_v8_panel_refresh_thread(
+    interval_seconds: float = REFRESH_INTERVAL_SECONDS,
+) -> threading.Thread:
+    """Background worker that keeps the V8 panel current each session."""
+
+    global _REFRESH_THREAD
+    with _REFRESH_STARTED_LOCK:
+        if _REFRESH_THREAD is not None and _REFRESH_THREAD.is_alive():
+            return _REFRESH_THREAD
+        _REFRESH_STOP.clear()
+
+        def _worker():
+            while not _REFRESH_STOP.is_set():
+                try:
+                    refresh_v8_panel_if_stale()
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("[V8Panel] background refresh note: %s", exc)
+                if _REFRESH_STOP.wait(max(60.0, float(interval_seconds))):
+                    break
+
+        thread = threading.Thread(
+            target=_worker, daemon=True, name="V8PanelRefreshThread"
+        )
+        thread.start()
+        _REFRESH_THREAD = thread
+        logger.info("[V8Panel] Daily refresh worker started.")
+        return thread
+
+
+def stop_v8_panel_refresh_thread(timeout: float = 2.0) -> None:
+    global _REFRESH_THREAD
+    with _REFRESH_STARTED_LOCK:
+        _REFRESH_STOP.set()
+        if _REFRESH_THREAD is not None and _REFRESH_THREAD.is_alive():
+            _REFRESH_THREAD.join(timeout=timeout)
+        _REFRESH_THREAD = None
+
+
+__all__ = [
+    "REFRESH_COOLDOWN_SECONDS",
+    "REFRESH_INTERVAL_SECONDS",
+    "REFRESH_LOOKBACK_DAYS",
+    "panel_is_stale",
+    "panel_last_session",
+    "refresh_v8_panel",
+    "refresh_v8_panel_if_stale",
+    "splice",
+    "start_v8_panel_refresh_thread",
+    "stop_v8_panel_refresh_thread",
+    "universe_tickers",
+]

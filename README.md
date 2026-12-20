@@ -166,6 +166,7 @@ only when missing and never resets an existing password (set
 | `run_v10_paper_cycle` | Dry-run the V10.1 plan and share deltas; never submits an order. |
 | `backtest_v8` | Replay Strategy V8 over the staged CSV panel and compare to the published headline. |
 | `seed_v8_universe` | Load the V8 universe (stage_a panel, four reference series, survivorship mask) into `trading_pricedata` / `trading_indexmembership`. |
+| `refresh_v8_panel` | Fetch the missing tail of the V8 universe panel from Yahoo and splice it onto the stored scale. |
 | `execution_quality_report` | Print realized slippage versus the decision reference. |
 | `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
 | `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |

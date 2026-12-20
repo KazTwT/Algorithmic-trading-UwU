@@ -14,11 +14,20 @@ Idempotent: rows are upserted on ``(stock, date)``.  ``adjusted_close`` is set
 equal to ``close`` because the stage_a panel is already adjusted, and every row
 is written as an explicit RTH close so ``rth_close_problem`` accepts it.
 
+A later fetch of the same ticker is on a newer Yahoo adjusted scale (every
+dividend paid since the staged panel was cut re-bases the whole series), so
+``--tail-dir`` splices a tail onto the staged scale: the tail is rescaled so
+the last date both series share matches the staged close exactly, and only the
+bars after it are kept.  ``--start`` then drops the history before a date; the
+SPY series is never clipped because the rebalance grid is anchored on the SPY
+calendar (``V8Engine._rebalance_start``).
+
 Usage::
 
     py manage.py seed_v8_universe
     py manage.py seed_v8_universe --dry-run
     py manage.py seed_v8_universe --tickers AAPL,MSFT
+    py manage.py seed_v8_universe --tail-dir tmp/v8_live_ext --start 2024-01-02
 """
 
 from __future__ import annotations
@@ -111,6 +120,39 @@ def _read_reference(path: str) -> List[Tuple[date, float, float, float, float, f
     return rows
 
 
+def _splice_rows(
+    stage: List[Tuple[date, float, float, float, float, float]],
+    tail: List[Tuple[date, float, float, float, float, float]],
+) -> Tuple[List[Tuple[date, float, float, float, float, float]], Optional[float]]:
+    """Append ``tail`` bars after the last date both series share.
+
+    The tail was fetched later, so Yahoo has re-based its adjusted prices for
+    every dividend paid since.  Rescale the tail so the last common close
+    matches the staged one exactly, then keep only the bars after it.  Volume
+    is left alone: Yahoo's volume is split-adjusted but not dividend-adjusted,
+    so it is already on the staged panel's scale.
+    """
+
+    if not tail:
+        return stage, None
+    by_day = {row[0]: row for row in stage}
+    common = [row[0] for row in tail if row[0] in by_day]
+    if not common:
+        return stage, None
+    last = max(common)
+    stage_close = by_day[last][4]
+    tail_close = next(row[4] for row in tail if row[0] == last)
+    if stage_close <= 0 or tail_close <= 0:
+        return stage, None
+    ratio = tail_close / stage_close
+    merged = list(stage)
+    for day, o, h, l, c, v in tail:
+        if day <= last:
+            continue
+        merged.append((day, o / ratio, h / ratio, l / ratio, c / ratio, v))
+    return merged, ratio
+
+
 class Command(BaseCommand):
     help = "Load the V8 universe (stage_a panel + 4 reference series) into PriceData."
 
@@ -124,6 +166,22 @@ class Command(BaseCommand):
             "--tickers",
             default="",
             help="Comma-separated subset of stage_a tickers to load (default: all)",
+        )
+        parser.add_argument(
+            "--tail-dir",
+            default="",
+            help=(
+                "Directory of later bars (same CSV shape as stage_a) to splice "
+                "onto the staged scale (default: none)"
+            ),
+        )
+        parser.add_argument(
+            "--start",
+            default="",
+            help=(
+                "Drop bars before this date (YYYY-MM-DD).  SPY is never clipped: "
+                "the rebalance grid is anchored on the SPY calendar"
+            ),
         )
         parser.add_argument(
             "--dry-run",
@@ -149,15 +207,47 @@ class Command(BaseCommand):
                 raise CommandError(f"no stage_a CSV matches {sorted(wanted)}")
 
         sources: Dict[str, List[Tuple[date, float, float, float, float, float]]] = {}
+        tail_dir = options["tail_dir"]
+        spliced = 0
         for path in files:
             ticker = os.path.basename(path)[:-4].upper()
-            sources[ticker] = _read_stage_a(path)
+            rows = _read_stage_a(path)
+            if tail_dir:
+                tail_path = os.path.join(tail_dir, f"{ticker}.csv")
+                if os.path.exists(tail_path):
+                    rows, ratio = _splice_rows(rows, _read_stage_a(tail_path))
+                    if ratio is not None:
+                        spliced += 1
+            sources[ticker] = rows
 
         for ticker in REFERENCE_TICKERS:
             path = os.path.join(tsmom_dir, f"{ticker}.csv")
             if not os.path.exists(path):
                 raise CommandError(f"missing reference series {path}")
-            sources[ticker] = _read_reference(path)
+            rows = _read_reference(path)
+            if tail_dir:
+                tail_path = os.path.join(tail_dir, f"{ticker}.csv")
+                if os.path.exists(tail_path):
+                    rows, _ = _splice_rows(rows, _read_reference(tail_path))
+            sources[ticker] = rows
+
+        if tail_dir:
+            self.stdout.write(f"spliced {spliced} tickers onto the staged scale")
+
+        start = options["start"]
+        if start:
+            start_day = date.fromisoformat(start)
+            dropped = 0
+            for ticker in list(sources):
+                if ticker == "SPY":
+                    # The rebalance grid is anchored on the SPY calendar, so the
+                    # SPY series has to reach back to REBAL_ANCHOR.
+                    continue
+                rows = sources[ticker]
+                kept = [r for r in rows if r[0] >= start_day]
+                dropped += len(rows) - len(kept)
+                sources[ticker] = kept
+            self.stdout.write(f"clipped {dropped} bars before {start_day}")
 
         total_rows = sum(len(v) for v in sources.values())
         self.stdout.write(
