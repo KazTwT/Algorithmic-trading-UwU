@@ -554,6 +554,18 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] V8 panel sync note: {panel_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_v8_panel")
 
+        # Nightly logical database dump on the persistent disk.  The worker
+        # checks once an hour and only writes when the newest backup is older
+        # than a day, so a restart never re-dumps and a long outage still
+        # catches up on the first tick.
+        try:
+            from trading.services.backup import start_backup_thread
+
+            start_backup_thread()
+        except Exception as backup_err:
+            logger.warning(f"[AutoTrader Startup] DB backup worker note: {backup_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_backup")
+
         # The retired S&P 500 scanner universe is intentionally not seeded or
         # hydrated here: V10.1 only ever reads QQQ/TQQQ/QLD/BIL, and materialising
         # 500 stale scanner rows made every boot fetch hundreds of irrelevant

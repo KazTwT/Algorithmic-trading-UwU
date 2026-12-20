@@ -177,6 +177,8 @@ only when missing and never resets an existing password (set
 | `check_data_integrity` | Read-only ledger/settings/V10-history audit. |
 | `universe_audit` | Read-only stock-universe audit: size, empty/raw-only rows, symbol duplicates, bundled coverage. |
 | `ensure_superuser` | Create the first operator from `DJANGO_SUPERUSER_*` on deploy. |
+| `backup_database` | Write a gzipped JSONL database dump plus manifest, prune old backups, optionally run the restore drill (`--verify`). |
+| `restore_drill` | Restore a backup into a scratch SQLite database, compare row counts with the manifest, exit non-zero on mismatch. |
 | `sync_portfolio` | Reconcile one portfolio with the connected broker. |
 | `pull_massive_data` | Backfill daily bars from the Massive provider. |
 | `backfill_data` | Retired momentum-scanner backfill, kept for research only. |
@@ -213,6 +215,7 @@ file; never commit a real credential or `.env`.
 | `EMERGENCY_HALT` | No | Alias for `TRADING_KILL_SWITCH`. |
 | `AUDIT_LOG_DIR` | No | Directory for the hash-chained `trade_execution_audit.jsonl`. Defaults to `/var/data/logs` when the persistent disk exists, else `logs/`. |
 | `DATA_DIR` | No | Directory for runtime snapshots. Defaults to `/var/data/data` when the persistent disk exists, else `data/`. |
+| `BACKUP_DIR` | No | Directory for the nightly gzipped JSONL database dumps and their manifests. Defaults to `DATA_DIR/backups`. |
 | `PERSISTENT_DATA_DIR` | No | Root of the persistent data mount used to derive the audit/data defaults (default `/var/data`). |
 | `QUANTTRADER_LOCK_NAMESPACE` | No | Overrides the cross-process lock namespace; use only when two interpreters must agree on a lock for the same database. |
 

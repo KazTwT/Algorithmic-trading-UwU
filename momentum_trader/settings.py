@@ -310,6 +310,10 @@ else:
     )
 AUDIT_LOG_DIR.mkdir(parents=True, exist_ok=True)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+# Nightly database dumps live beside the audit log on the persistent disk.
+BACKUP_DIR = Path(
+    config("BACKUP_DIR", default="").strip() or (DATA_DIR / "backups")
+)
 TRADE_AUDIT_LOG_FILE = AUDIT_LOG_DIR / "trade_execution_audit.jsonl"
 
 CACHES = {

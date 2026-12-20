@@ -32,7 +32,7 @@ Ordered by priority. Each item is done only when verified.
 
 ## P3 — long-term durability
 
-- [ ] 17. Backups: nightly DB dump + restore drill (no dumpdata/pg_dump exists today)
+- [x] 17. Backups: nightly DB dump + restore drill — done: `trading/services/backup.py` writes a gzipped JSONL `dumpdata` dump (backend-neutral, no `pg_dump` needed) plus a `.manifest.json` sidecar (sha256, bytes, per-table counts incl. M2M through rows) to `BACKUP_DIR` (default `DATA_DIR/backups`), prunes to `DEFAULT_KEEP=7`, and `restore_drill()` restores the dump into a scratch SQLite DB built by the real migrations, runs `PRAGMA integrity_check`, compares restored counts against the manifest and reports drift vs the live DB. `backup_if_due()` (24h) runs from a `DatabaseBackupThread` started at `run_autotrader` boot (pulse stage `boot_backup`). Commands: `backup_database [--dir --keep --verify --json]`, `restore_drill [--file --keep-scratch --json]` (both raise `CommandError` on a failed drill). Real-DB smoke: create 24.9s → 6.1MB / 190,370 objects, drill 11.2s → ok, integrity ok, 0 mismatches, 0 drift. `trading/tests/test_backup.py` 23 tests; README + `.env.example` updated.
 - [ ] 18. Schedule the data ingest: 826 CSVs end 2025-12-30, nothing runs `pull_massive_data`
 - [ ] 19. Separate the autotrader daemon from the web process; set the health-check path
 - [ ] 20. Dependency rot: weekly scheduled suite + yearly upgrade window (Python 3.15, Django 6.1.3)
