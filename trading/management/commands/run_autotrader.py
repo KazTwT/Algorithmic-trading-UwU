@@ -554,6 +554,25 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] V8 panel sync note: {panel_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_v8_panel")
 
+        # Keep the staged research CSV panel current.  The V8 backtests read
+        # data/stage_a and data/tsmom, which are a snapshot cut on 2025-12-30;
+        # the worker appends the missing tail from Yahoo on each file's own
+        # adjusted scale.  Nothing in the live loop depends on it, so it runs
+        # in the background only, and a deployment without the CSVs is a no-op.
+        try:
+            from trading.services.research_panel import (
+                start_research_panel_refresh_thread,
+            )
+
+            start_research_panel_refresh_thread()
+        except Exception as research_err:
+            logger.warning(
+                "[AutoTrader Startup] Research panel sync note: %s", research_err
+            )
+        pulse_heartbeat(
+            source="run_autotrader", mode="rapid_fire", stage="boot_research_panel"
+        )
+
         # Nightly logical database dump on the persistent disk.  The worker
         # checks once an hour and only writes when the newest backup is older
         # than a day, so a restart never re-dumps and a long outage still

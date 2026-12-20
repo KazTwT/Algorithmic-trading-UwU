@@ -95,7 +95,7 @@ def _stored_closes(since: date) -> Dict[str, Dict[date, float]]:
     return out
 
 
-def _fetch_adjusted(
+def fetch_adjusted(
     ticker: str, start: date, end: date
 ) -> List[Bar]:
     """Yahoo bars on the adjusted scale, with their provenance.
@@ -126,6 +126,10 @@ def _fetch_adjusted(
             )
         )
     return out
+
+
+#: Private alias kept for the existing tests and callers.
+_fetch_adjusted = fetch_adjusted
 
 
 def splice(
@@ -228,7 +232,7 @@ def refresh_v8_panel(
     stored = _stored_closes(since)
 
     if fetcher is None:
-        fetcher = _fetch_adjusted
+        fetcher = fetch_adjusted
 
     written = 0
     updated = 0
