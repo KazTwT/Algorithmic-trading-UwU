@@ -163,9 +163,34 @@ class V8Engine:
         if cached is not None:
             self.universe_size = int(cached.close.shape[1])
             return cached
-        rows = (
-            PriceData.objects.filter(date__lte=cutoff)
-            .exclude(stock__ticker__in=CAP_TICKERS)
+        rows = PriceData.objects.filter(date__lte=cutoff).exclude(
+            stock__ticker__in=CAP_TICKERS
+        )
+
+        # The panel is filled straight into four float arrays.  The previous
+        # shape -- four nested ``{ticker: {date: value}}`` dicts -- peaked at
+        # ~645 MB on the 188k-row panel, more than the 512Mi container the
+        # daemon runs in, so the first cycle after every boot was OOM-killed.
+        # The same panel costs ~15 MB of arrays.
+        days = list(rows.order_by("date").values_list("date", flat=True).distinct())
+        if not days:
+            return V8Panel(
+                close=pd.DataFrame(),
+                high=pd.DataFrame(),
+                low=pd.DataFrame(),
+                volume=pd.DataFrame(),
+            )
+        day_index = {day: i for i, day in enumerate(days)}
+        width = rows.values("stock__ticker").distinct().count()
+        close = np.full((len(days), width), np.nan)
+        high = np.full((len(days), width), np.nan)
+        low = np.full((len(days), width), np.nan)
+        volume = np.full((len(days), width), np.nan)
+        columns: List[str] = []
+        column_index: Dict[str, int] = {}
+
+        stream = (
+            rows.order_by("date")
             .values_list(
                 "stock__ticker",
                 "date",
@@ -177,31 +202,33 @@ class V8Engine:
                 "session_kind",
                 "close_minute_et",
             )
-            .order_by("date")
+            .iterator(chunk_size=20000)
         )
-        closes: Dict[str, Dict[date, float]] = {}
-        highs: Dict[str, Dict[date, float]] = {}
-        lows: Dict[str, Dict[date, float]] = {}
-        vols: Dict[str, Dict[date, float]] = {}
-        for ticker, day, high, low, close, adjusted, volume, kind, minute in rows:
-            if close is None or float(close) <= 0:
+        for ticker, day, hi, lo, cl, adjusted, vol, kind, minute in stream:
+            if cl is None or float(cl) <= 0:
                 continue
             if adjusted is None or float(adjusted) <= 0:
                 continue
             if rth_close_problem(day, kind, minute):
                 continue
-            raw = float(close)
+            col = column_index.get(ticker)
+            if col is None:
+                col = len(columns)
+                column_index[ticker] = col
+                columns.append(ticker)
+            row = day_index[day]
+            raw = float(cl)
             adj = float(adjusted)
             factor = adj / raw
-            share_volume = float(volume or 0)
+            share_volume = float(vol or 0)
             if factor > 0 and share_volume:
                 share_volume = share_volume / factor
-            closes.setdefault(ticker, {})[day] = adj
-            highs.setdefault(ticker, {})[day] = float(high or close) * factor
-            lows.setdefault(ticker, {})[day] = float(low or close) * factor
-            vols.setdefault(ticker, {})[day] = share_volume
+            close[row, col] = adj
+            high[row, col] = float(hi or cl) * factor
+            low[row, col] = float(lo or cl) * factor
+            volume[row, col] = share_volume
 
-        if not closes:
+        if not columns:
             return V8Panel(
                 close=pd.DataFrame(),
                 high=pd.DataFrame(),
@@ -209,27 +236,34 @@ class V8Engine:
                 volume=pd.DataFrame(),
             )
 
-        close = pd.DataFrame(closes).sort_index()
-        # ``closes`` is keyed by ``datetime.date``, which pandas turns into an
-        # object index.  Everything downstream (``load_references`` reindexing,
-        # ``_rebalance_start``'s searchsorted, ``replay``'s ``np.datetime64``
-        # lookup) assumes a DatetimeIndex, so convert once here.
-        close.index = pd.DatetimeIndex(pd.to_datetime(close.index))
-        index = close.index
+        used = len(columns)
+        close = close[:, :used]
+        high = high[:, :used]
+        low = low[:, :used]
+        volume = volume[:, :used]
 
-        def _aligned(values: Dict[str, Dict[date, float]]) -> pd.DataFrame:
-            frame = pd.DataFrame(values).sort_index()
-            frame.index = pd.DatetimeIndex(pd.to_datetime(frame.index))
-            return frame.reindex(index)
+        # A session with no usable bar for any name is not a panel row: the
+        # dict build only ever saw dates that carried a value.
+        keep = ~np.isnan(close).all(axis=1)
+        if not keep.all():
+            close = close[keep]
+            high = high[keep]
+            low = low[keep]
+            volume = volume[keep]
+            days = [day for day, ok in zip(days, keep) if ok]
 
+        # ``days`` is a list of ``datetime.date``; everything downstream
+        # (``load_references`` reindexing, ``_rebalance_start``'s searchsorted,
+        # ``replay``'s ``np.datetime64`` lookup) assumes a DatetimeIndex.
+        index = pd.DatetimeIndex(pd.to_datetime(days))
         panel = V8Panel(
-            close=close,
-            high=_aligned(highs),
-            low=_aligned(lows),
-            volume=_aligned(vols),
+            close=pd.DataFrame(close, index=index, columns=columns),
+            high=pd.DataFrame(high, index=index, columns=columns),
+            low=pd.DataFrame(low, index=index, columns=columns),
+            volume=pd.DataFrame(volume, index=index, columns=columns),
         )
-        panel.member = self.load_membership(index, close.columns)
-        self.universe_size = int(close.shape[1])
+        panel.member = self.load_membership(index, panel.close.columns)
+        self.universe_size = int(panel.close.shape[1])
         cache.set(key, panel, REPLAY_CACHE_SECONDS)
         return panel
 
