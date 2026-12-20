@@ -591,6 +591,30 @@ def _v10_history_health() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _v8_panel_health() -> Optional[Dict[str, Any]]:
+    """Redacted V8 cross-section readiness for the health probe.
+
+    V8 refuses to plan until the previous completed session is stored for the
+    whole universe, but the probe stayed green.  Report the expected/last
+    session and the stale flag only (no prices) so a status-code probe can see
+    a blocked strategy.
+    """
+
+    try:
+        from trading.services.market_calendar import expected_decision_session
+        from trading.services.v8_panel import panel_last_session
+
+        expected_day = expected_decision_session()
+        last = panel_last_session()
+        return {
+            "expected_session": expected_day.isoformat(),
+            "last_session": last.isoformat() if last else None,
+            "stale": last is None or last < expected_day,
+        }
+    except Exception:
+        return None
+
+
 def check_system_health(strict: bool = False) -> Dict[str, Any]:
     """
     Comprehensive system health check for Gunicorn, Render production probes,
@@ -780,6 +804,15 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         settings_info and settings_info.get("strategy") != "v8"
     )
 
+    # V8 refuses to plan until the previous completed session is stored for the
+    # whole cross-section.  Expose that readiness and degrade while automation
+    # is enabled, mirroring the V10.1 history gate above.
+    v8_panel_info = _v8_panel_health()
+    v8_panel_stale = bool(v8_panel_info and v8_panel_info.get("stale"))
+    v8_strategy_active = bool(
+        settings_info and settings_info.get("strategy") == "v8"
+    )
+
     # Determine overall status
     if not db_ok:
         overall_status = "unhealthy"
@@ -802,6 +835,13 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     elif (
         v10_history_stale
         and v10_strategy_active
+        and settings_info
+        and settings_info.get("auto_trading_enabled")
+    ):
+        overall_status = "degraded"
+    elif (
+        v8_panel_stale
+        and v8_strategy_active
         and settings_info
         and settings_info.get("auto_trading_enabled")
     ):
@@ -849,6 +889,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "order_cancels": cancel_status_info,
         "v10_data": v10_data_info,
         "v10_history": v10_history_info,
+        "v8_panel": v8_panel_info,
         "audit_chain": (
             {
                 key: audit_chain_info.get(key)
