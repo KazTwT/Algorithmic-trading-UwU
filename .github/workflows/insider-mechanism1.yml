@@ -122,7 +122,18 @@ jobs:
           git config user.name "Insider Mechanism 1"
           git config user.email "m1@localhost"
           git add results
-          git commit -m "insider-mechanism1: refresh mechanism-1 results" || echo "no changes"
+          FILES=$(git diff --cached --name-only | sed 's|^results/||' | paste -sd ',' - | sed 's/,/, /g')
+          STAT=$(git diff --cached --shortstat | sed 's/^ *//')
+          SUMMARY=$(python - <<'PY'
+          import json
+          event = json.load(open("results/mechanism1_event.json", encoding="utf-8"))
+          portfolio = json.load(open("results/mechanism1_portfolio.json", encoding="utf-8"))
+          counts = event.get("event_counts") or {}
+          metrics = portfolio.get("metrics") or {}
+          print(f"{counts.get('total_qualifying_signals', 0)} signals; dev after-tax CAGR {metrics.get('dev_after_tax_cagr_15bp', 0) * 100:.1f}%")
+          PY
+          )
+          git commit -m "insider-mechanism1: $(date -u +%Y-%m-%d) - ${SUMMARY}; ${FILES:-no files}" -m "${STAT:-no line changes}" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 

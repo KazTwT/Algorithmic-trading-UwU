@@ -54,7 +54,15 @@ jobs:
           git config user.name "Inclusion Study"
           git config user.email "incl@localhost"
           git add results
-          git commit -m "sp500-inclusion: refresh inclusion results" || echo "no changes"
+          FILES=$(git diff --cached --name-only | sed 's|^results/||' | paste -sd ',' - | sed 's/,/, /g')
+          STAT=$(git diff --cached --shortstat | sed 's/^ *//')
+          SUMMARY=$(python - <<'PY'
+          import json
+          d = json.load(open("results/sp500_inclusion.json", encoding="utf-8"))
+          print(f"{d.get('additions', 0)} additions, {len(d.get('rows') or [])} event rows")
+          PY
+          )
+          git commit -m "sp500-inclusion: $(date -u +%Y-%m-%d) - ${SUMMARY}; ${FILES:-no files}" -m "${STAT:-no line changes}" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 
