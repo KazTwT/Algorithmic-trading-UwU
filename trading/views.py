@@ -1458,10 +1458,13 @@ def snaptrade_callback(request):
             portfolio_name = f"{base_name} ({counter})"
             counter += 1
             
+        # The book's baseline is the account's total equity at connection, not
+        # its cash balance: a funded account with $348 cash and $106k of stock
+        # was showing a +30,458% "return" because initial_cash was the cash.
         portfolio = Portfolio.objects.create(
             name=portfolio_name,
             description=portfolio_data.get('description', ''),
-            initial_cash=Decimal(str(round(total_cash, 2))),
+            initial_cash=Decimal(str(round(total_equity, 2))),
             current_cash=Decimal(str(round(total_cash, 2))),
             total_value=Decimal(str(round(total_equity, 2))),
             snaptrade_user_id=user_id,

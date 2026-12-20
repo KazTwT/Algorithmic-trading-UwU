@@ -76,6 +76,29 @@ class _FakeAccountInfoZeroBalance:
         return SimpleNamespace(body=[{"cash": 0.0}])
 
 
+class _FakeAccountInfoFundedWithStock:
+    """Cash is a small slice of equity: the baseline must be the equity."""
+
+    def list_user_accounts(self, **kwargs):
+        return SimpleNamespace(
+            body=[
+                {
+                    "id": "acct-funded",
+                    "balance": {"total": {"amount": 106478.07}},
+                }
+            ]
+        )
+
+    def get_user_account_balance(self, **kwargs):
+        return SimpleNamespace(body=[{"cash": 348.44}])
+
+
+class _FakeSnapTradeFundedWithStock(_FakeSnapTrade):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account_information = _FakeAccountInfoFundedWithStock()
+
+
 class _FakeSnapTradeNoBalance(_FakeSnapTrade):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -239,6 +262,29 @@ class SnapTradeOAuthStateTests(TestCase):
             response["Location"],
             f"/accounts/{portfolio.id}/?connected=1&unconfirmed=1",
         )
+
+    def test_callback_baselines_return_on_equity_not_cash(self):
+        # A funded account with $348 cash and $106k of stock showed +30,458%
+        # because initial_cash was the cash balance, not the account equity.
+        state = "funded-state"
+        session = self.client.session
+        session["snaptrade_oauth_state"] = state
+        session["snaptrade_user_id"] = "funded-user"
+        session["snaptrade_user_secret"] = "funded-user-secret"
+        session["portfolio_creation_data"] = {
+            "name": "Funded Portfolio",
+            "description": "connected",
+            "selected_brokerage": "ALPACA",
+        }
+        session.save()
+
+        response = self._callback(f"?state={state}", _FakeSnapTradeFundedWithStock)
+
+        portfolio = Portfolio.objects.get(snaptrade_user_id="funded-user")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(portfolio.initial_cash, Decimal("106478.07"))
+        self.assertEqual(portfolio.current_cash, Decimal("348.44"))
+        self.assertEqual(portfolio.total_value, Decimal("106478.07"))
 
     def test_state_keyed_cache_cannot_resurrect_broker_credentials(self):
         # #105: even a cache entry keyed by the correct state must not be

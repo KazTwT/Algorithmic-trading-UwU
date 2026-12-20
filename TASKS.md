@@ -55,6 +55,7 @@ Ordered by priority. Each item is done only when verified.
 
 ## Done
 
+- [x] Fix the desk hero's +30,458% return: the SnapTrade callback set `initial_cash` to the broker's *cash* balance ($348.44) instead of the account equity, so a $106k book read as +30,458%. Callback now baselines on `total_equity`; live portfolios 3/4 `initial_cash` → $100,000 (the account's starting value) → desk shows +6.48% / $6,478.07. New test `test_callback_baselines_return_on_equity_not_cash`; 9 in `test_snaptrade_oauth_security`, 41 UI tests green.
 - [x] Remove V11 entirely (models, dispatch, settings UI, views, tests, strategy_v11.py, historical_simulator.py) + migration — deleted `strategy_v11.py`, `historical_simulator.py`, `tools/v11_paper.py`, both V11 test modules; migration `0027_alter_systemsettings_strategy_choices`.
 - [x] Implement V8 as a real selectable engine (engine_v8.py, autotrader dispatch, settings UI, universe ingestion) — `V8Engine` wired into `autotrader`, `seed_v8_universe` command, `IndexMembership` model + migration `0028`, settings UI offers V10.1 / V8.
 - [x] Backtest V8 as wired into the live app; confirm >= 53.80% CAGR / 1.486 Sharpe / -25.85% maxDD — `V8Engine.replay()` over the DB panel reproduces 53.80% / 1.4859 / −25.85% / 32.52% vol, 452 rebalances, avg gross 1.485x, 2260 sessions 2017-01-04..2025-12-30 (requires the `IndexMembership` mask; without it 59.29% / 1.525 / −33.61%).
