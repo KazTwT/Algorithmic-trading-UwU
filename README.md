@@ -168,6 +168,7 @@ only when missing and never resets an existing password (set
 | `seed_v8_universe` | Load the V8 universe (stage_a panel, four reference series, survivorship mask) into `trading_pricedata` / `trading_indexmembership`. |
 | `refresh_v8_panel` | Fetch the missing tail of the V8 universe panel from Yahoo and splice it onto the stored scale. |
 | `refresh_research_panel` | Append the missing tail to the staged research CSVs (`data/stage_a`, `data/tsmom`) from Yahoo, on each file's own adjusted scale. |
+| `backfill_equity_history` | Fill `EquitySnapshot` from the broker's own account-value history (SnapTrade balance history, Alpaca portfolio history fallback) so the desk hero has a dated equity curve. |
 | `execution_quality_report` | Print realized slippage versus the decision reference. |
 | `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
 | `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |

@@ -1144,6 +1144,10 @@ class EquitySnapshot(models.Model):
 
     SNAPSHOT_MIN_INTERVAL_SECONDS = 60
     SNAPSHOT_RETENTION_DAYS = 90
+    #: Rows written by the broker-history backfill.  They are daily, low
+    #: resolution and the only long curve the desk hero has, so the retention
+    #: prune keeps them instead of trimming the history back to a quarter.
+    BACKFILL_SOURCE = "backfill"
 
     @classmethod
     def maybe_record_snapshot(
@@ -1225,13 +1229,15 @@ class EquitySnapshot(models.Model):
                 source=source,
                 metadata=snapshot_meta,
             )
-            # Bounded retention: keep roughly a quarter of the curve.
+            # Bounded retention: keep roughly a quarter of the curve.  The
+            # broker-history backfill is exempt: it is daily, not fill-level,
+            # and pruning it would delete the only long curve the hero has.
             cutoff = timezone.now() - timedelta(
                 days=cls.SNAPSHOT_RETENTION_DAYS
             )
             cls.objects.filter(
                 portfolio=portfolio, timestamp__lt=cutoff
-            ).delete()
+            ).exclude(source=cls.BACKFILL_SOURCE).delete()
             return snapshot
 
         return execute_atomic_with_retry(_worker)

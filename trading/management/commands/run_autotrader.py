@@ -573,6 +573,28 @@ class Command(BaseCommand):
             source="run_autotrader", mode="rapid_fire", stage="boot_research_panel"
         )
 
+        # Fill the desk hero's equity curve from the broker's own history.  The
+        # chart reads EquitySnapshot, which nothing wrote before auto-trading
+        # was switched on; the connected account already has real values on
+        # record.  Runs once: a portfolio with two dated snapshots is skipped.
+        try:
+            from trading.services.equity_backfill import backfill_equity_if_empty
+
+            equity_boot = backfill_equity_if_empty()
+            if equity_boot.get("written"):
+                logger.info(
+                    "[AutoTrader Startup] Equity backfill: %s points from %s",
+                    equity_boot.get("written"),
+                    equity_boot.get("source"),
+                )
+        except Exception as equity_err:
+            logger.warning(
+                "[AutoTrader Startup] Equity backfill note: %s", equity_err
+            )
+        pulse_heartbeat(
+            source="run_autotrader", mode="rapid_fire", stage="boot_equity_backfill"
+        )
+
         # Nightly logical database dump on the persistent disk.  The worker
         # checks once an hour and only writes when the newest backup is older
         # than a day, so a restart never re-dumps and a long outage still
