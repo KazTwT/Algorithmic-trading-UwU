@@ -3447,3 +3447,95 @@ of the options tested.** The ranking across §36.6–§36.8 is:
 
 The one thing a "sell" button should do is execute. Everything else it could do
 is a way to lose money.
+
+
+## Addendum 37 — the last two knobs: rank buffer and dollar-volume floor (2026-12-21)
+
+Addendum 34 swept six axes and closed them. Two knobs in the selection path were
+never varied, and both are load-bearing: the incumbent-hold buffer
+(`V8.RANK_BUFFER = 40`) and the liquidity screen (`MIN_DOLLAR_VOL = 1e8`). The
+book is not a pure top-4 rotation — it holds a name until it falls out of the
+top 40 — so the buffer is doing real work and nobody had measured how much.
+
+`tmp/sweep_audit2.py` → `results/audit_sweep2.json` (14 candidates, paired
+stationary block bootstrap vs the incumbent, same convention as Addendum 34:
+each candidate's four caps are derived from its own 2.50x uncapped book).
+`tmp/sweep_audit2_fine.py` → `results/audit_sweep2_fine.json` fills in the
+buffer neighbourhood at 5-name steps.
+
+### 37.1 Rank buffer
+
+| RANK_BUFFER | CAGR | Sharpe | maxDD | survival | turnover |
+|---:|---:|---:|---:|---:|---:|
+| 0 (pure top-4) | 23.72% | 0.811 | −48.71% | 27.8% | 1.61 |
+| 10 | 33.01% | 1.036 | −41.49% | 49.1% | 1.06 |
+| 20 | 43.54% | 1.252 | −40.85% | 71.7% | 0.84 |
+| 25 | 43.64% | 1.270 | −37.34% | 69.7% | 0.76 |
+| 30 | 49.19% | 1.403 | −30.94% | 79.0% | 0.70 |
+| 35 | 50.79% | 1.435 | −25.01% | 83.5% | 0.67 |
+| **40 (incumbent)** | **53.80%** | **1.486** | **−25.85%** | **88.8%** | **0.65** |
+| 45 | 42.92% | 1.277 | −26.15% | 70.4% | 0.64 |
+| 50 | 35.91% | 1.114 | −31.78% | 57.3% | 0.66 |
+| 55 | 36.84% | 1.150 | −29.21% | 59.0% | 0.62 |
+| 60 | 36.03% | 1.121 | −29.03% | 57.6% | 0.62 |
+| 80 | 36.38% | 1.147 | −27.54% | 57.2% | 0.57 |
+| 120 | 36.55% | 1.153 | −31.48% | 59.1% | 0.53 |
+| 250 | 29.20% | 0.908 | −34.02% | 43.1% | 0.41 |
+| 10000 (hold anything) | 18.91% | 0.684 | −33.91% | 21.6% | 0.38 |
+
+### 37.2 Dollar-volume floor
+
+| FLOOR | CAGR | Sharpe | maxDD | survival | turnover |
+|---:|---:|---:|---:|---:|---:|
+| 1e7 | 40.89% | 1.210 | −30.82% | 64.6% | 0.72 |
+| 3e7 | 40.79% | 1.211 | −30.82% | 64.2% | 0.70 |
+| 5e7 | 43.16% | 1.252 | −30.82% | 69.4% | 0.70 |
+| **1e8 (incumbent)** | **53.80%** | **1.486** | **−25.85%** | **88.8%** | **0.65** |
+| 2e8 | 44.83% | 1.291 | −35.60% | 71.7% | 0.57 |
+| 5e8 | 26.32% | 0.953 | −33.06% | 38.0% | 0.36 |
+| 1e9 | 22.21% | 0.910 | −45.44% | 27.1% | 0.27 |
+
+### 37.3 Nothing accepted — and the shape is worse than Addendum 34
+
+Every candidate loses on the point estimate and none clears the bar: the best
+paired dSharpe is −0.195 (floor 2e8, p5 −0.515, P(>0) 0.154) and the best
+buffer neighbour is −0.234 (rb 20, p5 −0.521, P(>0) 0.091). 14 candidates, 0
+winners, 0 that even reach P(>0) = 0.16.
+
+**Both knobs are spikes, not plateaus.** The buffer's four immediate neighbours
+(30/35/45/50) average 1.307 Sharpe against the headline 1.486 — a 0.18 haircut
+for moving one step. The floor's two neighbours (5e7/2e8) average 1.271. The
+signal window was already known to be a spike (60d 1.486 vs 40d 0.893, 90d
+0.755); the buffer is a second one, and it is the sharper of the two: 35 → 40
+gains +0.051 Sharpe, 40 → 45 loses −0.209.
+
+**The buffer is not a tuning knob, it is the strategy.** RANK_BUFFER=0 (a pure
+top-4 rotation) is 23.72% / 0.811 / −48.71% — the book loses two thirds of its
+CAGR and doubles its drawdown, and turnover goes 0.65 → 1.61. So the "momentum"
+the book is usually described as trading is not what it trades: it trades a
+low-turnover hold-until-you-drop-out-of-the-top-40 rule, and the 60-day t-stat
+only decides what enters.
+
+**The three-cap book shows the same shape.** `tmp/knobs_top4.py` →
+`results/knobs_top4.json` swept the same knobs on the superseded three-cap book
+(53.65 / 1.407): rb 20 → 1.166, rb 40 → 1.407, rb 60 → 1.124; floor 5e7 → 1.231,
+2e8 → 1.276. Same peak, same cliffs. The spike is a property of the selection
+rule, not of the four-cap overlay.
+
+### 37.4 What this changes
+
+Nothing in the book. The published configuration is confirmed as a local optimum
+on both remaining axes, and the live engine's `V8Config` defaults
+(`rank_buffer=40`, `min_dollar_vol=1e8`) match the backtest exactly.
+
+What it changes is the honest description of the headline. The book now has
+**two** knife-edge parameters, not one:
+
+- the 60-day signal window (Addendum 34 §34.7), and
+- the 40-name rank buffer (this addendum).
+
+A reader who takes 53.80% as "what this strategy earns" should read it as the
+top of a spike rather than a plateau: the buffer's neighbourhood averages 1.31
+Sharpe and the floor's 1.27, against the headline 1.486. The point estimate is
+not wrong — it is what the rule did on this sample — but it is a best case, and
+the gap to the neighbourhood is the price of the parameter being at its optimum.

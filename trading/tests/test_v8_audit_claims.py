@@ -220,6 +220,87 @@ class DecompTests(_AuditArtifacts):
         self.assertAlmostEqual(d["vol_matched_dd_edge_pp"], 27.62, places=2)
 
 
+class SweepTests(_AuditArtifacts):
+    """Addendum 34/37: the parameter surface is flat and the incumbent is a
+    local optimum on every axis tested."""
+
+    ARTIFACTS = (
+        "audit_sweep.json",
+        "audit_sweep2.json",
+        "audit_sweep2_fine.json",
+    )
+
+    def _rows(self, name):
+        return {r["name"]: r for r in self.art[name]["rows"]}
+
+    def test_incumbent_reproduces(self):
+        r = self._rows("audit_sweep2.json")["incumbent"]
+        self.assertAlmostEqual(r["cagr"], 53.80, places=2)
+        self.assertAlmostEqual(r["sharpe"], 1.4859, places=4)
+        self.assertAlmostEqual(r["maxdd"], -25.85, places=2)
+        self.assertAlmostEqual(r["surv"], 88.8, places=1)
+
+    def test_no_candidate_clears_the_bar(self):
+        boots = self.art["audit_sweep2.json"]["boots"]
+        self.assertEqual(len(boots), 14)
+        for b in boots:
+            self.assertLess(b["p5"], 0.0, b["candidate"])
+            self.assertLess(b["p_gt0"], 0.20, b["candidate"])
+
+    def test_rank_buffer_is_a_spike(self):
+        rows = self._rows("audit_sweep2_fine.json")
+        self.assertAlmostEqual(rows["rb 35"]["sharpe"], 1.4345, places=4)
+        self.assertAlmostEqual(rows["rb 40"]["sharpe"], 1.4859, places=4)
+        self.assertAlmostEqual(rows["rb 45"]["sharpe"], 1.2768, places=4)
+        nb = [rows[f"rb {k}"]["sharpe"] for k in (30, 35, 45, 50)]
+        self.assertAlmostEqual(sum(nb) / len(nb), 1.307, places=3)
+
+    def test_no_buffer_is_a_different_strategy(self):
+        r = self._rows("audit_sweep2.json")["rank_buffer 0"]
+        self.assertAlmostEqual(r["cagr"], 23.72, places=2)
+        self.assertAlmostEqual(r["sharpe"], 0.8112, places=4)
+        self.assertAlmostEqual(r["maxdd"], -48.71, places=2)
+
+    def test_floor_is_a_spike(self):
+        rows = self._rows("audit_sweep2.json")
+        self.assertAlmostEqual(rows["floor 5e+07"]["sharpe"], 1.2515, places=4)
+        self.assertAlmostEqual(rows["floor 2e+08"]["sharpe"], 1.2912, places=4)
+        self.assertAlmostEqual(rows["floor 1e+09"]["sharpe"], 0.9103, places=4)
+
+
+class PublishedConfigTests(SimpleTestCase):
+    """The live engine's defaults must be the audited configuration.
+
+    No artifact needed, so this runs everywhere.  If someone edits a default in
+    ``V8Config`` the live book silently stops being the book the audit scored.
+    """
+
+    def test_defaults_match_the_audit(self):
+        from trading.services.strategy_v8 import CAPS, REGIME_WINDOWS, V8Config
+
+        c = V8Config()
+        self.assertEqual(c.top_n, 4)
+        self.assertEqual(c.rank_buffer, 40)
+        self.assertEqual(c.rebal, 5)
+        self.assertEqual(c.vol_look, 60)
+        self.assertAlmostEqual(c.target_vol, 0.99, places=6)
+        self.assertEqual(c.look, 85)
+        self.assertAlmostEqual(c.min_dollar_vol, 1e8, places=0)
+        self.assertEqual(c.windows, REGIME_WINDOWS)
+        self.assertEqual(len(c.windows), 11)
+        self.assertAlmostEqual(c.gross_ceiling, 3.50, places=6)
+        self.assertAlmostEqual(c.cap_reference_ceiling, 2.50, places=6)
+        self.assertEqual(c.signal_window, 60)
+        self.assertEqual(c.warmup, 260)
+        self.assertAlmostEqual(c.cost_bps, 2.5, places=6)
+        self.assertAlmostEqual(c.financing, 0.025, places=6)
+        self.assertEqual(c.caps, CAPS)
+        self.assertEqual(
+            c.caps,
+            (("SPY", 0.95), ("QQQ", 1.25), ("HYG", 0.75), ("IWM", 0.50)),
+        )
+
+
 class DocTests(_AuditArtifacts):
     ARTIFACTS = ("audit_decomp.json", "audit_haircut.json", "audit_rebuild.json")
 
@@ -239,3 +320,5 @@ class DocTests(_AuditArtifacts):
         self.assertIn("3.87x", text)
         self.assertIn("not hard-capped", text)
         self.assertIn("29.62%", text)
+        self.assertIn("knife-edge", text)
+        self.assertIn("rank buffer", text)

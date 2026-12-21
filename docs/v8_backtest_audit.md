@@ -132,6 +132,10 @@ drawdown.
 - **Frictions are modelled, not experienced.** Tier B/C/D are estimates from
   measured spreads and participation, not live fills. The live book's first
   cycle is 2026-12-21; `trading/services/v8_decay.py` is the monitor.
+- **The headline sits on two knife-edge parameters.** The 60-day signal window
+  (40d 0.893, 90d 0.755) and the 40-name rank buffer (35 → 1.435, 45 → 1.277)
+  are spikes, not plateaus. The buffer's four neighbours average 1.31 Sharpe
+  against the headline 1.486. 53.80% is a best case, not a plateau value.
 - **The past is not the future.** This audit says the backtest is honest about
   the past. It says nothing about 2027.
 
@@ -152,6 +156,8 @@ python tmp/audit_costs_fixed.py    # -> results/audit_costs_fixed.json
 python tmp/audit_decomp.py         # -> results/audit_decomp.json
 python tmp/audit_surv_coverage.py  # -> results/audit_survivorship.json
 python tmp/audit_surv_stress.py    # + stress2..5, then audit_surv_merge.py
+python tmp/sweep_audit.py          # -> results/audit_sweep.json (Addendum 34)
+python tmp/sweep_audit2.py         # -> results/audit_sweep2.json (Addendum 37)
 ```
 
 `trading/tests/test_v8_audit_claims.py` pins the numbers above and skips when
