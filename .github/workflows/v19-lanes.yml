@@ -113,8 +113,8 @@ jobs:
       - name: Continue the lane branch
         run: |
           set -euo pipefail
-          git config user.name "OpenCode Council"
-          git config user.email "council@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           BRANCH="loop/v19-${{ matrix.lane }}"
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
             git fetch origin "$BRANCH"

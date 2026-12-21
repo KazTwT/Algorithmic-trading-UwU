@@ -174,8 +174,8 @@ jobs:
       - name: Commit the leaderboard
         continue-on-error: true
         run: |
-          git config user.name "Insider Lab"
-          git config user.email "lab@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           git add results
           FILES=$(git diff --cached --name-only | sed 's|^results/||' | paste -sd ',' - | sed 's/,/, /g')
           STAT=$(git diff --cached --shortstat | sed 's/^ *//')
@@ -184,11 +184,11 @@ jobs:
           d = json.load(open("results/insider_iteration.json", encoding="utf-8"))
           champ = d.get("champion") or {}
           scores = d.get("champion_scores") or {}
-          state = "promoted" if d.get("promoted") else "no promotion"
-          print(f"{state}, gen {champ.get('generation', '?')}; dev {scores.get('dev_cagr', 0) * 100:.1f}% / holdout {scores.get('holdout_cagr', 0) * 100:.1f}% CAGR")
+          state = "promote" if d.get("promoted") else "hold"
+          print(f"{state} generation {champ.get('generation', '?')} — dev {scores.get('dev_cagr', 0) * 100:.1f}% / holdout {scores.get('holdout_cagr', 0) * 100:.1f}% CAGR")
           PY
           )
-          git commit -m "insider-lab: $(date -u +%Y-%m-%d) - ${SUMMARY}; ${FILES:-no files}" -m "${STAT:-no line changes}" || echo "no changes"
+          git commit -m "insider-lab: ${SUMMARY}" -m "Files: ${FILES:-no files} (${STAT:-no line changes})" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 

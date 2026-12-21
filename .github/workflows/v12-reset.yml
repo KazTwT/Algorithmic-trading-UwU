@@ -62,8 +62,8 @@ jobs:
       - name: Seed the reset branch
         run: |
           set -euo pipefail
-          git config user.name "OpenCode Loop"
-          git config user.email "loop@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           if ! git ls-remote --exit-code --heads origin loop/v12-reset >/dev/null 2>&1; then
             git push -q origin origin/loop/v11-trend:refs/heads/loop/v12-reset
             echo "created loop/v12-reset from loop/v11-trend"

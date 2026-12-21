@@ -66,8 +66,8 @@ jobs:
       - name: Continue the council branch
         run: |
           set -euo pipefail
-          git config user.name "OpenCode Council"
-          git config user.email "council@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin loop/v19 >/dev/null 2>&1; then
             git fetch origin loop/v19
             git checkout -B loop/v19 FETCH_HEAD

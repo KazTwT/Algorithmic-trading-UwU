@@ -344,8 +344,8 @@ def commit_batch(state, claimed):
     message = f"loop: batch {state['batch_number']}"
     if claimed:
         message += "\n\nFixes " + ", ".join(f"#{number}" for number in sorted(claimed))
-    git(MAIN_PROJECT, "-c", "user.name=OpenCode Loop",
-        "-c", "user.email=loop@localhost", "commit", "-m", message)
+    git(MAIN_PROJECT, "-c", "user.name=KazTwT",
+        "-c", "user.email=323336409+KazTwT@users.noreply.github.com", "commit", "-m", message)
     sha = rev("HEAD")
     return sha, staged.splitlines()
 

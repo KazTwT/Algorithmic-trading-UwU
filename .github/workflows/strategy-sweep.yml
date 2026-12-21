@@ -130,8 +130,8 @@ jobs:
       - name: Commit the leaderboard
         continue-on-error: true
         run: |
-          git config user.name "Strategy Sweep"
-          git config user.email "sweep@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           git add results
           FILES=$(git diff --cached --name-only | sed 's|^results/||' | paste -sd ',' - | sed 's/,/, /g')
           STAT=$(git diff --cached --shortstat | sed 's/^ *//')
@@ -140,10 +140,10 @@ jobs:
           d = json.load(open("results/sweep.json", encoding="utf-8"))
           rows = sorted(d["results"], key=lambda r: r.get("cagr") or -9, reverse=True)
           top = rows[0]
-          print(f"{top['mechanism']} {top['cagr'] * 100:.1f}% CAGR")
+          print(f"{top['mechanism']} leads at {top['cagr'] * 100:.1f}% CAGR")
           PY
           )
-          git commit -m "strategy-sweep: $(date -u +%Y-%m-%d) - top ${TOP}; ${FILES:-no files}" -m "${STAT:-no line changes}" || echo "no changes"
+          git commit -m "strategy-sweep: ${TOP}" -m "Files: ${FILES:-no files} (${STAT:-no line changes})" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 

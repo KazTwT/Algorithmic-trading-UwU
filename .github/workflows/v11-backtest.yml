@@ -56,8 +56,8 @@ jobs:
       - name: Seed the snapshot onto loop/v11
         run: |
           set -euo pipefail
-          git config user.name "OpenCode Loop"
-          git config user.email "loop@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           git fetch -q origin loop/v11
           git worktree add --detach ../seed origin/loop/v11
           mkdir -p ../seed/data/yahoo

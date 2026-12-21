@@ -119,8 +119,8 @@ jobs:
       - name: Commit the results
         continue-on-error: true
         run: |
-          git config user.name "Insider Mechanism 1"
-          git config user.email "m1@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           git add results
           FILES=$(git diff --cached --name-only | sed 's|^results/||' | paste -sd ',' - | sed 's/,/, /g')
           STAT=$(git diff --cached --shortstat | sed 's/^ *//')
@@ -130,10 +130,10 @@ jobs:
           portfolio = json.load(open("results/mechanism1_portfolio.json", encoding="utf-8"))
           counts = event.get("event_counts") or {}
           metrics = portfolio.get("metrics") or {}
-          print(f"{counts.get('total_qualifying_signals', 0)} signals; dev after-tax CAGR {metrics.get('dev_after_tax_cagr_15bp', 0) * 100:.1f}%")
+          print(f"{counts.get('total_qualifying_signals', 0)} signals, {metrics.get('dev_after_tax_cagr_15bp', 0) * 100:.1f}% dev after-tax CAGR")
           PY
           )
-          git commit -m "insider-mechanism1: $(date -u +%Y-%m-%d) - ${SUMMARY}; ${FILES:-no files}" -m "${STAT:-no line changes}" || echo "no changes"
+          git commit -m "insider-mechanism1: ${SUMMARY}" -m "Files: ${FILES:-no files} (${STAT:-no line changes})" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 

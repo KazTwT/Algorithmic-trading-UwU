@@ -57,8 +57,8 @@ jobs:
       - name: Seed the trend branch
         run: |
           set -euo pipefail
-          git config user.name "OpenCode Loop"
-          git config user.email "loop@localhost"
+          git config user.name "KazTwT"
+          git config user.email "323336409+KazTwT@users.noreply.github.com"
           if ! git ls-remote --exit-code --heads origin loop/v11-trend >/dev/null 2>&1; then
             git push -q origin origin/loop/v11-stocks:refs/heads/loop/v11-trend
             echo "created loop/v11-trend from loop/v11-stocks"

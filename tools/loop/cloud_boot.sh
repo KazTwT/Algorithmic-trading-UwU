@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$GITHUB_WORKSPACE"
 
-git config user.name "OpenCode Loop"
-git config user.email "loop@localhost"
+git config user.name "KazTwT"
+git config user.email "323336409+KazTwT@users.noreply.github.com"
 git fetch -q origin '+refs/heads/loop/*:refs/remotes/origin/loop/*'
 
 for branch in integration fixer; do

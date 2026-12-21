@@ -81,7 +81,7 @@ def commit_turn(state, number):
     staged = c.git(WT, "diff", "--cached", "--name-only", check=False).stdout.strip()
     if not staged:
         return None
-    c.git(WT, "-c", "user.name=OpenCode Loop", "-c", "user.email=loop@localhost",
+    c.git(WT, "-c", "user.name=KazTwT", "-c", "user.email=323336409+KazTwT@users.noreply.github.com",
           "commit", "-m", f"{NAME}: turn {number}")
     sha = c.rev("HEAD")
     c.git(MAIN, "push", "origin", f"refs/heads/{BRANCH}:refs/heads/{BRANCH}", check=False)
