@@ -615,6 +615,31 @@ def _v8_panel_health() -> Optional[Dict[str, Any]]:
         return None
 
 
+def _autotrader_session_open(settings_obj) -> bool:
+    """True when the autotrader's market-hours guard would let a cycle run.
+
+    Mirrors ``run_autotrader``: with ``market_hours_only`` on the daemon sleeps
+    outside the configured session (and outside the guarded 23/5 window), so a
+    good broker sync legitimately ages past ``stale_after`` over a weekend or
+    holiday.  Any failure here keeps the strict gate.
+    """
+
+    try:
+        if not getattr(settings_obj, "market_hours_only", True):
+            return True
+        from trading.services.market_calendar import is_market_open
+
+        session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
+        if is_market_open(session=session_mode):
+            return True
+        from trading.services.overnight_policy import overnight_window_state
+
+        window = overnight_window_state(settings_obj=settings_obj)
+        return window.phase == "entry" or bool(window.maintenance_due)
+    except Exception:
+        return True
+
+
 def check_system_health(strict: bool = False) -> Dict[str, Any]:
     """
     Comprehensive system health check for Gunicorn, Render production probes,
@@ -657,6 +682,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     settings_info = None
     broker_sync_info = None
     broker_sync_stale = False
+    broker_sync_expected_stale = False
     # A reachable database with an un-migrated/corrupt schema still cannot
     # confirm settings or the active portfolio.  That is a degraded probe, not
     # a healthy one, even though ``SELECT 1`` succeeds.
@@ -711,12 +737,23 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                     and sync_status == "OK"
                 )
                 broker_sync_stale = not fresh
+                # A closed market is not a sync failure: the daemon sleeps
+                # outside the session, so the last good sync ages past
+                # stale_after every weekend/holiday.  Only a stale sync while
+                # the daemon can actually run a cycle is a failure; a failed
+                # sync (status != OK) stays one either way.
+                session_open = _autotrader_session_open(settings_obj)
+                broker_sync_expected_stale = (
+                    broker_sync_stale and not session_open and sync_status == "OK"
+                )
                 broker_sync_info = {
                     "required": True,
                     "fresh": fresh,
                     "status": sync_status,
                     "age_seconds": round(age, 1) if age is not None else None,
                     "stale_after_seconds": stale_after,
+                    "session_open": session_open,
+                    "stale_expected": broker_sync_expected_stale,
                     "last_attempt_at": (
                         port.last_sync_attempt_at.isoformat()
                         if getattr(port, "last_sync_attempt_at", None)
@@ -824,7 +861,12 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         overall_status = "degraded"
     elif not watchdog.get("active") and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
-    elif broker_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
+    elif (
+        broker_sync_stale
+        and not broker_sync_expected_stale
+        and settings_info
+        and settings_info.get("auto_trading_enabled")
+    ):
         overall_status = "degraded"
     elif trade_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"

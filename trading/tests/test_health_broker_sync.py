@@ -70,12 +70,87 @@ class BrokerSyncHealthTests(TestCase):
             last_synced_at=timezone.now() - timedelta(days=3)
         )
 
-        health = check_system_health()
+        # Pin the session open: outside market hours a stale sync is expected
+        # (UI-A4) and this test is about the in-session gate.
+        with patch(
+            "trading.services.watchdog._autotrader_session_open",
+            return_value=True,
+        ):
+            health = check_system_health()
 
         self.assertEqual(health["status"], "degraded")
         self.assertEqual(health["http_status"], 503)
         self.assertFalse(health["broker_sync"]["fresh"])
         self.assertGreater(health["broker_sync"]["age_seconds"], 60)
+        self.assertTrue(health["broker_sync"]["session_open"])
+        self.assertFalse(health["broker_sync"]["stale_expected"])
+
+    def test_stale_broker_sync_while_market_closed_is_healthy(self):
+        # Weekend/holiday: the daemon sleeps, so the last good sync ages past
+        # stale_after.  That is expected, not a 503.
+        Portfolio.objects.filter(pk=self.portfolio.pk).update(
+            last_synced_at=timezone.now() - timedelta(days=3),
+            sync_status="OK",
+        )
+
+        with patch(
+            "trading.services.watchdog._autotrader_session_open",
+            return_value=False,
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "healthy")
+        self.assertEqual(health["http_status"], 200)
+        self.assertFalse(health["broker_sync"]["fresh"])
+        self.assertFalse(health["broker_sync"]["session_open"])
+        self.assertTrue(health["broker_sync"]["stale_expected"])
+
+    def test_failed_broker_sync_stays_degraded_while_market_closed(self):
+        # A real failure (PARTIAL) is not excused by a closed market.
+        Portfolio.objects.filter(pk=self.portfolio.pk).update(
+            last_synced_at=timezone.now() - timedelta(days=3),
+            sync_status="PARTIAL",
+            broker_sync_error="balance endpoint did not confirm cash/equity",
+        )
+
+        with patch(
+            "trading.services.watchdog._autotrader_session_open",
+            return_value=False,
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "degraded")
+        self.assertEqual(health["http_status"], 503)
+        self.assertFalse(health["broker_sync"]["stale_expected"])
+
+    def test_autotrader_session_open_follows_the_market_calendar(self):
+        from trading.services import watchdog as watchdog_mod
+
+        with patch(
+            "trading.services.market_calendar.is_market_open",
+            return_value=False,
+        ), patch(
+            "trading.services.overnight_policy.overnight_window_state",
+            return_value=type(
+                "W", (), {"phase": "closed", "maintenance_due": False}
+            )(),
+        ):
+            self.assertFalse(watchdog_mod._autotrader_session_open(self.settings))
+
+        with patch(
+            "trading.services.market_calendar.is_market_open",
+            return_value=True,
+        ):
+            self.assertTrue(watchdog_mod._autotrader_session_open(self.settings))
+
+        # market_hours_only off: the daemon runs around the clock.
+        self.settings.market_hours_only = False
+        self.settings.save(update_fields=["market_hours_only"])
+        with patch(
+            "trading.services.market_calendar.is_market_open",
+            return_value=False,
+        ):
+            self.assertTrue(watchdog_mod._autotrader_session_open(self.settings))
 
     def test_partial_broker_sync_reports_degraded(self):
         Portfolio.objects.filter(pk=self.portfolio.pk).update(
