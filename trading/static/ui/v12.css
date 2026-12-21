@@ -591,6 +591,7 @@ svg{display:block}
 /* ============ portfolio card ============ */
 .pf-card{padding:20px 24px;display:flex;flex-direction:column;gap:0;position:relative;
   transition:border-color var(--ease)}
+.pf-card[hidden]{display:none}
 .pf-card:hover{border-color:var(--line-2)}
 .pf-card.on{border-color:var(--t1)}
 .pf-card .pf-top{display:flex;align-items:center;gap:11px}

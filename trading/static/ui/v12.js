@@ -370,7 +370,11 @@ window.fmtPct = function (v, dp) {
     var cards = Array.prototype.slice.call(document.querySelectorAll('[data-card]'));
     if (!cards.length) return;
     var tbody = cards[0].parentNode;
-    var thead = tbody.parentNode.querySelector('thead');
+    /* the accounts page filters <section class="pf-card"> cards inside the
+       grid, not <tr> rows — a <tr> appended there is invalid and the cards
+       need a block empty state instead */
+    var isRows = cards[0].tagName === 'TR';
+    var thead = isRows ? tbody.parentNode.querySelector('thead') : null;
     var cols = thead ? thead.querySelectorAll('th').length : 1;
     var state = 'all', term = '', noMatch = null;
 
@@ -384,12 +388,24 @@ window.fmtPct = function (v, dp) {
         if (show) shown++;
       });
       if (!shown && !noMatch) {
-        noMatch = document.createElement('tr');
-        var td = document.createElement('td');
-        td.colSpan = cols;
-        td.className = 'tbl-empty';
-        td.textContent = 'No rows match that filter.';
-        noMatch.appendChild(td);
+        if (isRows) {
+          noMatch = document.createElement('tr');
+          var td = document.createElement('td');
+          td.colSpan = cols;
+          td.className = 'tbl-empty';
+          td.textContent = 'No rows match that filter.';
+          noMatch.appendChild(td);
+        } else {
+          noMatch = document.createElement('section');
+          noMatch.className = 'panel span12';
+          var body = document.createElement('div');
+          body.className = 'card-body';
+          var msg = document.createElement('p');
+          msg.className = 'tbl-empty';
+          msg.textContent = 'No accounts match that filter.';
+          body.appendChild(msg);
+          noMatch.appendChild(body);
+        }
         tbody.appendChild(noMatch);
       } else if (shown && noMatch) {
         noMatch.remove();

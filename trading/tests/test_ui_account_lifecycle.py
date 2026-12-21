@@ -199,3 +199,37 @@ class AccountLifecycleTests(TestCase):
         ).content.decode()
         self.assertIn("This book is now the target portfolio", body)
         self.assertNotIn("broker balance could not be read", body)
+
+
+class AccountsCardFilterTests(TestCase):
+    """The accounts page filters ``<section class="pf-card">`` cards, not rows.
+
+    ``.pf-card{display:flex}`` overrode the ``hidden`` attribute so every card
+    stayed visible, and the shared table filter appended a ``<tr>`` into the
+    card grid.  The CSS now hides a hidden card and the script branches on
+    whether the cards are rows.
+    """
+
+    def setUp(self):
+        user = get_user_model().objects.create_user(
+            username="kaz", password="devpass123", is_staff=True
+        )
+        self.client.force_login(user)
+        SystemSettings.objects.update_or_create(
+            pk=1, defaults={"auto_trading_enabled": False}
+        )
+
+    def _asset(self, path):
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        return b"".join(response.streaming_content).decode("utf-8")
+
+    def test_hidden_card_is_display_none(self):
+        css = self._asset("/static/ui/v12.css")
+        self.assertIn(".pf-card[hidden]{display:none}", css)
+
+    def test_filter_branches_on_row_cards(self):
+        js = self._asset("/static/ui/v12.js")
+        self.assertIn("var isRows = cards[0].tagName === 'TR';", js)
+        self.assertIn("No accounts match that filter.", js)
+        self.assertIn("No rows match that filter.", js)
