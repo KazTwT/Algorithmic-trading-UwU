@@ -196,13 +196,19 @@ window.EquityChart = function (opts) {
       var x = chart._X(i), y = chart._Y(EQ[i]);
       chart._cross.setAttribute('x1', x); chart._cross.setAttribute('x2', x);
       chart._knob.setAttribute('cx', x); chart._knob.setAttribute('cy', y);
-      tip.style.left = x + 'px';
       var d = DATES[i];
       if (d) tip.querySelector('.t').textContent =
         d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
       tip.querySelector('b').textContent = MONEY
         ? '$' + EQ[i].toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         : EQ[i].toFixed(2) + '%';
+      /* the tip is centred on the crosshair (translateX(-50%)), so clamp its
+         centre to half its own width — the hero is overflow:hidden and an
+         unclamped left = x clips the tip at both edges.  Measure after the
+         text is set: the width changes with the value. */
+      var half = (tip.offsetWidth || 98) / 2;
+      var cw = chart.clientWidth || chart._w;
+      tip.style.left = Math.max(half, Math.min(cw - half, x)) + 'px';
       chart.classList.add('hovering');
     });
     chart.addEventListener('mouseleave', function () { chart.classList.remove('hovering'); });

@@ -177,3 +177,31 @@ class DeskSinceLabelTests(DeskTestCase):
         created = self.portfolio.created_at
         html = self._desk()
         self.assertIn(f"since {created.day} {created.strftime('%b')}", html)
+
+
+class DeskTooltipClampTests(DeskTestCase):
+    """The equity tooltip is centred on the crosshair (``translateX(-50%)``)
+    inside an ``overflow:hidden`` hero, so an unclamped ``left = x`` clipped it
+    at both edges (measured: tip left 47.8 vs panel left 96 at 1440px, -32.1 at
+    390px).  The mousemove handler now clamps the centre to half the tip's own
+    width, measured after the text is set because the width follows the value.
+    """
+
+    def _js(self):
+        response = self.client.get("/static/ui/v12.js")
+        self.assertEqual(response.status_code, 200)
+        return b"".join(response.streaming_content).decode("utf-8")
+
+    def test_tooltip_left_is_clamped_to_the_chart(self):
+        js = self._js()
+        self.assertNotIn("tip.style.left = x + 'px';", js)
+        self.assertIn("var half = (tip.offsetWidth || 98) / 2;", js)
+        self.assertIn(
+            "tip.style.left = Math.max(half, Math.min(cw - half, x)) + 'px';", js
+        )
+
+    def test_clamp_is_measured_after_the_text_is_set(self):
+        js = self._js()
+        text_at = js.index("tip.querySelector('b').textContent")
+        clamp_at = js.index("var half = (tip.offsetWidth || 98) / 2;")
+        self.assertLess(text_at, clamp_at, "offsetWidth must be read after the value")
