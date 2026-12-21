@@ -67,20 +67,15 @@ class SnapTradeBrokerFixerTests(TestCase):
         self.assertIsInstance(sig, str)
         self.assertTrue(len(sig) > 0)
 
-    def test_place_advanced_order_payload_sanitization_and_universal_symbol_id(self):
-        """place_advanced_order sanitizes units/price/stop to int/float and attaches universal_symbol_id."""
+    def test_place_advanced_order_payload_sanitization_prefers_brokerage_symbol(self):
+        """place_advanced_order sanitizes units/price/stop to int/float and sends the brokerage symbol first."""
         executor = TradingExecutor.__new__(TradingExecutor)
         executor.snaptrade = MagicMock()
         mock_resp = MagicMock()
         mock_resp.body = {"id": "snap_ord_1", "status": "SUBMITTED"}
 
-        mock_ref_resp = MagicMock()
-        mock_ref_resp.body = [
-            {"id": "universal-nvda-uuid", "symbol": "NVDA", "raw_symbol": "NVDA"}
-        ]
-
         with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo, \
-             patch.object(executor.snaptrade.reference_data, "get_symbols_by_ticker", return_value=mock_ref_resp) as mock_ref:
+             patch.object(executor.snaptrade.reference_data, "get_symbols_by_ticker") as mock_ref:
 
             trade = executor.place_advanced_order(
                 portfolio=self.portfolio,
@@ -100,9 +95,9 @@ class SnapTradeBrokerFixerTests(TestCase):
 
             # Check place_force_order call body
             body = mock_pfo.call_args[1]["body"]
-            # universal_symbol_id and symbol are mutually exclusive
-            self.assertNotIn("symbol", body)
-            self.assertEqual(body["universal_symbol_id"], "universal-nvda-uuid")
+            # SnapTrade docs: pass the brokerage symbol directly; universal_symbol_id is only a fallback.
+            self.assertEqual(body["symbol"], "NVDA")
+            self.assertNotIn("universal_symbol_id", body)
             self.assertIn(type(body["units"]), (int, float))
             self.assertEqual(body["units"], 10)
             self.assertFalse(isinstance(body["units"], Decimal))
@@ -116,12 +111,57 @@ class SnapTradeBrokerFixerTests(TestCase):
             self.assertFalse(isinstance(body["stop_loss"]["units"], Decimal))
             self.assertIsInstance(body["stop_loss"]["stop_price"], float)
 
-            # Verify in-memory cache was populated
-            mock_ref.assert_called_once_with(query="NVDA")
-            # Calling again should use cache without secondary API call
-            cached_id = executor.get_universal_symbol_id("NVDA")
-            self.assertEqual(cached_id, "universal-nvda-uuid")
-            self.assertEqual(mock_ref.call_count, 1)
+            # No reference-data lookup on the happy path.
+            mock_ref.assert_not_called()
+
+    def test_place_advanced_order_falls_back_to_universal_symbol_id_on_1011(self):
+        """A 404 code 1011 'Trading instrument not found' retries with the resolved universal_symbol_id."""
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
+        mock_resp = MagicMock()
+        mock_resp.body = {"id": "snap_ord_2", "status": "SUBMITTED"}
+
+        not_found = Exception(
+            "(404) - Not Found - body: {'detail': 'Trading instrument for NVDA not found', "
+            "'status_code': 404, 'code': '1011'}"
+        )
+        mock_ref_resp = MagicMock()
+        mock_ref_resp.body = [{"id": "universal-nvda-uuid", "symbol": "NVDA", "raw_symbol": "NVDA"}]
+
+        # The executor mutates the body dict in place between attempts, so the
+        # mock must snapshot each payload at call time.
+        sent_bodies = []
+
+        def fake_place_force_order(**kwargs):
+            sent_bodies.append(dict(kwargs["body"]))
+            if len(sent_bodies) == 1:
+                raise not_found
+            return mock_resp
+
+        with patch.object(
+            executor.snaptrade.trading, "place_force_order", side_effect=fake_place_force_order
+        ) as mock_pfo, patch.object(
+            executor.snaptrade.reference_data, "get_symbols_by_ticker", return_value=mock_ref_resp
+        ) as mock_ref:
+            trade = executor.place_advanced_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=75,
+            )
+
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertEqual(mock_pfo.call_count, 2)
+        first_body, second_body = sent_bodies
+        self.assertEqual(first_body["symbol"], "NVDA")
+        self.assertNotIn("universal_symbol_id", first_body)
+        self.assertEqual(second_body["universal_symbol_id"], "universal-nvda-uuid")
+        self.assertNotIn("symbol", second_body)
+        mock_ref.assert_called_once_with(query="NVDA")
+        # The resolved id is cached for the next order.
+        self.assertEqual(executor.get_universal_symbol_id("NVDA"), "universal-nvda-uuid")
+        self.assertEqual(mock_ref.call_count, 1)
 
     def test_execute_buy_orders_sanitizes_units_and_notional(self):
         """execute_buy_orders uses float notional_value and int units fallback."""
@@ -141,8 +181,8 @@ class SnapTradeBrokerFixerTests(TestCase):
             self.assertIsInstance(body["notional_value"], float)
             self.assertEqual(body["notional_value"], 500.00)
 
-    def test_execute_sell_orders_payload_and_universal_symbol_id(self):
-        """execute_sell_orders provides universal_symbol_id alongside symbol and int/float units."""
+    def test_execute_sell_orders_payload_prefers_brokerage_symbol(self):
+        """execute_sell_orders sends the brokerage symbol first and int/float units."""
         Position.objects.create(
             portfolio=self.portfolio,
             stock=self.stock,
@@ -156,11 +196,8 @@ class SnapTradeBrokerFixerTests(TestCase):
         mock_resp = MagicMock()
         mock_resp.body = {"id": "snap_sell_1", "status": "SUBMITTED"}
 
-        mock_ref_resp = MagicMock()
-        mock_ref_resp.body = [{"id": "universal-nvda-uuid", "symbol": "NVDA"}]
-
         with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo, \
-             patch.object(executor.snaptrade.reference_data, "get_symbols_by_ticker", return_value=mock_ref_resp):
+             patch.object(executor.snaptrade.reference_data, "get_symbols_by_ticker") as mock_ref:
 
             trades = executor.execute_sell_orders(
                 portfolio=self.portfolio,
@@ -168,11 +205,58 @@ class SnapTradeBrokerFixerTests(TestCase):
             )
             self.assertEqual(len(trades), 1)
             body = mock_pfo.call_args[1]["body"]
-            self.assertNotIn("symbol", body)
-            self.assertEqual(body["universal_symbol_id"], "universal-nvda-uuid")
+            self.assertEqual(body["symbol"], "NVDA")
+            self.assertNotIn("universal_symbol_id", body)
             self.assertIn(type(body["units"]), (int, float))
             self.assertFalse(isinstance(body["units"], Decimal))
             self.assertEqual(body["units"], 15)
+            mock_ref.assert_not_called()
+
+    def test_execute_sell_orders_falls_back_to_universal_symbol_id_on_1011(self):
+        """A 404 code 1011 sell rejection retries with the resolved universal_symbol_id."""
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=15,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("120.00"),
+            current_value=Decimal("1800.00"),
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
+        mock_resp = MagicMock()
+        mock_resp.body = {"id": "snap_sell_2", "status": "SUBMITTED"}
+        not_found = Exception(
+            "(404) - Not Found - body: {'detail': 'Trading instrument for NVDA not found', "
+            "'status_code': 404, 'code': '1011'}"
+        )
+        mock_ref_resp = MagicMock()
+        mock_ref_resp.body = [{"id": "universal-nvda-uuid", "symbol": "NVDA"}]
+
+        sent_bodies = []
+
+        def fake_place_force_order(**kwargs):
+            sent_bodies.append(dict(kwargs["body"]))
+            if len(sent_bodies) == 1:
+                raise not_found
+            return mock_resp
+
+        with patch.object(
+            executor.snaptrade.trading, "place_force_order", side_effect=fake_place_force_order
+        ) as mock_pfo, patch.object(
+            executor.snaptrade.reference_data, "get_symbols_by_ticker", return_value=mock_ref_resp
+        ):
+            trades = executor.execute_sell_orders(
+                portfolio=self.portfolio,
+                sell_list=[self.stock],
+            )
+
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(mock_pfo.call_count, 2)
+        first_body, second_body = sent_bodies
+        self.assertEqual(first_body["symbol"], "NVDA")
+        self.assertEqual(second_body["universal_symbol_id"], "universal-nvda-uuid")
+        self.assertNotIn("symbol", second_body)
 
     def test_replace_broker_order_sanitizes_units_stop_price(self):
         """replace_broker_order passes int/float units, price, and stop."""

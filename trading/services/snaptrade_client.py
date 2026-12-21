@@ -143,6 +143,27 @@ def _format_api_exception(e: Exception) -> str:
     return str(e)
 
 
+# SnapTrade rejects an order identifier with a 400 ("bad request"/symbol) or a
+# 404 code 1011 ("Trading instrument for <T> not found") when the identifier
+# does not resolve to an instrument the brokerage trades.  Both mean the other
+# identifier form (brokerage symbol vs universal_symbol_id) is worth a retry.
+_SYMBOL_RETRY_MARKERS = (
+    "400",
+    "404",
+    "1011",
+    "symbol",
+    "bad request",
+    "not found",
+    "instrument",
+)
+
+
+def _is_symbol_resolution_error(err: Exception) -> bool:
+    """True when a SnapTrade order error looks like the identifier was rejected."""
+    text = str(err).lower()
+    return any(marker in text for marker in _SYMBOL_RETRY_MARKERS)
+
+
 def _extract_snaptrade_val(obj, key, default=None):
     if obj is None:
         return default
@@ -1774,18 +1795,14 @@ class TradingExecutor:
                 )
 
                 # Place notional value order via SnapTrade SDK with whole-share fallback on 1119
-                universal_id = self.get_universal_symbol_id(stock.ticker)
                 buy_payload = {
                     "account_id": portfolio.snaptrade_account_id,
                     "action": "BUY",
                     "order_type": "Market",
                     "time_in_force": "Day",
                     "notional_value": float(allocation_per_stock),
+                    "symbol": stock.ticker,
                 }
-                if universal_id:
-                    buy_payload["universal_symbol_id"] = universal_id
-                else:
-                    buy_payload["symbol"] = stock.ticker
                 buy_payload = {k: v for k, v in buy_payload.items() if v is not None}
 
                 try:
@@ -1807,11 +1824,8 @@ class TradingExecutor:
                             "order_type": "Market",
                             "time_in_force": "Day",
                             "units": float(whole_qty),
+                            "symbol": stock.ticker,
                         }
-                        if universal_id:
-                            retry_payload["universal_symbol_id"] = universal_id
-                        else:
-                            retry_payload["symbol"] = stock.ticker
                         retry_payload = {k: v for k, v in retry_payload.items() if v is not None}
 
                         order_response = self.snaptrade.trading.place_force_order(
@@ -1821,6 +1835,20 @@ class TradingExecutor:
                         )
                         trade.quantity = whole_qty
                         trade.save(update_fields=["quantity"])
+                    elif _is_symbol_resolution_error(notional_err):
+                        fallback_univ = self.get_universal_symbol_id(stock.ticker)
+                        if not fallback_univ:
+                            raise
+                        logger.warning(
+                            f"[TradingExecutor] Buy order with symbol={stock.ticker} failed ({_format_api_exception(notional_err)}). Retrying with universal_symbol_id={fallback_univ}"
+                        )
+                        buy_payload["universal_symbol_id"] = fallback_univ
+                        buy_payload.pop("symbol", None)
+                        order_response = self.snaptrade.trading.place_force_order(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            body=buy_payload,
+                        )
                     else:
                         raise
 
@@ -1973,11 +2001,11 @@ class TradingExecutor:
                 "time_in_force": snaptrade_tif,
             }
 
-            universal_id = self.get_universal_symbol_id(stock.ticker)
-            if universal_id:
-                body["universal_symbol_id"] = universal_id
-            else:
-                body["symbol"] = stock.ticker
+            # SnapTrade docs: pass the brokerage symbol directly.  A resolved
+            # universal_symbol_id can point at an instrument the brokerage does
+            # not trade (404 code 1011 "Trading instrument for X not found"), so
+            # it is only a fallback when the symbol itself is rejected.
+            body["symbol"] = stock.ticker
 
             if quantity:
                 body["units"] = float(quantity)
@@ -2074,23 +2102,28 @@ class TradingExecutor:
                             user_secret=user_secret,
                             body=body,
                         )
-                    elif ("400" in perr_text or "symbol" in perr_text or "bad request" in perr_text):
-                        if body.get("universal_symbol_id"):
+                    elif _is_symbol_resolution_error(place_err):
+                        if body.get("symbol"):
+                            fallback_univ = self.get_universal_symbol_id(stock.ticker)
+                            if fallback_univ:
+                                logger.warning(
+                                    f"[SnapTrade] Order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
+                                )
+                                body["universal_symbol_id"] = fallback_univ
+                                body.pop("symbol", None)
+                            elif "client_order_id" in body:
+                                logger.warning(
+                                    f"[SnapTrade] Order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}) and no universal_symbol_id was found. Retrying without client_order_id."
+                                )
+                                body.pop("client_order_id", None)
+                            else:
+                                raise
+                        else:
                             logger.warning(
                                 f"[SnapTrade] Order with universal_symbol_id failed ({_format_api_exception(place_err)}). Retrying with symbol={stock.ticker}"
                             )
                             body["symbol"] = stock.ticker
                             body.pop("universal_symbol_id", None)
-                        else:
-                            fallback_univ = self.get_universal_symbol_id(stock.ticker)
-                            if fallback_univ:
-                                logger.warning(
-                                    f"[SnapTrade] Order with symbol failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
-                                )
-                                body["universal_symbol_id"] = fallback_univ
-                                body.pop("symbol", None)
-                            else:
-                                body.pop("client_order_id", None)
                         body = {k: v for k, v in body.items() if v is not None}
                         try:
                             order_response = self.snaptrade.trading.place_force_order(
@@ -2318,12 +2351,8 @@ class TradingExecutor:
                     "order_type": "Market",
                     "time_in_force": "Day",
                     "units": final_units,
+                    "symbol": stock.ticker,
                 }
-                universal_id = self.get_universal_symbol_id(stock.ticker)
-                if universal_id:
-                    sell_body["universal_symbol_id"] = universal_id
-                else:
-                    sell_body["symbol"] = stock.ticker
                 sell_body = {k: v for k, v in sell_body.items() if v is not None}
 
                 try:
@@ -2348,23 +2377,28 @@ class TradingExecutor:
                         )
                         trade.quantity = whole_units
                         trade.save(update_fields=["quantity"])
-                    elif "400" in err_text or "symbol" in err_text or "bad request" in err_text:
-                        if sell_body.get("universal_symbol_id"):
+                    elif _is_symbol_resolution_error(place_err):
+                        if sell_body.get("symbol"):
+                            fallback_univ = self.get_universal_symbol_id(stock.ticker)
+                            if fallback_univ:
+                                logger.warning(
+                                    f"[TradingExecutor] Sell order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
+                                )
+                                sell_body["universal_symbol_id"] = fallback_univ
+                                sell_body.pop("symbol", None)
+                            elif "client_order_id" in sell_body:
+                                logger.warning(
+                                    f"[TradingExecutor] Sell order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}) and no universal_symbol_id was found. Retrying without client_order_id."
+                                )
+                                sell_body.pop("client_order_id", None)
+                            else:
+                                raise
+                        else:
                             logger.warning(
                                 f"[TradingExecutor] Sell order with universal_symbol_id failed ({_format_api_exception(place_err)}). Retrying with symbol={stock.ticker}"
                             )
                             sell_body["symbol"] = stock.ticker
                             sell_body.pop("universal_symbol_id", None)
-                        else:
-                            fallback_univ = self.get_universal_symbol_id(stock.ticker)
-                            if fallback_univ:
-                                logger.warning(
-                                    f"[TradingExecutor] Sell order with symbol failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
-                                )
-                                sell_body["universal_symbol_id"] = fallback_univ
-                                sell_body.pop("symbol", None)
-                            else:
-                                sell_body.pop("client_order_id", None)
                         sell_body = {k: v for k, v in sell_body.items() if v is not None}
                         order_response = self.snaptrade.trading.place_force_order(
                             user_id=portfolio.snaptrade_user_id,

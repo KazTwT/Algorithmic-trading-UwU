@@ -222,8 +222,8 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         )
         self.assertIsInstance(sig, str)
 
-    def test_place_advanced_order_universal_symbol_id_caching(self):
-        """Universal symbol ID lookup should be attached to body and cached in-memory."""
+    def test_place_advanced_order_prefers_symbol_and_caches_universal_symbol_fallback(self):
+        """Orders send the brokerage symbol first; the universal_symbol_id fallback is resolved once and cached."""
         mock_response = MagicMock()
         mock_response.body = {"id": "SNAP-ORD-102", "status": "ACCEPTED"}
         self.executor.snaptrade.trading.place_force_order.return_value = mock_response
@@ -234,7 +234,7 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         sym_match.symbol = "NVDA"
         self.executor.snaptrade.reference_data.get_symbols_by_ticker.return_value = [sym_match]
 
-        # First call: populates cache
+        # Happy path: brokerage symbol, no reference-data lookup.
         self.executor.place_advanced_order(
             portfolio=self.portfolio,
             stock=self.stock_nvda,
@@ -244,10 +244,16 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         )
         call_kwargs1 = self.executor.snaptrade.trading.place_force_order.call_args.kwargs
         body1 = call_kwargs1.get("body", call_kwargs1)
-        self.assertEqual(body1.get("universal_symbol_id"), "univ-uuid-nvda")
+        self.assertEqual(body1.get("symbol"), "NVDA")
+        self.assertIsNone(body1.get("universal_symbol_id"))
+        self.executor.snaptrade.reference_data.get_symbols_by_ticker.assert_not_called()
 
-        # Second call: uses cache, get_symbols_by_ticker should not be called again for NVDA
-        initial_call_count = self.executor.snaptrade.reference_data.get_symbols_by_ticker.call_count
+        # Symbol rejected with 404 code 1011: retry with the resolved universal_symbol_id.
+        not_found = Exception(
+            "(404) - Not Found - body: {'detail': 'Trading instrument for NVDA not found', "
+            "'status_code': 404, 'code': '1011'}"
+        )
+        self.executor.snaptrade.trading.place_force_order.side_effect = [not_found, mock_response]
         self.executor.place_advanced_order(
             portfolio=self.portfolio,
             stock=self.stock_nvda,
@@ -255,11 +261,15 @@ class TradingExecutorOrderSanitizationTests(TestCase):
             order_type="MARKET",
             quantity=Decimal("3"),
         )
-        self.assertEqual(
-            self.executor.snaptrade.reference_data.get_symbols_by_ticker.call_count,
-            initial_call_count,
-            "universal_symbol_id lookup must be cached across subsequent orders",
-        )
+        retry_kwargs = self.executor.snaptrade.trading.place_force_order.call_args.kwargs
+        retry_body = retry_kwargs.get("body", retry_kwargs)
+        self.assertEqual(retry_body.get("universal_symbol_id"), "univ-uuid-nvda")
+        self.assertIsNone(retry_body.get("symbol"))
+        self.assertEqual(self.executor.snaptrade.reference_data.get_symbols_by_ticker.call_count, 1)
+
+        # The resolved id is cached: a second lookup does not hit reference_data again.
+        self.assertEqual(self.executor.get_universal_symbol_id("NVDA"), "univ-uuid-nvda")
+        self.assertEqual(self.executor.snaptrade.reference_data.get_symbols_by_ticker.call_count, 1)
 
     def test_execute_buy_orders_sanitizes_decimal_quantities(self):
         """execute_buy_orders must sanitize computed values (notional/units) to int/float for SnapTrade payload."""
@@ -289,8 +299,8 @@ class TradingExecutorOrderSanitizationTests(TestCase):
             self.assertFalse(isinstance(body["units"], Decimal), "units must not be Decimal in buy payload")
             self.assertIn(type(body["units"]), (int, float))
 
-    def test_execute_sell_orders_sanitizes_decimal_quantities_and_includes_universal_symbol(self):
-        """execute_sell_orders must pass float/int units and attach universal_symbol_id."""
+    def test_execute_sell_orders_sanitizes_decimal_quantities_and_sends_symbol(self):
+        """execute_sell_orders must pass float/int units and the brokerage symbol."""
         Position.objects.create(
             portfolio=self.portfolio,
             stock=self.stock_nvda,
@@ -328,8 +338,8 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         self.assertIn(type(units_val), (int, float))
         self.assertEqual(units_val, 15)
 
-        univ_sym = body.get("universal_symbol_id") or call_kwargs.get("universal_symbol_id")
-        self.assertEqual(univ_sym, "univ-uuid-nvda")
+        self.assertEqual(body.get("symbol"), "NVDA")
+        self.assertIsNone(body.get("universal_symbol_id"))
 
     def test_replace_broker_order_sanitizes_decimals(self):
         """replace_broker_order must convert Decimal units, price, and stop to int/float."""
@@ -425,7 +435,7 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         sym_match.symbol = "NVDA"
         self.executor.snaptrade.reference_data.get_symbols_by_ticker.return_value = [sym_match]
 
-        # 1. When universal_id is resolved: universal_symbol_id is set, symbol is None
+        # 1. Symbol-first: symbol is set, universal_symbol_id is None
         self.executor.place_advanced_order(
             portfolio=self.portfolio,
             stock=self.stock_nvda,
@@ -435,23 +445,39 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         )
         call_kwargs = self.executor.snaptrade.trading.place_force_order.call_args.kwargs
         body = call_kwargs.get("body", call_kwargs)
-        self.assertEqual(body.get("universal_symbol_id"), "univ-uuid-nvda")
-        self.assertIsNone(body.get("symbol"), "When universal_symbol_id is set, symbol must be null")
+        self.assertEqual(body.get("symbol"), "NVDA")
+        self.assertIsNone(body.get("universal_symbol_id"), "When symbol is set, universal_symbol_id must be null")
 
-        # 2. When universal_id is NOT found: symbol is set, universal_symbol_id is None
-        stock_unknown = Stock.objects.create(ticker="UNKNOWN_TICKER", name="Unknown Inc.", latest_close_price=Decimal("50.00"), is_active=True)
-        self.executor.snaptrade.reference_data.get_symbols_by_ticker.return_value = []
+        # 2. Symbol rejected (404 code 1011): the retry sets universal_symbol_id and drops symbol
+        not_found = Exception(
+            "(404) - Not Found - body: {'detail': 'Trading instrument for NVDA not found', "
+            "'status_code': 404, 'code': '1011'}"
+        )
+        self.executor.snaptrade.trading.place_force_order.side_effect = [not_found, mock_response]
         self.executor.place_advanced_order(
             portfolio=self.portfolio,
-            stock=stock_unknown,
+            stock=self.stock_nvda,
             action="BUY",
             order_type="MARKET",
             quantity=2,
         )
         call_kwargs2 = self.executor.snaptrade.trading.place_force_order.call_args.kwargs
         body2 = call_kwargs2.get("body", call_kwargs2)
-        self.assertEqual(body2.get("symbol"), "UNKNOWN_TICKER")
-        self.assertIsNone(body2.get("universal_symbol_id"), "When symbol is set, universal_symbol_id must be null")
+        self.assertEqual(body2.get("universal_symbol_id"), "univ-uuid-nvda")
+        self.assertIsNone(body2.get("symbol"), "When universal_symbol_id is set, symbol must be null")
+
+        # 3. Unknown ticker with no universal_symbol_id fallback: the rejection surfaces
+        stock_unknown = Stock.objects.create(ticker="UNKNOWN_TICKER", name="Unknown Inc.", latest_close_price=Decimal("50.00"), is_active=True)
+        self.executor.snaptrade.reference_data.get_symbols_by_ticker.return_value = []
+        self.executor.snaptrade.trading.place_force_order.side_effect = [not_found]
+        with self.assertRaises(Exception):
+            self.executor.place_advanced_order(
+                portfolio=self.portfolio,
+                stock=stock_unknown,
+                action="BUY",
+                order_type="MARKET",
+                quantity=2,
+            )
 
 
 class NotificationServiceCleanFormattingTests(TestCase):

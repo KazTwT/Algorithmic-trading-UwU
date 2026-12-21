@@ -1417,6 +1417,8 @@ class OrderExecutionAuditorTests(TestCase):
                 quantity=10,
             )
             body = mock_pfo.call_args[1]["body"]
+            self.assertEqual(body["symbol"], "NVDA")
+            self.assertNotIn("universal_symbol_id", body)
             self.assertIn(type(body["units"]), (int, float))
             self.assertEqual(body["units"], 10)
             self.assertFalse(isinstance(body["units"], Decimal))
@@ -1432,6 +1434,7 @@ class OrderExecutionAuditorTests(TestCase):
                 price=Decimal("110.00"),
             )
             body = mock_pfo.call_args[1]["body"]
+            self.assertEqual(body["symbol"], "NVDA")
             self.assertIn(type(body["units"]), (int, float))
             self.assertEqual(body["units"], 15)
             self.assertFalse(isinstance(body["units"], Decimal))
@@ -1449,6 +1452,7 @@ class OrderExecutionAuditorTests(TestCase):
                 stop_price=Decimal("95.00"),
             )
             body = mock_pfo.call_args[1]["body"]
+            self.assertEqual(body["symbol"], "NVDA")
             self.assertIn(type(body["units"]), (int, float))
             self.assertEqual(body["units"], 8)
             self.assertFalse(isinstance(body["units"], Decimal))
@@ -1470,6 +1474,7 @@ class OrderExecutionAuditorTests(TestCase):
                 },
             )
             body = mock_pfo.call_args[1]["body"]
+            self.assertEqual(body["symbol"], "NVDA")
             self.assertIn(type(body["units"]), (int, float))
             self.assertIn(type(body["stop_loss"]["units"]), (int, float))
             self.assertEqual(body["units"], 5)
@@ -1493,14 +1498,9 @@ class OrderExecutionAuditorTests(TestCase):
             self.assertIsInstance(kwargs["stop"], float)
             self.assertEqual(kwargs["stop"], 92.0)
 
-        # The four place_advanced_order calls resolve the symbol before
-        # submitting; every lookup must have gone through the stub, never the
-        # live reference-data endpoint.
-        self.assertGreaterEqual(mock_symbol_lookup.call_count, 4)
-        self.assertEqual(
-            {call.kwargs["query"] for call in mock_symbol_lookup.call_args_list},
-            {"NVDA"},
-        )
+        # Symbol-first: the four place_advanced_order calls send the brokerage
+        # symbol directly, so the live reference-data lookup is never touched.
+        self.assertEqual(mock_symbol_lookup.call_count, 0)
 
     def test_oco_bracket_prevents_simultaneous_double_fill(self):
         """Ensure OCO and Bracket order handling prevents double-fill risk where limit and stop both fill."""
