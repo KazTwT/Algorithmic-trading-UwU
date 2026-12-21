@@ -1,0 +1,778 @@
+{
+  "method": "realized daily returns replayed forward from 2027-03-01 on the academic Sep/May grid; stationary bootstrap 3000 paths, seed 11, block 20; frictions as in audit_haircut.py",
+  "validation": {
+    "ref_surv_A": 89.3,
+    "vec_surv_A": 88.6,
+    "ref_med_A": 1387537.0,
+    "vec_med_A": 1442581.0,
+    "vec_surv_A_20k": 89.0,
+    "vec_med_A_20k": 1414583.0
+  },
+  "variants": {
+    "baseline 8 x $50k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1835523.0,
+        "min_before": 363316.0,
+        "surv": 88.6,
+        "alive": 88.6,
+        "med_final": 1442581.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 349258.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1282569.0,
+        "min_before": 327148.0,
+        "surv": 84.8,
+        "alive": 84.8,
+        "med_final": 1049906.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 286766.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 635304.0,
+        "min_before": 216744.0,
+        "surv": 78.0,
+        "alive": 78.0,
+        "med_final": 668513.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 231739.0
+      },
+      "D stressed $25-50M": {
+        "funded": 6,
+        "delivered": 334360.0,
+        "final": 0.0,
+        "min_before": 0.0,
+        "surv": 57.1,
+        "alive": 57.1,
+        "med_final": 109601.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 152531.0
+      }
+    },
+    "amount $45k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 360000,
+        "final": 2126160.0,
+        "min_before": 384428.0,
+        "surv": 91.1,
+        "alive": 91.1,
+        "med_final": 1562111.0,
+        "p10_final": 34018.0,
+        "med_delivered": 360000.0,
+        "p10_delivered": 360000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 360000,
+        "final": 1532016.0,
+        "min_before": 347978.0,
+        "surv": 88.0,
+        "alive": 88.0,
+        "med_final": 1161316.0,
+        "p10_final": 0.0,
+        "med_delivered": 360000.0,
+        "p10_delivered": 309215.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 360000,
+        "final": 857629.0,
+        "min_before": 268346.0,
+        "surv": 83.0,
+        "alive": 83.0,
+        "med_final": 774469.0,
+        "p10_final": 0.0,
+        "med_delivered": 360000.0,
+        "p10_delivered": 242115.0
+      },
+      "D stressed $25-50M": {
+        "funded": 7,
+        "delivered": 343771.0,
+        "final": 0.0,
+        "min_before": 28771.0,
+        "surv": 63.1,
+        "alive": 63.1,
+        "med_final": 192262.0,
+        "p10_final": 0.0,
+        "med_delivered": 360000.0,
+        "p10_delivered": 157275.0
+      }
+    },
+    "amount $40k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 320000,
+        "final": 2416798.0,
+        "min_before": 405541.0,
+        "surv": 93.7,
+        "alive": 93.7,
+        "med_final": 1688637.0,
+        "p10_final": 137235.0,
+        "med_delivered": 320000.0,
+        "p10_delivered": 320000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 320000,
+        "final": 1781464.0,
+        "min_before": 368809.0,
+        "surv": 90.9,
+        "alive": 90.9,
+        "med_final": 1274373.0,
+        "p10_final": 27920.0,
+        "med_delivered": 320000.0,
+        "p10_delivered": 320000.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 320000,
+        "final": 1079955.0,
+        "min_before": 288356.0,
+        "surv": 86.3,
+        "alive": 86.3,
+        "med_final": 882955.0,
+        "p10_final": 0.0,
+        "med_delivered": 320000.0,
+        "p10_delivered": 259151.0
+      },
+      "D stressed $25-50M": {
+        "funded": 8,
+        "delivered": 320000,
+        "final": 113364.0,
+        "min_before": 73661.0,
+        "surv": 69.9,
+        "alive": 69.9,
+        "med_final": 273086.0,
+        "p10_final": 0.0,
+        "med_delivered": 320000.0,
+        "p10_delivered": 161023.0
+      }
+    },
+    "amount $35k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 280000,
+        "final": 2707436.0,
+        "min_before": 426653.0,
+        "surv": 96.2,
+        "alive": 96.2,
+        "med_final": 1822965.0,
+        "p10_final": 236756.0,
+        "med_delivered": 280000.0,
+        "p10_delivered": 280000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 280000,
+        "final": 2030912.0,
+        "min_before": 389640.0,
+        "surv": 94.0,
+        "alive": 94.0,
+        "med_final": 1396023.0,
+        "p10_final": 119831.0,
+        "med_delivered": 280000.0,
+        "p10_delivered": 280000.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 280000,
+        "final": 1302280.0,
+        "min_before": 308366.0,
+        "surv": 90.2,
+        "alive": 90.2,
+        "med_final": 988347.0,
+        "p10_final": 4710.0,
+        "med_delivered": 280000.0,
+        "p10_delivered": 280000.0
+      },
+      "D stressed $25-50M": {
+        "funded": 8,
+        "delivered": 280000,
+        "final": 281387.0,
+        "min_before": 118551.0,
+        "surv": 76.8,
+        "alive": 76.8,
+        "med_final": 357983.0,
+        "p10_final": 0.0,
+        "med_delivered": 280000.0,
+        "p10_delivered": 166322.0
+      }
+    },
+    "amount $30k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 240000,
+        "final": 2998073.0,
+        "min_before": 433760.0,
+        "surv": 98.2,
+        "alive": 98.2,
+        "med_final": 1957466.0,
+        "p10_final": 318694.0,
+        "med_delivered": 240000.0,
+        "p10_delivered": 240000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 240000,
+        "final": 2280360.0,
+        "min_before": 410471.0,
+        "surv": 96.6,
+        "alive": 96.6,
+        "med_final": 1526782.0,
+        "p10_final": 206223.0,
+        "med_delivered": 240000.0,
+        "p10_delivered": 240000.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 240000,
+        "final": 1524605.0,
+        "min_before": 328377.0,
+        "surv": 93.9,
+        "alive": 93.9,
+        "med_final": 1095977.0,
+        "p10_final": 92391.0,
+        "med_delivered": 240000.0,
+        "p10_delivered": 240000.0
+      },
+      "D stressed $25-50M": {
+        "funded": 8,
+        "delivered": 240000,
+        "final": 449410.0,
+        "min_before": 163442.0,
+        "surv": 84.1,
+        "alive": 84.1,
+        "med_final": 449041.0,
+        "p10_final": 0.0,
+        "med_delivered": 240000.0,
+        "p10_delivered": 174613.0
+      }
+    },
+    "amount $25k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 200000,
+        "final": 3288711.0,
+        "min_before": 433760.0,
+        "surv": 99.2,
+        "alive": 99.2,
+        "med_final": 2084994.0,
+        "p10_final": 403751.0,
+        "med_delivered": 200000.0,
+        "p10_delivered": 200000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 200000,
+        "final": 2529808.0,
+        "min_before": 412708.0,
+        "surv": 98.6,
+        "alive": 98.6,
+        "med_final": 1638211.0,
+        "p10_final": 289924.0,
+        "med_delivered": 200000.0,
+        "p10_delivered": 200000.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 200000,
+        "final": 1746930.0,
+        "min_before": 348387.0,
+        "surv": 97.0,
+        "alive": 97.0,
+        "med_final": 1209991.0,
+        "p10_final": 169957.0,
+        "med_delivered": 200000.0,
+        "p10_delivered": 200000.0
+      },
+      "D stressed $25-50M": {
+        "funded": 8,
+        "delivered": 200000,
+        "final": 617433.0,
+        "min_before": 204096.0,
+        "surv": 89.1,
+        "alive": 89.1,
+        "med_final": 532256.0,
+        "p10_final": 0.0,
+        "med_delivered": 200000.0,
+        "p10_delivered": 187699.0
+      }
+    },
+    "cap 50% of equity": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1835523.0,
+        "min_before": 363316.0,
+        "surv": 86.5,
+        "alive": 100.0,
+        "med_final": 1442581.0,
+        "p10_final": 24291.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 341573.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1282569.0,
+        "min_before": 327148.0,
+        "surv": 82.8,
+        "alive": 100.0,
+        "med_final": 1049906.0,
+        "p10_final": 11737.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 290830.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 635304.0,
+        "min_before": 216744.0,
+        "surv": 75.0,
+        "alive": 100.0,
+        "med_final": 668513.0,
+        "p10_final": 5971.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 239628.0
+      },
+      "D stressed $25-50M": {
+        "funded": 5,
+        "delivered": 324398.0,
+        "final": 38422.0,
+        "min_before": 22817.0,
+        "surv": 53.1,
+        "alive": 100.0,
+        "med_final": 109601.0,
+        "p10_final": 1916.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 162091.0
+      }
+    },
+    "cap 40% of equity": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1835523.0,
+        "min_before": 363316.0,
+        "surv": 85.5,
+        "alive": 100.0,
+        "med_final": 1442581.0,
+        "p10_final": 43694.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 334265.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1282569.0,
+        "min_before": 327148.0,
+        "surv": 81.2,
+        "alive": 100.0,
+        "med_final": 1049906.0,
+        "p10_final": 25875.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 288941.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 635304.0,
+        "min_before": 216744.0,
+        "surv": 73.0,
+        "alive": 100.0,
+        "med_final": 668513.0,
+        "p10_final": 15346.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 244095.0
+      },
+      "D stressed $25-50M": {
+        "funded": 4,
+        "delivered": 317456.0,
+        "final": 71765.0,
+        "min_before": 35515.0,
+        "surv": 51.1,
+        "alive": 100.0,
+        "med_final": 113084.0,
+        "p10_final": 6437.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 167338.0
+      }
+    },
+    "cap 33% of equity": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1835523.0,
+        "min_before": 363316.0,
+        "surv": 84.5,
+        "alive": 100.0,
+        "med_final": 1442581.0,
+        "p10_final": 64746.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 329581.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1282569.0,
+        "min_before": 327148.0,
+        "surv": 79.4,
+        "alive": 100.0,
+        "med_final": 1049906.0,
+        "p10_final": 43172.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 287977.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 635304.0,
+        "min_before": 216744.0,
+        "surv": 71.2,
+        "alive": 100.0,
+        "med_final": 668513.0,
+        "p10_final": 29238.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 242738.0
+      },
+      "D stressed $25-50M": {
+        "funded": 4,
+        "delivered": 309580.0,
+        "final": 111585.0,
+        "min_before": 49452.0,
+        "surv": 49.2,
+        "alive": 100.0,
+        "med_final": 118882.0,
+        "p10_final": 14127.0,
+        "med_delivered": 397571.0,
+        "p10_delivered": 168837.0
+      }
+    },
+    "cap 25% of equity": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1835523.0,
+        "min_before": 363316.0,
+        "surv": 81.6,
+        "alive": 100.0,
+        "med_final": 1445569.0,
+        "p10_final": 108452.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 317829.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1282569.0,
+        "min_before": 327148.0,
+        "surv": 75.0,
+        "alive": 100.0,
+        "med_final": 1051210.0,
+        "p10_final": 83873.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 280845.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 635304.0,
+        "min_before": 216744.0,
+        "surv": 66.7,
+        "alive": 100.0,
+        "med_final": 674230.0,
+        "p10_final": 61894.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 239973.0
+      },
+      "D stressed $25-50M": {
+        "funded": 3,
+        "delivered": 294032.0,
+        "final": 183283.0,
+        "min_before": 72562.0,
+        "surv": 44.3,
+        "alive": 100.0,
+        "med_final": 162950.0,
+        "p10_final": 32250.0,
+        "med_delivered": 381769.0,
+        "p10_delivered": 164965.0
+      }
+    },
+    "capital $125k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 3020998.0,
+        "min_before": 506926.0,
+        "surv": 93.7,
+        "alive": 93.7,
+        "med_final": 2110796.0,
+        "p10_final": 171544.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 2226830.0,
+        "min_before": 461012.0,
+        "surv": 90.9,
+        "alive": 90.9,
+        "med_final": 1592966.0,
+        "p10_final": 34900.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1349943.0,
+        "min_before": 360445.0,
+        "surv": 86.3,
+        "alive": 86.3,
+        "med_final": 1103694.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 323939.0
+      },
+      "D stressed $25-50M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 141706.0,
+        "min_before": 92076.0,
+        "surv": 69.9,
+        "alive": 69.9,
+        "med_final": 341357.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 201278.0
+      }
+    },
+    "capital $150k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 4206472.0,
+        "min_before": 650536.0,
+        "surv": 97.0,
+        "alive": 97.0,
+        "med_final": 2799155.0,
+        "p10_final": 398873.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 3171092.0,
+        "min_before": 594876.0,
+        "surv": 94.7,
+        "alive": 94.7,
+        "med_final": 2154863.0,
+        "p10_final": 224994.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 2064582.0,
+        "min_before": 472555.0,
+        "surv": 91.4,
+        "alive": 91.4,
+        "med_final": 1531155.0,
+        "p10_final": 52913.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "D stressed $25-50M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 506092.0,
+        "min_before": 200272.0,
+        "surv": 79.4,
+        "alive": 79.4,
+        "med_final": 583248.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 252718.0
+      }
+    },
+    "capital $200k": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 6577422.0,
+        "min_before": 867521.0,
+        "surv": 99.2,
+        "alive": 99.2,
+        "med_final": 4169989.0,
+        "p10_final": 807501.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 5059616.0,
+        "min_before": 825416.0,
+        "surv": 98.6,
+        "alive": 98.6,
+        "med_final": 3276421.0,
+        "p10_final": 579849.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 3493860.0,
+        "min_before": 696773.0,
+        "surv": 97.0,
+        "alive": 97.0,
+        "med_final": 2419982.0,
+        "p10_final": 339914.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 400000.0
+      },
+      "D stressed $25-50M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 1234866.0,
+        "min_before": 408192.0,
+        "surv": 89.1,
+        "alive": 89.1,
+        "med_final": 1064513.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 375399.0
+      }
+    },
+    "de-risk 0.75x after first payment": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 930629.0,
+        "min_before": 333568.0,
+        "surv": 85.4,
+        "alive": 85.4,
+        "med_final": 874049.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 312237.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 664244.0,
+        "min_before": 279107.0,
+        "surv": 81.2,
+        "alive": 81.2,
+        "med_final": 639175.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 266482.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 310514.0,
+        "min_before": 161018.0,
+        "surv": 73.8,
+        "alive": 73.8,
+        "med_final": 409713.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 222272.0
+      },
+      "D stressed $25-50M": {
+        "funded": 6,
+        "delivered": 322117.0,
+        "final": 0.0,
+        "min_before": 0.0,
+        "surv": 52.2,
+        "alive": 52.2,
+        "med_final": 29124.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 150035.0
+      }
+    },
+    "de-risk 0.50x after first payment": {
+      "A backtest as reported": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 420454.0,
+        "min_before": 245712.0,
+        "surv": 80.9,
+        "alive": 80.9,
+        "med_final": 492714.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 279106.0
+      },
+      "B realistic retail $100k-1M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 300666.0,
+        "min_before": 195365.0,
+        "surv": 75.0,
+        "alive": 75.0,
+        "med_final": 353098.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 243298.0
+      },
+      "C realistic $10M": {
+        "funded": 8,
+        "delivered": 400000.0,
+        "final": 116648.0,
+        "min_before": 107765.0,
+        "surv": 67.2,
+        "alive": 67.2,
+        "med_final": 211919.0,
+        "p10_final": 0.0,
+        "med_delivered": 400000.0,
+        "p10_delivered": 206760.0
+      },
+      "D stressed $25-50M": {
+        "funded": 6,
+        "delivered": 308488.0,
+        "final": 0.0,
+        "min_before": 0.0,
+        "surv": 46.9,
+        "alive": 46.9,
+        "med_final": 0.0,
+        "p10_final": 0.0,
+        "med_delivered": 372160.0,
+        "p10_delivered": 145820.0
+      }
+    }
+  },
+  "required_cagr": {
+    "baseline 8 x $50k": 29.62,
+    "amount $45k": 27.0,
+    "amount $40k": 24.16,
+    "amount $35k": 21.04,
+    "amount $30k": 17.55,
+    "amount $25k": 13.59,
+    "capital $125k": 24.16,
+    "capital $150k": 19.92,
+    "capital $200k": 13.59
+  },
+  "breakeven_D": {
+    "max_instalment_replay_8of8": 43374.0,
+    "max_instalment_boot_80pct": 32795.0
+  }
+}
