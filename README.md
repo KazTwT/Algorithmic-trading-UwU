@@ -170,6 +170,7 @@ only when missing and never resets an existing password (set
 | `refresh_research_panel` | Append the missing tail to the staged research CSVs (`data/stage_a`, `data/tsmom`) from Yahoo, on each file's own adjusted scale. |
 | `backfill_equity_history` | Fill `EquitySnapshot` from the broker's own account-value history (SnapTrade balance history, Alpaca portfolio history fallback) so the desk hero has a dated equity curve. |
 | `execution_quality_report` | Print realized slippage versus the decision reference. |
+| `v8_decay_report` | Read-only V8 decay report: the four written kill criteria (drawdown, tracking gap, slippage drift, capacity) and their status. |
 | `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
 | `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |
 | `v10_readiness` | Read-only V10 expected-session, per-ticker gap and repair-window diagnostic. |
@@ -264,8 +265,12 @@ and history-upsert behavior are covered by regression tests in
 
 ```powershell
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
+$env:USE_SQLITE="1"; .venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
 ```
+
+`USE_SQLITE=1` is required when `.env` carries a `DATABASE_URL`: without it
+Django tries to create the test database on the remote PostgreSQL and the run
+hangs before the first test. The test database is in-memory SQLite either way.
 
 `manage.py test trading portfolio` is the canonical guarded suite: it runs the
 `trading.tests` package plus the root-level broker/UI regression modules. The
