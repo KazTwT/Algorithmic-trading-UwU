@@ -334,7 +334,7 @@ class EquityBackfillSourceTests(TestCase):
         client.request.assert_called_once_with(
             "GET",
             "account/portfolio/history",
-            params={"period": "1y", "timeframe": "1d"},
+            params={"period": "1y", "timeframe": "1D"},
         )
 
     def test_alpaca_portfolio_history_without_keys_is_a_no_op(self):

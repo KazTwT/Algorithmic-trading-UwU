@@ -131,7 +131,7 @@ def fetch_alpaca_portfolio_history(
     portfolio: Optional[Portfolio] = None,
     client: Any = None,
     period: str = "1y",
-    timeframe: str = "1d",
+    timeframe: str = "1D",
 ) -> List[Point]:
     """Daily equity curve from Alpaca's own portfolio-history endpoint."""
 
