@@ -20,8 +20,9 @@ this module is only the bridge between that arithmetic and the database:
 
 The engine fails closed.  A universe too small to form a cross-section, a
 session that cannot prove an RTH close, a missing adjusted close, a stale
-decision session or a target that cannot buy one share all produce
-``ready=False`` with a message, never a partial book.
+decision session, a book above the audit's capacity ceiling or a target that
+cannot buy one share all produce ``ready=False`` with a message, never a
+partial book.
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ from trading.services.strategy_v8 import (
     build_signals,
     sma_votes,
 )
+from trading.services.v8_friction import CAPACITY_CEILING, friction_at
 
 logger = logging.getLogger(__name__)
 
@@ -677,6 +679,17 @@ class V8Engine:
             return self._refuse(self.last_error or "V8 produced no target book")
 
         equity = self.equity()
+        # The audit's cost curve breaks above the capacity ceiling: at $100M the
+        # drag is 13.97%/yr against the 0.86% the backtest assumed.  Fail closed
+        # rather than trade a book the audit says no longer works.
+        if equity > CAPACITY_CEILING:
+            return self._refuse(
+                f"book equity ${equity:,.0f} is above the V8 capacity ceiling "
+                f"${CAPACITY_CEILING:,.0f}; the audit's cost curve breaks above "
+                "it; refusing to rebalance (fail closed)",
+                decision_ready=True,
+                friction=friction_at(float(equity)),
+            )
         quotes = self.latest_quotes()
         stocks = self.ensure_universe(tuple(selection.picks))
         existing_by_ticker = {}
@@ -768,6 +781,7 @@ class V8Engine:
             "targets": sized,
             "allocations": allocations,
             "equity": equity,
+            "friction": friction_at(float(equity)),
             "as_of": expected,
             "expected_session": expected.isoformat(),
             "notes": (),

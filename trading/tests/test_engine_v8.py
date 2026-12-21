@@ -29,6 +29,7 @@ from trading.services.strategy_v8 import (
     cap_paths,
     replay,
 )
+from trading.services.v8_friction import CAPACITY_CEILING, cost_bps_at
 
 N_SESSIONS = 322
 N_NAMES = 40
@@ -416,3 +417,28 @@ class V8EnginePlanTests(V8Fixture):
         plan = self.engine().plan()
         self.assertFalse(plan["ready"])
         self.assertIn("cannot afford one share", plan["message"])
+
+    def test_plan_reports_friction_at_equity(self):
+        plan = self.engine().plan()
+        self.assertTrue(plan["ready"], plan["message"])
+        friction = plan["friction"]
+        self.assertEqual(friction["state"], "comfortable")
+        self.assertEqual(friction["ceiling"], CAPACITY_CEILING)
+        self.assertAlmostEqual(
+            friction["cost_bps"], round(cost_bps_at(float(plan["equity"])), 2)
+        )
+
+    def test_equity_above_the_capacity_ceiling_is_refused(self):
+        self.portfolio.current_cash = Decimal(CAPACITY_CEILING + 1)
+        self.portfolio.save(update_fields=["current_cash"])
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertIn("capacity ceiling", plan["message"])
+        self.assertEqual(plan["friction"]["state"], "strained")
+
+    def test_equity_at_the_capacity_ceiling_is_still_allowed(self):
+        self.portfolio.current_cash = Decimal(CAPACITY_CEILING)
+        self.portfolio.save(update_fields=["current_cash"])
+        plan = self.engine().plan()
+        self.assertTrue(plan["ready"], plan["message"])
+        self.assertEqual(plan["friction"]["state"], "comfortable")
