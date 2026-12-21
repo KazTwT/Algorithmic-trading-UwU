@@ -29,8 +29,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
@@ -81,6 +83,16 @@ LATEST_QUOTE_LOOKBACK_BARS = 10
 #: How long a replay stays cached.  It is keyed by the data fingerprint, so a
 #: new bar invalidates it immediately; the TTL only bounds memory.
 REPLAY_CACHE_SECONDS = 60 * 60 * 12
+#: The in-process cache dies with the process, so every restart (deploy, OOM
+#: kill) paid the full panel rebuild on the first page load -- ~80s on the
+#: 448k-row universe, and a ~100 MB transient peak on top of a container that
+#: already sits at ~370 MB of its 512 MiB.  The panel is a pure function of the
+#: stored bars, so it is also written to the persistent disk under the same
+#: fingerprint and reloaded in about a second after a restart.
+PANEL_DISK_CACHE_VERSION = 1
+#: One file per data fingerprint; a new bar writes a new one, so keep only the
+#: newest few (each is ~15 MB) instead of filling the 10 GB disk.
+PANEL_DISK_CACHE_KEEP = 3
 
 
 def _dec(value: Any) -> Optional[Decimal]:
@@ -165,6 +177,12 @@ class V8Engine:
         if cached is not None:
             self.universe_size = int(cached.close.shape[1])
             return cached
+        disk_path = self._panel_disk_path(key)
+        if disk_path is not None:
+            disk_panel = self._load_panel_from_disk(disk_path)
+            if disk_panel is not None:
+                cache.set(key, disk_panel, REPLAY_CACHE_SECONDS)
+                return disk_panel
         rows = PriceData.objects.filter(date__lte=cutoff).exclude(
             stock__ticker__in=CAP_TICKERS
         )
@@ -267,7 +285,97 @@ class V8Engine:
         panel.member = self.load_membership(index, panel.close.columns)
         self.universe_size = int(panel.close.shape[1])
         cache.set(key, panel, REPLAY_CACHE_SECONDS)
+        if disk_path is not None:
+            self._save_panel_to_disk(disk_path, panel)
         return panel
+
+    # -- panel disk cache --------------------------------------------------
+
+    def _panel_disk_path(self, key: str) -> Optional[Path]:
+        """Where the panel for ``key`` lives on the persistent disk, if any."""
+
+        from django.conf import settings as django_settings
+
+        data_dir = getattr(django_settings, "DATA_DIR", None)
+        if not data_dir:
+            return None
+        folder = Path(data_dir) / "cache"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return None
+        return folder / f"{key.replace(':', '_')}_v{PANEL_DISK_CACHE_VERSION}.npz"
+
+    def _load_panel_from_disk(self, path: Path) -> Optional[V8Panel]:
+        """Rebuild a ``V8Panel`` from its ``.npz`` copy, or ``None``."""
+
+        if not path.exists():
+            return None
+        try:
+            with np.load(path, allow_pickle=False) as data:
+                index = pd.DatetimeIndex(data["dates"])
+                columns = [str(name) for name in data["columns"]]
+                close = pd.DataFrame(data["close"], index=index, columns=columns)
+                high = pd.DataFrame(data["high"], index=index, columns=columns)
+                low = pd.DataFrame(data["low"], index=index, columns=columns)
+                volume = pd.DataFrame(data["volume"], index=index, columns=columns)
+                member = None
+                if "member" in data.files:
+                    member = pd.DataFrame(
+                        data["member"], index=index, columns=columns
+                    )
+        except Exception as exc:
+            logger.warning("[V8Engine] panel disk cache unreadable (%s): %s", path, exc)
+            return None
+        panel = V8Panel(
+            close=close, high=high, low=low, volume=volume, member=member
+        )
+        self.universe_size = int(close.shape[1])
+        return panel
+
+    def _save_panel_to_disk(self, path: Path, panel: V8Panel) -> None:
+        """Write the panel beside the audit log so a restart skips the rebuild."""
+
+        payload = {
+            "dates": panel.close.index.to_numpy(),
+            "columns": np.array([str(name) for name in panel.close.columns]),
+            "close": panel.close.to_numpy(dtype=float),
+            "high": panel.high.to_numpy(dtype=float),
+            "low": panel.low.to_numpy(dtype=float),
+            "volume": panel.volume.to_numpy(dtype=float),
+        }
+        if panel.member is not None:
+            payload["member"] = panel.member.to_numpy(dtype=bool)
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            with open(tmp, "wb") as handle:
+                np.savez(handle, **payload)
+            os.replace(tmp, path)
+        except Exception as exc:
+            logger.warning("[V8Engine] panel disk cache write failed (%s): %s", path, exc)
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            return
+        self._prune_panel_disk_cache(path)
+
+    def _prune_panel_disk_cache(self, keep_path: Path) -> None:
+        """Keep only the newest ``PANEL_DISK_CACHE_KEEP`` panel files."""
+
+        try:
+            siblings = sorted(
+                keep_path.parent.glob("v8_panel_*.npz"),
+                key=lambda item: item.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            return
+        for stale in siblings[PANEL_DISK_CACHE_KEEP:]:
+            try:
+                stale.unlink()
+            except OSError:
+                pass
 
     def load_membership(
         self, index: pd.Index, columns: pd.Index

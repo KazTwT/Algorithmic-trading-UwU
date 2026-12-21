@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
+import os
 
 import numpy as np
 import pandas as pd
@@ -442,3 +444,88 @@ class V8EnginePlanTests(V8Fixture):
         plan = self.engine().plan()
         self.assertTrue(plan["ready"], plan["message"])
         self.assertEqual(plan["friction"]["state"], "comfortable")
+
+
+class V8PanelDiskCacheTests(V8Fixture):
+    """The panel survives a process restart through the persistent disk."""
+
+    def setUp(self):
+        super().setUp()
+        from django.conf import settings as django_settings
+
+        folder = Path(django_settings.DATA_DIR) / "cache"
+        if folder.exists():
+            for stale in folder.glob("v8_panel_*.npz"):
+                stale.unlink()
+
+    def _panel_files(self):
+        from django.conf import settings as django_settings
+
+        folder = Path(django_settings.DATA_DIR) / "cache"
+        return sorted(folder.glob("v8_panel_*.npz"))
+
+    def test_panel_is_written_to_disk_and_reloaded_after_cache_clear(self):
+        first = self.engine().load_panel()
+        files = self._panel_files()
+        self.assertEqual(len(files), 1)
+        cache.clear()
+        second = self.engine().load_panel()
+        self.assertEqual(first.close.shape, second.close.shape)
+        self.assertEqual(list(first.close.columns), list(second.close.columns))
+        self.assertTrue(first.close.index.equals(second.close.index))
+        np.testing.assert_allclose(
+            first.close.to_numpy(dtype=float),
+            second.close.to_numpy(dtype=float),
+            equal_nan=True,
+        )
+        np.testing.assert_allclose(
+            first.volume.to_numpy(dtype=float),
+            second.volume.to_numpy(dtype=float),
+            equal_nan=True,
+        )
+
+    def test_disk_cache_keeps_the_membership_mask(self):
+        IndexMembership.objects.create(
+            ticker="N00", start_date=self.days[0], end_date=None
+        )
+        first = self.engine().load_panel()
+        self.assertIsNotNone(first.member)
+        cache.clear()
+        second = self.engine().load_panel()
+        self.assertIsNotNone(second.member)
+        self.assertTrue(first.member.equals(second.member))
+
+    def test_a_new_bar_writes_a_new_file(self):
+        self.engine().load_panel()
+        self.assertEqual(len(self._panel_files()), 1)
+        stock = Stock.objects.get(ticker="N00")
+        PriceData.objects.filter(stock=stock, date=self.days[-1]).update(
+            close=Decimal("999.0000"), adjusted_close=Decimal("999.0000")
+        )
+        cache.clear()
+        panel = self.engine().load_panel()
+        self.assertEqual(len(self._panel_files()), 2)
+        self.assertAlmostEqual(
+            float(panel.close.loc[pd.Timestamp(self.days[-1]), "N00"]), 999.0
+        )
+
+    def test_corrupt_disk_cache_falls_back_to_a_rebuild(self):
+        panel = self.engine().load_panel()
+        for path in self._panel_files():
+            path.write_bytes(b"not an npz")
+        cache.clear()
+        rebuilt = self.engine().load_panel()
+        self.assertEqual(panel.close.shape, rebuilt.close.shape)
+        self.assertTrue(np.isfinite(rebuilt.close.to_numpy(dtype=float)).any())
+
+    def test_prune_keeps_only_the_newest_files(self):
+        from trading.services.engine_v8 import PANEL_DISK_CACHE_KEEP
+
+        self.engine().load_panel()
+        folder = self._panel_files()[0].parent
+        for index in range(PANEL_DISK_CACHE_KEEP + 2):
+            stale = folder / f"v8_panel_stale{index}_v1.npz"
+            stale.write_bytes(b"x")
+            os.utime(stale, (1_000_000 + index, 1_000_000 + index))
+        self.engine()._prune_panel_disk_cache(self._panel_files()[0])
+        self.assertEqual(len(self._panel_files()), PANEL_DISK_CACHE_KEEP)
