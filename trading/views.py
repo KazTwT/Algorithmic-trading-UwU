@@ -3880,6 +3880,17 @@ def save_settings(request):
                 get_risk_manager().trigger_kill_switch("Activated via Settings Form", anomaly_type="OPERATOR_OVERRIDE")
             elif not should_kill and s.kill_switch_active:
                 get_risk_manager().reset_kill_switch(cleared_by="settings_ui")
+            # The risk manager writes through its own SystemSettings instance
+            # (the cache pickles, so it is never this object).  Reload the three
+            # fields before s.save() or the stale values win and the toggle
+            # silently reverts.
+            s.refresh_from_db(
+                fields=[
+                    "kill_switch_active",
+                    "kill_switch_reason",
+                    "kill_switch_activated_at",
+                ]
+            )
 
         if "overnight_execution_mode" in request.POST:
             from trading.services.overnight_policy import OVERNIGHT_MODES
