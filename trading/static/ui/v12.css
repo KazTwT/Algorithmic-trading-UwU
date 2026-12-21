@@ -431,6 +431,23 @@ svg{display:block}
 .band.on .bw{color:var(--pos)}
 .band.on .br{color:var(--pos)}
 
+/* the V8 vote: one chip per SPY SMA window.  A chip that disagrees with the
+   majority side is tinted, so the split is visible at a glance. */
+.votes{display:grid;grid-template-columns:repeat(11,1fr);gap:8px;margin-top:20px;
+  padding-top:18px;border-top:1px solid var(--line)}
+.vote{padding:9px 6px;border:1px solid var(--line);border-radius:var(--r);
+  background:var(--panel-2);text-align:center}
+.vote .vw{display:block;font-size:var(--fs-11);color:var(--t3);font-weight:600;
+  font-variant-numeric:tabular-nums}
+.vote .vs{display:block;font-size:var(--fs-12);font-weight:700;color:var(--t1);margin-top:3px}
+.vote.diff{border-color:var(--warn-zone);background:var(--warn-bg)}
+.vote.diff .vs{color:var(--warn)}
+/* the target book: one chip per pick, ticker over weight */
+.picks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:20px;
+  padding-top:18px;border-top:1px solid var(--line)}
+/* the vote track is one flat bar: the 0-100% share, not the vol ladder's zones */
+.gtrack .zfull{width:100%;background:var(--line-2)}
+
 /* ============ activity ============ */
 .act{padding:24px;display:flex;flex-direction:column}
 .feed{list-style:none;margin-top:16px;position:relative;flex:1;display:flex;flex-direction:column}
@@ -920,6 +937,7 @@ html[data-ovl="on"] body{overflow:hidden}
   .flow{grid-template-columns:1fr 1fr}
   .flow-s + .flow-s::before{display:none}
   .bands{grid-template-columns:repeat(2,1fr)}
+  .votes{grid-template-columns:repeat(6,1fr)}
 }
 @media (max-width:720px){
   /* the switcher sits at the right end of a wrapped topbar, so the menu has to
@@ -963,6 +981,8 @@ html[data-ovl="on"] body{overflow:hidden}
   .machine{grid-template-columns:repeat(5,1fr);gap:0}
   .node .tk2{display:none}
   .bands{grid-template-columns:repeat(2,1fr)}
+  .votes{grid-template-columns:repeat(4,1fr)}
+  .picks{grid-template-columns:repeat(2,1fr)}
   /* full-bleed on a phone: a 12px gutter wastes the only screen there is */
   .ovl{padding:0}
   .ovl-sheet{width:100%;height:100%;border-radius:0;border:0}

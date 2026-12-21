@@ -522,6 +522,45 @@ def get_market_regime_service() -> MarketRegimeService:
     return _DEFAULT_SERVICE
 
 
+def _v8_vote_detail(engine, panel, selection):
+    """Per-window SPY vote and how long the current side has held.
+
+    The vote is the share of the 11 SPY SMA windows the index closes above.
+    ``age`` is the trailing run of sessions on the same side of 50%, so the
+    UI can say how long the risk-on/off call has stood without inventing a
+    rung the V8 engine does not have.
+    """
+    from trading.services.strategy_v8 import sma_votes
+
+    try:
+        references = engine.load_references(panel.dates)
+        spy = references.get("SPY")
+        if spy is None or spy.empty:
+            return [], None, None
+        windows = []
+        for n in engine.config.windows:
+            ma = spy.rolling(int(n)).mean()
+            last_ma = ma.iloc[-1]
+            last_px = spy.iloc[-1]
+            above = bool(
+                np.isfinite(last_ma) and np.isfinite(last_px) and last_px > last_ma
+            )
+            windows.append({"window": int(n), "above": above})
+        votes = sma_votes(spy, engine.config.windows).fillna(0.0).clip(0.0, 1.0)
+        side = (votes >= 0.5).to_numpy()
+        current = bool(side[-1])
+        sessions = 0
+        since = None
+        for day, flag in zip(reversed(votes.index), reversed(side)):
+            if bool(flag) != current:
+                break
+            sessions += 1
+            since = day
+        return windows, sessions, (since.date() if hasattr(since, "date") else since)
+    except Exception:
+        return [], None, None
+
+
 def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any]:
     """Regime shown in the UI when V8 is the selected engine.
 
@@ -572,6 +611,22 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
             "as_of": None,
             "rhi_category": "Pending",
             "rhi_badge_css": "bg-secondary-subtle text-secondary border border-secondary-subtle",
+            # V8 telemetry the UI reads; empty until the panel exists.
+            "regime_vote": None,
+            "gross": None,
+            "vol_scale": None,
+            "cap_scale": None,
+            "realised_vol": None,
+            "picks": [],
+            "universe": 0,
+            "ranked": [],
+            "windows": [],
+            "age_sessions": None,
+            "age_since": None,
+            "risk_on": False,
+            "rebalances": 0,
+            "rebalance_log": [],
+            "config": {},
         }
         cache.set(cache_key, pending_payload, 60)
         return pending_payload
@@ -590,6 +645,23 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
             f" Data stale: latest session {latest}; expected {expected}. "
             "The execution host will not trade until the missing session is ingested."
         )
+    windows, age_sessions, age_since = _v8_vote_detail(engine, panel, selection)
+    replay = engine.last_replay
+    rebalance_log = []
+    rebalances = 0
+    if replay is not None:
+        rebalances = len(replay.plans)
+        for day in sorted(replay.plans, reverse=True)[:8]:
+            weights = replay.plans[day]
+            names = sorted(weights, key=lambda t: weights[t], reverse=True)
+            rebalance_log.append(
+                {
+                    "date": str(day.date() if hasattr(day, "date") else day),
+                    "gross": float(sum(weights.values())),
+                    "names": names,
+                }
+            )
+    config = engine.config
     payload = {
         "label": (
             f"Risk on - {selection.gross_weight:.2f}x gross"
@@ -609,6 +681,41 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
             if risk_on
             else "bg-danger-subtle text-danger border border-danger-subtle"
         ),
+        # V8 telemetry: the vote, the gross it buys, the target book and the
+        # signal stats behind it, all from the same selection the host acts on.
+        "regime_vote": float(selection.regime),
+        "gross": float(selection.gross_weight),
+        "vol_scale": float(selection.vol_scale),
+        "cap_scale": float(selection.cap_scale),
+        "realised_vol": (
+            float(selection.realised_vol)
+            if selection.realised_vol is not None
+            else None
+        ),
+        "picks": [
+            {"ticker": ticker, "weight": float(selection.weights[ticker])}
+            for ticker in selection.picks
+        ],
+        "universe": int(getattr(engine, "universe_size", 0) or 0),
+        "ranked": list(selection.ranked[:10]),
+        "windows": windows,
+        "age_sessions": age_sessions,
+        "age_since": str(age_since) if age_since else None,
+        "risk_on": risk_on,
+        "rebalances": rebalances,
+        "rebalance_log": rebalance_log,
+        "config": {
+            "top_n": int(config.top_n),
+            "rebal": int(config.rebal),
+            "vol_look": int(config.vol_look),
+            "target_vol": float(config.target_vol),
+            "gross_ceiling": float(config.gross_ceiling),
+            "windows": [int(w) for w in config.windows],
+            "caps": [
+                {"ticker": ticker, "cap": float(cap)}
+                for ticker, cap in config.caps
+            ],
+        },
     }
     cache.set(cache_key, payload, 60)
     return payload

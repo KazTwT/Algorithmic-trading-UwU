@@ -6,7 +6,7 @@
     <section class="panel span12">
       <div class="card-body">
         <div class="card-title">The loop, once a day</div>
-        <p class="lede"><span class="e5-tech">{% if top %}{{ portfolio_name }} is holding <b>{{ top_qty }} {{ top_ticker }}</b> — about <b>{{ top_weight_text }}</b> of its equity.{% else %}{{ portfolio_name }} holds no positions.{% endif %} The model reads the market as <b>{{ regime_name }}</b>{% if gross_text %} and is running at <b>{{ gross_text }}</b> gross{% endif %}. It will look again at <b>{{ next_eval }}</b> and fill anything it decides at the next open.</span><span class="e5-simp">{% if top %}{{ portfolio_name }} owns <b>{{ top_qty }} shares of {{ top_ticker }}</b>, about <b>{{ top_weight_text }}</b> of its money.{% else %}{{ portfolio_name }} owns nothing right now.{% endif %} It thinks the market is <b>{{ regime_name|lower }}</b>, so it holds the fund that matches. It checks again at <b>{{ next_eval }}</b> and buys the next morning if it changes its mind.</span></p>
+        <p class="lede"><span class="e5-tech">{% if top %}{{ portfolio_name }} is holding <b>{{ top_qty }} {{ top_ticker }}</b> — about <b>{{ top_weight_text }}</b> of its equity.{% else %}{{ portfolio_name }} holds no positions.{% endif %} The model reads the market as <b>{{ regime_name }}</b>{% if gross_text %} and is running at <b>{{ gross_text }}</b> gross{% endif %}. It will look again at <b>{{ next_eval }}</b> and fill anything it decides at the next open.</span><span class="e5-simp">{% if top %}{{ portfolio_name }} owns <b>{{ top_qty }} shares of {{ top_ticker }}</b>, about <b>{{ top_weight_text }}</b> of its money.{% else %}{{ portfolio_name }} owns nothing right now.{% endif %} {% if is_v8 %}It counts how many of SPY's {{ v8.window_count }} averages the index is above — <b>{{ v8.agree }}</b> today — and holds the strongest names, scaled by that count.{% else %}It thinks the market is <b>{{ regime_name|lower }}</b>, so it holds the fund that matches.{% endif %} It checks again at <b>{{ next_eval }}</b> and buys the next morning if it changes its mind.</span></p>
         <div class="flow">
           {% for step in flow %}
           <div class="flow-s">
@@ -18,6 +18,24 @@
           {% endfor %}
         </div>
         <div class="flow-notes">
+          {% if is_v8 %}
+          <div>
+            <div class="lbl">1 · Read</div>
+            <p><span class="e5-tech">One snapshot per session, taken from the close: every name in the universe (<b>{{ v8.universe }}</b> today), SPY's <b>{{ v8.window_count }}</b> moving-average windows (<b>{{ v8.window_min }}</b>–<b>{{ v8.window_max }}</b> sessions), and the realised vol of the target book over <b>{{ v8.vol_look }}</b> sessions. Nothing intraday is read, so the model cannot react to noise.</span><span class="e5-simp">Once a day it looks at every share it follows, how many of SPY's long-run averages the index is above, and how jumpy the market has been. It never watches during the day.</span></p>
+          </div>
+          <div>
+            <div class="lbl">2 · Decide</div>
+            <p><span class="e5-tech">The vote is the share of SPY's <b>{{ v8.window_count }}</b> windows the index closed above — <b>{{ v8.agree }} of {{ v8.window_count }}</b> today. Above half is risk on; below half is risk off and the book goes to cash. Today: <b>{{ regime_name }}</b>.</span><span class="e5-simp">It counts how many of SPY's {{ v8.window_count }} averages the index is above. More than half means it buys; less than half means it sits in cash. Today: <b>{{ regime_name|lower }}</b>.</span></p>
+          </div>
+          <div>
+            <div class="lbl">3 · Target</div>
+            <p><span class="e5-tech">The top <b>{{ v8.top_n }}</b> names by momentum, equal-weighted, then scaled by the vote, the vol scale (target <b>{{ v8.target_vol|floatformat:2 }}</b> vol over <b>{{ v8.vol_look }}</b> sessions) and the cap scale, up to <b>{{ v8.ceiling_text }}</b> gross. Today: <b>{{ v8.gross_text }}</b> gross across {{ v8.picks|length }} name{{ v8.picks|length|pluralize }}.</span><span class="e5-simp">It buys the strongest few shares, then turns the size up or down depending on how strong the vote is and how jumpy the market has been. Today it holds {{ v8.picks|length }} name{{ v8.picks|length|pluralize }} at <b>{{ v8.gross_text }}</b>.</span></p>
+          </div>
+          <div>
+            <div class="lbl">4 · Fill</div>
+            <p><span class="e5-tech">The decision is made at <b>{{ next_eval }}</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</span><span class="e5-simp">It buys after the market closes, at the next morning's price. It never trades during the day, so it cannot panic.</span></p>
+          </div>
+          {% else %}
           <div>
             <div class="lbl">1 · Read</div>
             <p><span class="e5-tech">One snapshot per session, taken from the close: the QQQ price, its <b>50</b>- and <b>200</b>-session averages, and realised <b>20</b>-day volatility. Nothing intraday is read, so the model cannot react to noise.</span><span class="e5-simp">Once a day it looks at the price, two long-run averages and how jumpy the market has been. It never watches during the day.</span></p>
@@ -34,6 +52,7 @@
             <div class="lbl">4 · Fill</div>
             <p><span class="e5-tech">The decision is made at <b>{{ next_eval }}</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</span><span class="e5-simp">It buys after the market closes, at the next morning's price. It never trades during the day, so it cannot panic.</span></p>
           </div>
+          {% endif %}
         </div>
       </div>
     </section>
@@ -41,14 +60,62 @@
     <section class="panel regime span12">
       <div class="rg-head">
         <div class="lbl">Current state</div>
+        {% if is_v8 %}
+        <span class="chip">{{ regime_name }}{% if v8.vote is not None %} · vote {{ v8.vote_text }}{% endif %}</span>
+        {% else %}
         <span class="chip">{{ regime_name }}{% if vol20 is not None %} · vol {{ gauge_now }}{% endif %}</span>
+        {% endif %}
       </div>
 
       <div class="rg-now">
         <span class="name">{{ regime_name }}</span>
+        {% if is_v8 %}
+        <span class="age">{% if v8.age_sessions %}<b>{{ v8.age_sessions }} session{{ v8.age_sessions|pluralize }}</b> · since {{ v8.age_since_text }}{% else %}no replay available{% endif %}</span>
+        {% else %}
         <span class="age">{% if age_sessions %}<b>{{ age_sessions }} session{{ age_sessions|pluralize }}</b> · since {{ age_since_text }}{% else %}no replay available{% endif %}</span>
+        {% endif %}
       </div>
 
+      {% if is_v8 %}
+      {% if v8.windows %}
+      <div class="votes">
+        {% for w in v8.windows %}<span class="vote{% if w.diff %} diff{% endif %}"><span class="vw">{{ w.window }}d</span><span class="vs">{{ w.state }}</span></span>{% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="gauge">
+        <div class="gauge-head">
+          <div class="now">{{ v8.vote_text }}<small>vote</small></div>
+          <div class="lim">gross <b>{{ v8.gross_text }}</b> · vote × vol <b>{{ v8.vol_scale_text }}</b> × cap <b>{{ v8.cap_scale_text }}</b></div>
+        </div>
+
+        <div class="gtrack">
+          {% if v8.vote is not None %}<div class="gmark" style="left:{{ v8.vote_left }}">{{ v8.vote_text }}</div>{% endif %}
+          <div class="z zfull"></div>
+        </div>
+
+        <p class="gnote">
+          {% if v8.vote is not None %}
+            The vote is the share of SPY's <b>{{ v8.window_count }}</b> moving-average windows the index closed above — <b>{{ v8.agree }} of {{ v8.window_count }}</b> today. Gross is the vote times the vol scale (target <b>{{ v8.target_vol|floatformat:2 }}</b> vol over <b>{{ v8.vol_look }}</b> sessions) times the cap scale, capped at <b>{{ v8.ceiling_text }}</b>. Crossing half flips the book between risk on and cash at the next open.
+          {% else %}
+            No V8 panel yet, so there is no vote to plot.
+          {% endif %}
+        </p>
+
+        <div class="trig">
+          <div><div class="k">Realised vol</div><div class="v">{{ v8.realised_text }}</div></div>
+          <div><div class="k">Vol scale</div><div class="v">{{ v8.vol_scale_text }}</div></div>
+          <div><div class="k">Cap scale</div><div class="v">{{ v8.cap_scale_text }}</div></div>
+          <div><div class="k">Gross ceiling</div><div class="v">{{ v8.ceiling_text }}</div></div>
+        </div>
+      </div>
+
+      {% if v8.picks %}
+      <div class="picks">
+        {% for pick in v8.picks %}<span class="vote"><span class="vw">{{ pick.ticker }}</span><span class="vs">{{ pick.weight_text }}</span></span>{% endfor %}
+      </div>
+      {% endif %}
+      {% else %}
       <div class="machine">
         {% for node in nodes %}
         <span class="node{% if node.on %} on{% endif %}"{% if node.on %} aria-current="true"{% endif %}><span class="pip"><i></i></span><span class="nm">{{ node.name }}</span><span class="tk2">{{ node.ticker }}</span></span>
@@ -63,7 +130,7 @@
 
         <div class="gtrack">
           {% if vol20 is not None %}<div class="gmark" style="left:{{ gauge_left }}">{{ gauge_now }}</div>{% endif %}
-          <div class="z z1"></div><div class="z z2"></div><div class="z z3"></div>
+          {% for w in zones %}<div class="z z{{ forloop.counter }}" style="width:{{ w }}"></div>{% endfor %}
           {% for tick in ticks %}
           <div class="gtick" style="left:{{ tick.left }}"><span>{{ tick.label }}</span></div>
           {% endfor %}
@@ -71,7 +138,9 @@
 
         <p class="gnote">
           {% if vol20 is not None and calm_edge is not None %}
-            {% if vol20 <= calm_edge %}
+            {% if regime_status == "RISK_OFF" %}
+              Realised 20-day vol is <b>{{ gauge_now }}</b>, but a risk-off gate is open — the book is on <b>Risk off</b> regardless of the vol rung.
+            {% elif vol20 <= calm_edge %}
               Realised 20-day vol is <b>{{ gauge_now }}</b> — <b>{{ calm_edge|floatformat:3 }}</b> is the step to Elevated, so the book stays on the Calm rung.
             {% elif high_edge is not None and vol20 <= high_edge %}
               Realised 20-day vol is <b>{{ gauge_now }}</b> — above the <b>{{ calm_edge|floatformat:2 }}</b> Calm step, below the <b>{{ high_edge|floatformat:2 }}</b> Choppy step, so the book is on Elevated.
@@ -88,7 +157,7 @@
           <div><div class="k">QQQ vs 200-day</div><div class="v{% if sma_distance is not None and sma_distance >= 0 %} up{% endif %}">{{ distance_text }}</div></div>
           <div><div class="k">Closes below 200-day</div><div class="v">{{ below_text }}</div></div>
           <div><div class="k">Panic vol trigger</div><div class="v">{{ panic_edge|floatformat:2 }} vol</div></div>
-          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry|floatformat:2 }}%</div></div>
+          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry_pct|floatformat:2 }}%</div></div>
         </div>
       </div>
 
@@ -99,18 +168,41 @@
         </div>
         {% endfor %}
       </div>
+      {% endif %}
     </section>
 
     <section class="panel span12">
       <div class="card-body">
         <div class="card-head">
           <div>
-            <div class="card-title">Transition log</div>
-            <div class="card-sub">Every state change in the engine's own replay, newest first</div>
+            <div class="card-title">{% if is_v8 %}Rebalance log{% else %}Transition log{% endif %}</div>
+            <div class="card-sub">{% if is_v8 %}Every rebalance in the engine's own replay, newest first{% else %}Every state change in the engine's own replay, newest first{% endif %}</div>
           </div>
+          {% if is_v8 %}
+          <span class="chip">{{ v8.rebalance_log|length }} of {{ v8.rebalances }} rebalance{{ v8.rebalances|pluralize }}</span>
+          {% else %}
           <span class="chip">{{ transition_total }} transition{{ transition_total|pluralize }}</span>
+          {% endif %}
         </div>
         <div class="tbl-wrap" style="margin-top:14px">
+          {% if is_v8 %}
+          <table class="tbl">
+            <thead><tr>
+              <th>Date</th><th class="num">Gross</th><th>Target book</th>
+            </tr></thead>
+            <tbody>
+              {% for row in v8.rebalance_log %}
+              <tr>
+                <td>{{ row.date|date:"j M Y" }}</td>
+                <td class="num strong">{{ row.gross|floatformat:2 }}×</td>
+                <td>{{ row.names|join:", " }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="3">No replay available — the rebalance log needs stored price history.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
           <table class="tbl">
             <thead><tr>
               <th>Date</th><th>From</th><th>To</th><th class="num">Vol</th>
@@ -131,6 +223,7 @@
               {% endfor %}
             </tbody>
           </table>
+          {% endif %}
         </div>
       </div>
     </section>
@@ -140,7 +233,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">What it costs, honestly</div>
-            <div class="card-sub">The <b>V8 research book</b> at four friction levels — the headline is row A. V10.1 is a single leveraged ETF, so its costs are the fund's expense ratio plus one spread, not this ladder.</div>
+            <div class="card-sub">The <b>V8 research book</b> at four friction levels — the headline is row A.{% if not is_v8 %} V10.1 is a single leveraged ETF, so its costs are the fund's expense ratio plus one spread, not this ladder.{% endif %}</div>
           </div>
           <span class="chip">9 years · {{ replay_sessions }} sessions</span>
         </div>

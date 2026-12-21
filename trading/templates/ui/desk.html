@@ -88,18 +88,61 @@
       <button class="sell"{% if not top_position %} disabled{% else %} data-post="{% url 'trading:liquidate_all_positions' main_portfolio.pk %}" data-confirm="Liquidate the whole book, not just {{ top_position.stock.ticker }}?"{% endif %}>{% if top_position %}Sell all{% else %}Nothing to sell{% endif %}</button>
     </section>
 
-    <!-- ===== regime ===== -->
+    <!-- ===== regime =====
+         V10.1 is a five-rung ladder driven by 20-day vol; V8 is an 11-window
+         SPY vote that scales gross.  The panel branches on the selected
+         strategy so neither engine's numbers are shown under the other's name. -->
     <section class="panel regime deep span7">
       <div class="rg-head">
         <div class="lbl">Regime</div>
+        {% if is_v8 %}
+        <span class="chip">{% if v8.window_count %}{{ v8.window_count }} windows{% else %}vote pending{% endif %} · evaluated at the close</span>
+        {% else %}
         <span class="chip">5 states · evaluated at the close</span>
+        {% endif %}
       </div>
 
       <div class="rg-now">
         <span class="name">{{ regime_label }}</span>
+        {% if is_v8 %}
+        <span class="age">{% if v8.age_sessions %}<b>{{ v8.age_sessions }} session{{ v8.age_sessions|pluralize }}</b> · since {{ v8.age_since_text }}{% else %}<b>—</b> · no completed session{% endif %}</span>
+        {% else %}
         <span class="age">{% if regime_age_sessions %}<b>{{ regime_age_sessions }} session{{ regime_age_sessions|pluralize }}</b> · since {{ regime_age_since }}{% else %}<b>—</b> · no completed session{% endif %}</span>
+        {% endif %}
       </div>
 
+      {% if is_v8 %}
+      {% if v8.windows %}
+      <div class="votes">
+        {% for w in v8.windows %}<span class="vote{% if w.diff %} diff{% endif %}"><span class="vw">{{ w.window }}d</span><span class="vs">{{ w.state }}</span></span>{% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="gauge">
+        <div class="gauge-head">
+          <div class="now">{{ v8.vote_text }}<small>vote</small></div>
+          <div class="lim">gross <b>{{ v8.gross_text }}</b> · vote × vol <b>{{ v8.vol_scale_text }}</b> × cap <b>{{ v8.cap_scale_text }}</b></div>
+        </div>
+
+        <div class="gtrack">
+          <div class="gmark" style="left:{{ v8.vote_left }}">{{ v8.vote_text }}</div>
+          <div class="z zfull"></div>
+        </div>
+
+        <div class="trig">
+          <div><div class="k">Realised vol</div><div class="v">{{ v8.realised_text }}</div></div>
+          <div><div class="k">Vol scale</div><div class="v">{{ v8.vol_scale_text }}</div></div>
+          <div><div class="k">Cap scale</div><div class="v">{{ v8.cap_scale_text }}</div></div>
+          <div><div class="k">Gross ceiling</div><div class="v">{{ v8.ceiling_text }}</div></div>
+        </div>
+      </div>
+
+      {% if v8.picks %}
+      <div class="picks">
+        {% for pick in v8.picks %}<span class="vote"><span class="vw">{{ pick.ticker }}</span><span class="vs">{{ pick.weight_text }}</span></span>{% endfor %}
+      </div>
+      {% endif %}
+      {% else %}
       <div class="machine">
         {% for step in regime_steps %}<span class="node{% if step.on %} on{% endif %}"{% if step.on %} aria-current="true"{% endif %}><span class="pip"><i></i></span><span class="nm">{{ step.name }}</span><span class="tk2">{{ step.ticker }}</span></span>{% endfor %}
       </div>
@@ -107,24 +150,25 @@
       <div class="gauge">
         <div class="gauge-head">
           <div class="now">{{ gauge_now }}<small>vol</small></div>
-          <div class="lim">step to Elevated at <b>0.20</b> · panic at <b>0.60</b></div>
+          <div class="lim">step to Elevated at <b>{{ calm_edge|floatformat:2 }}</b> · panic at <b>{{ panic_edge|floatformat:2 }}</b></div>
         </div>
 
         <div class="gtrack">
           <div class="gmark" style="left:{{ gauge_left }}">{{ gauge_now }}</div>
-          <div class="z z1"></div><div class="z z2"></div><div class="z z3"></div>
-          <div class="gtick" style="left:33.333%"><span>0.20</span></div>
-          <div class="gtick" style="left:53.333%"><span>0.32</span></div>
-          <div class="gtick" style="left:100%"><span>0.60</span></div>
+          {% for w in zones %}<div class="z z{{ forloop.counter }}" style="width:{{ w }}"></div>{% endfor %}
+          {% for tick in ticks %}
+          <div class="gtick" style="left:{{ tick.left }}"><span>{{ tick.label }}</span></div>
+          {% endfor %}
         </div>
 
         <div class="trig">
           <div><div class="k">QQQ vs 200-day</div><div class="v{% if sma_above %} up{% endif %}">{{ sma_distance }}</div></div>
           <div><div class="k">Closes below 200-day</div><div class="v">{{ below_text }}</div></div>
-          <div><div class="k">Panic vol trigger</div><div class="v">0.60 vol</div></div>
-          <div><div class="k">Re-entry buffer</div><div class="v">1.25%</div></div>
+          <div><div class="k">Panic vol trigger</div><div class="v">{{ panic_edge|floatformat:2 }} vol</div></div>
+          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry_pct|floatformat:2 }}%</div></div>
         </div>
       </div>
+      {% endif %}
     </section>
 
     <!-- ===== activity ===== -->
