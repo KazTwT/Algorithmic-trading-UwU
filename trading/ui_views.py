@@ -597,9 +597,13 @@ def desk(request):
     def _day_month(stamp):
         return f"{stamp.day} {stamp.strftime('%b')}" if stamp else "\u2014"
 
-    since_label = _day_month(
-        getattr(main_portfolio, "created_at", None) if main_portfolio else None
-    )
+    # The hero delta is measured from ``initial_cash``, which is the account's
+    # starting value — the first point of the equity curve when one exists.
+    # Fall back to the portfolio's creation date for a book with no curve.
+    since_stamp = dates[0] if dates else None
+    if since_stamp is None and main_portfolio is not None:
+        since_stamp = getattr(main_portfolio, "created_at", None)
+    since_label = _day_month(since_stamp)
 
     # --- regime ladder, gauge and age ---------------------------------------
     regime_status = (regime.get("status") or "DATA_PENDING").upper()

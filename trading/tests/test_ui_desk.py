@@ -159,3 +159,21 @@ class DeskRegimeNodesTests(DeskTestCase):
         self.assertEqual(
             html.count('class="node on" aria-current="true"'), lit
         )
+
+
+class DeskSinceLabelTests(DeskTestCase):
+    """The hero delta is measured from ``initial_cash``, so its date is the
+    first point of the equity curve — not the day the portfolio row was made.
+    A backfilled curve starts months before the row exists.
+    """
+
+    def test_since_label_uses_the_first_equity_point(self):
+        self._seed(3)
+        first = _equity_series(self.portfolio)[1][0]
+        html = self._desk()
+        self.assertIn(f"since {first.day} {first.strftime('%b')}", html)
+
+    def test_since_label_falls_back_to_creation_without_a_curve(self):
+        created = self.portfolio.created_at
+        html = self._desk()
+        self.assertIn(f"since {created.day} {created.strftime('%b')}", html)
