@@ -1,6 +1,6 @@
 {
   "status": "RAN",
-  "generated_utc": "2026-12-22T02:41:04Z",
+  "generated_utc": "2026-12-22T06:23:46Z",
   "insiders_source": "data/sec_insiders/insider_purchases_clean.csv.gz",
   "insiders_rows": 126591,
   "raw_insiders_source": "data/sec_insiders/insider_purchases.csv.gz",
