@@ -164,5 +164,7 @@ class MobileAccountMenuScriptTests(TestCase):
         self.assertIn("!pop.contains(e.target) && !btn.contains(e.target)", self.html)
 
     def test_switch_account_hands_off_to_the_accounts_modal(self):
-        self.assertIn("const modal = document.getElementById('acct-modal');", self.html)
-        self.assertIn("modal.hidden = false;", self.html)
+        self.assertIn(
+            "openModal(document.getElementById('acct-modal'), sw)", self.html
+        )
+        self.assertIn("if (sw) sw.addEventListener('click', shut);", self.html)

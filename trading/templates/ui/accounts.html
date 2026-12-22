@@ -72,12 +72,14 @@
           <span>{{ r.positions }} position{{ r.positions|pluralize }}</span><span>·</span>
           <span>{{ r.gross }}× gross</span>
           <span class="spacer"></span>
+          {% if not r.is_current %}
           <form class="btn-form" method="post" action="{% url 'ui:switch_account' r.id %}"
-                {% if settings.auto_trading_enabled and not r.is_current %}data-confirm="Auto-trading is ON — switching makes {{ r.name }} the engine target; the next cycle may trade it."{% endif %}>
+                {% if settings.auto_trading_enabled %}data-confirm="Auto-trading is ON — switching makes {{ r.name }} the engine target; the next cycle may trade it."{% endif %}>
             {% csrf_token %}
             <button type="submit" class="btn btn-ghost btn-sm"
                     aria-label="Switch to {{ r.name }}">Switch</button>
           </form>
+          {% endif %}
           <button type="button" class="btn btn-ghost btn-sm" data-del
                   data-id="{{ r.id }}" data-name="{{ r.name }}"
                   aria-label="Delete {{ r.name }}">Delete</button>

@@ -211,6 +211,7 @@
       {% endfor %}
     </div>
     <div class="m-foot">
+      <button type="button" class="btn btn-ghost" data-close>Cancel</button>
       <a class="btn btn-ghost" href="{% url 'ui:accounts' %}">Manage accounts</a>
       <button type="button" class="btn btn-primary" data-open="new-acct-modal"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New account</button>
     </div>
@@ -248,41 +249,50 @@
 <script>
 /* modals — confirm, never one click */
 (() => {
-  const wire = (id, opener) => {
-    const m = document.getElementById(id);
-    const o = document.getElementById(opener);
-    if (!m || !o) return;
-    const open = () => {
-      m.hidden = false;
-      (m.querySelector('[data-close]') || m.querySelector('a,button')).focus();
-    };
-    const shut = () => { m.hidden = true; o.focus(); };
-    o.addEventListener('click', open);
-    m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) shut(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) shut(); });
+  /* Escape used to hide the sheet and leave focus on <body>, so the next Tab
+     restarted at the top of the page.  Remember what opened the sheet and put
+     focus back there on every close path. */
+  let opener = null;
+  const closeModal = m => {
+    if (!m || m.hidden) return;
+    m.hidden = true;
+    if (opener && document.contains(opener)) opener.focus();
+    opener = null;
   };
-  wire('halt-modal', 'halt');
+  const openModal = (m, from) => {
+    if (!m) return;
+    const src = from || document.activeElement;
+    /* A button inside another sheet ("New account") must not become the
+       opener — that sheet is hidden by the time we close, so focus would
+       land on nothing.  Keep the original trigger. */
+    if (!opener || !src.closest('.modal')) opener = src;
+    document.querySelectorAll('.modal:not([hidden])').forEach(x => { x.hidden = true; });
+    m.hidden = false;
+    (m.querySelector('[data-close]') || m.querySelector('a,button')).focus();
+  };
 
   /* Any [data-open] button reveals the modal it names, closing whatever was up. */
   document.addEventListener('click', e => {
-    const opener = e.target.closest('[data-open]');
-    if (!opener) return;
-    const target = document.getElementById(opener.dataset.open);
-    if (!target) return;
-    document.querySelectorAll('.modal:not([hidden])').forEach(m => { m.hidden = true; });
-    target.hidden = false;
-    (target.querySelector('[data-close]') || target.querySelector('a,button')).focus();
+    const btn = e.target.closest('[data-open]');
+    if (btn) openModal(document.getElementById(btn.dataset.open), btn);
   });
+
+  /* The rail's "Switch account" item opens the same sheet. */
+  const sw = document.getElementById('acct-switch');
+  if (sw) sw.addEventListener('click', () => openModal(document.getElementById('acct-modal'), sw));
+
+  /* The kill-switch button opens its confirm sheet. */
+  const halt = document.getElementById('halt');
+  if (halt) halt.addEventListener('click', () => openModal(document.getElementById('halt-modal'), halt));
 
   /* One close handler for every modal, including the ones pages add. */
   document.addEventListener('click', e => {
-    if (!e.target.closest('[data-close]')) return;
-    const m = e.target.closest('.modal');
-    if (m) m.hidden = true;
+    if (e.target.classList && e.target.classList.contains('modal')) closeModal(e.target);
+    else if (e.target.closest('[data-close]')) closeModal(e.target.closest('.modal'));
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    document.querySelectorAll('.modal:not([hidden])').forEach(m => { m.hidden = true; });
+    document.querySelectorAll('.modal:not([hidden])').forEach(closeModal);
   });
 
   /* SnapTrade returns a JSON auth URL, so the broker form cannot be a plain POST. */
@@ -334,14 +344,9 @@
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { shut(); btn.focus(); } });
 
-  /* Switch account hands off to the existing account modal */
+  /* Switch account hands off to the account modal (wired above). */
   const sw = document.getElementById('acct-switch');
-  const modal = document.getElementById('acct-modal');
-  if (sw && modal) sw.addEventListener('click', () => {
-    shut();
-    modal.hidden = false;
-    (modal.querySelector('[data-close]') || modal.querySelector('a,button')).focus();
-  });
+  if (sw) sw.addEventListener('click', shut);
 })();
 
 /* kill switch — the only button on the page that changes trading state */

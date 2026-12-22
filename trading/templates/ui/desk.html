@@ -100,7 +100,7 @@
         <div class="txt"><b>{{ top_weight }}%</b>of account equity · {{ gross }}× gross</div>
       </div>
 
-      <button class="sell"{% if not top_position %} disabled{% else %} data-post="{% url 'trading:liquidate_all_positions' main_portfolio.pk %}" data-confirm="Liquidate the whole book, not just {{ top_position.stock.ticker }}?"{% endif %}>{% if top_position %}Sell all{% else %}Nothing to sell{% endif %}</button>
+      <button class="sell"{% if not top_position %} disabled{% else %} data-post="{% url 'trading:liquidate_all_positions' main_portfolio.pk %}" data-confirm="Liquidate the whole book — all {{ position_count }} position{{ position_count|pluralize }}? This submits market sells for every holding."{% endif %}>{% if top_position %}Liquidate book{% else %}Nothing to sell{% endif %}</button>
     </section>
 
     <!-- ===== regime =====

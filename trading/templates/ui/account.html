@@ -40,8 +40,8 @@
             </button>
             <button type="button" class="btn btn-danger"
                     data-post="{% url 'trading:liquidate_all_positions' portfolio.id %}"
-                    data-confirm="Liquidate every position in {{ portfolio.name }}? This submits market sells for the whole book.">
-              Liquidate all
+                    data-confirm="Liquidate the whole book — every one of the {{ position_count }} position{{ position_count|pluralize }} in {{ portfolio.name }}? This submits market sells for the whole book.">
+              Liquidate book
             </button>
           </div>
         </div>
@@ -133,8 +133,8 @@
           <div class="kv-row"><span>Mode</span><b>{% if is_paper %}Paper{% else %}Live{% endif %}</b></div>
           <div class="kv-row"><span>Sync status</span><b>{{ portfolio.sync_status }}</b></div>
           <div class="kv-row"><span>Last sync</span><b>{{ portfolio.last_synced_at|et:"d M H:i"|default:"never" }}</b></div>
-          <div class="kv-row"><span>Buying power</span><b>{{ portfolio.broker_buying_power|default:"—" }}</b></div>
-          <div class="kv-row"><span>Margin debit</span><b>{{ portfolio.margin_debit|floatformat:2 }}</b></div>
+          <div class="kv-row"><span>Buying power</span><b>{{ buying_power }}</b></div>
+          <div class="kv-row"><span>Margin debit</span><b>{{ margin_debit }}</b></div>
           <div class="kv-row"><span>Open orders</span><b>{{ open_orders_count }}</b></div>
           <div class="kv-row"><span>Max margin ratio</span><b>{{ settings.max_portfolio_margin_ratio }}×</b></div>
           <div class="kv-row"><span>Circuit breaker</span><b>{{ settings.circuit_breaker_drawdown_pct }}%</b></div>
@@ -170,7 +170,7 @@
               <thead><tr>
                 <th>Ticker</th><th>Name</th><th class="num">Shares</th>
                 <th class="num">Avg cost</th><th class="num">Last</th>
-                <th class="num">Value</th><th class="num">P&amp;L</th><th></th>
+                <th class="num">Value</th><th class="num">P&amp;L</th>
               </tr></thead>
               <tbody>
                 {% for pos in positions %}
@@ -185,14 +185,9 @@
                     {{ pos.unrealized_pnl|floatformat:2 }}
                     <span class="pct">{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
                   </td>
-                  <td class="num">
-                    <button type="button" class="btn btn-ghost btn-sm"
-                            data-post="{% url 'trading:liquidate_all_positions' portfolio.id %}"
-                            data-confirm="Liquidate the whole book, not just {{ pos.stock.ticker }}?">Sell all</button>
-                  </td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="tbl-empty">No open positions — the book is in cash.</td></tr>
+                <tr><td colspan="7" class="tbl-empty">No open positions — the book is in cash.</td></tr>
                 {% endfor %}
               </tbody>
             </table>

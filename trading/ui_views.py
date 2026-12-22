@@ -1406,6 +1406,12 @@ def account(request, portfolio_id: int):
             "max_dd": pct(max_dd) if perf_ok else "\u2014",
             "perf_ok": perf_ok,
             "cash": money(portfolio.current_cash),
+            "buying_power": (
+                money(portfolio.broker_buying_power)
+                if portfolio.broker_buying_power is not None
+                else "\u2014"
+            ),
+            "margin_debit": money(portfolio.margin_debit),
             "positions": positions,
             "position_count": len(positions),
             "open_orders": open_orders,
