@@ -30,6 +30,7 @@
           <label class="field">
             <span class="field-k">Start date</span>
             <input class="input" type="date" name="start_date" required
+                   min="{{ bounds.min|date:'Y-m-d' }}" max="{{ bounds.max|date:'Y-m-d' }}"
                    value="{{ default_start|default:'' }}">
           </label>
           <label class="field">

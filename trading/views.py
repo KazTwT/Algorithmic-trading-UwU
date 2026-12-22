@@ -4390,7 +4390,18 @@ def api_run_simulation(request):
     try:
         data = request.POST
         if request.content_type == "application/json" and request.body:
-            data = json.loads(request.body.decode("utf-8"))
+            try:
+                data = json.loads(request.body.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                return JsonResponse(
+                    {"success": False, "error": "Invalid JSON body."},
+                    status=400,
+                )
+            if not isinstance(data, dict):
+                return JsonResponse(
+                    {"success": False, "error": "Invalid JSON body."},
+                    status=400,
+                )
 
         start_date_str = str(data.get("start_date") or "").strip()
         if not start_date_str:
@@ -4476,8 +4487,33 @@ def api_run_simulation(request):
             })
 
         bounds = _v10_sim_bounds()
+        # A start date outside the stored history used to reach the simulator
+        # and blow up inside run() as a generic 500.  Say what the range is.
+        if start_date < bounds["min"] or start_date > bounds["max"]:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "Start date must be between "
+                        f"{bounds['min']:%Y-%m-%d} and {bounds['max']:%Y-%m-%d} "
+                        "\u2014 the stored QQQ price history."
+                    ),
+                },
+                status=400,
+            )
         end_date = min(start_date + timedelta(days=duration_days), bounds["max"])
         feed = V10Feed(bars, DEFAULT_V10_CONFIG)
+        if not feed.sessions_between(start_date, end_date):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        f"No trading sessions between {start_date:%Y-%m-%d} and "
+                        f"{end_date:%Y-%m-%d}."
+                    ),
+                },
+                status=400,
+            )
         sim = V10Simulator(
             feed,
             V10SimConfig(
