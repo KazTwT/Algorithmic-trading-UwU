@@ -548,8 +548,92 @@ window.fmtPct = function (v, dp) {
     var saved = document.getElementById('set-saved');
     var submit = document.querySelector('button[form="' + form.id + '"]');
 
+    /* Every field that changes what the engine does.  A save that touches one
+       of these asks first and lists exactly what will change — the same gate
+       the desk's Halt / Liquidate buttons have. */
+    var TRADING_FIELDS = {
+      strategy: 'Strategy',
+      auto_trading_enabled: 'Auto-trading',
+      execution_interval_minutes: 'Evaluation interval',
+      rapid_fire_enabled: 'Rapid fire',
+      rapid_fire_interval_seconds: 'Rapid fire interval',
+      stop_loss_pct: 'Stop loss',
+      profit_target_pct: 'Profit target',
+      trailing_stop_pct: 'Trailing stop',
+      max_capital_per_stock: 'Max capital per stock',
+      max_position_pct_portfolio: 'Max position weight',
+      max_portfolio_margin_ratio: 'Max margin ratio',
+      circuit_breaker_drawdown_pct: 'Circuit breaker drawdown',
+      kill_switch_active: 'Kill switch',
+      execution_mode: 'Execution mode',
+      market_hours_only: 'Market hours only',
+      auto_unpend_signals: 'Auto-unpend signals',
+      overnight_execution_mode: 'Overnight execution',
+      overnight_entry_tolerance_pct: 'Overnight entry tolerance',
+      overnight_exit_tolerance_pct: 'Overnight exit tolerance',
+      overnight_max_spread_bps: 'Max entry spread',
+      overnight_exit_max_spread_bps: 'Max exit spread',
+      low_bandwidth_mode: 'Low bandwidth mode',
+      auto_kill_switch_on_anomaly: 'Auto kill switch on anomaly',
+      max_signals: 'Max signals per cycle',
+      short_selling_enabled: 'Short selling',
+      max_short_exposure_pct: 'Max short exposure'
+    };
+    var BOOL_FIELDS = {
+      auto_trading_enabled: 1, rapid_fire_enabled: 1, kill_switch_active: 1,
+      market_hours_only: 1, auto_unpend_signals: 1, low_bandwidth_mode: 1,
+      auto_kill_switch_on_anomaly: 1, short_selling_enabled: 1
+    };
+    var NOTES = {
+      auto_trading_enabled: function (on) {
+        return on ? 'the engine will place orders on its own schedule'
+                  : 'the engine stops placing orders on its own';
+      },
+      execution_mode: function (v) {
+        return v === 'broker' ? 'orders go to the connected broker account'
+                              : 'orders fill against the local ledger';
+      },
+      kill_switch_active: function (on) {
+        return on ? 'blocks every new order immediately'
+                  : 'new orders are allowed again';
+      }
+    };
+
+    function snapshot() {
+      var out = {};
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!el.name) return;
+        out[el.name] = el.type === 'checkbox' ? (el.checked ? 'on' : '') : el.value;
+      });
+      return out;
+    }
+    var initial = snapshot();
+
+    function tradingChanges() {
+      var now = snapshot(), lines = [];
+      Object.keys(TRADING_FIELDS).forEach(function (name) {
+        if (!(name in now)) return;
+        var before = initial[name] || '', after = now[name] || '';
+        if (before === after) return;
+        var line = TRADING_FIELDS[name] + ': ';
+        if (BOOL_FIELDS[name]) {
+          line += (before ? 'on' : 'off') + ' → ' + (after ? 'on' : 'off');
+        } else {
+          line += (before || '—') + ' → ' + (after || '—');
+        }
+        if (NOTES[name]) line += ' — ' + NOTES[name](after);
+        lines.push(line);
+      });
+      return lines;
+    }
+
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      var changes = tradingChanges();
+      if (changes.length && !window.confirm(
+        'Save these trading changes?\n\n• ' + changes.join('\n• ') +
+        '\n\nThey apply to the next cycle.'
+      )) return;
       var main = new URLSearchParams(), rapid = new URLSearchParams();
       Array.prototype.forEach.call(form.elements, function (el) {
         if (!el.name || el.disabled) return;

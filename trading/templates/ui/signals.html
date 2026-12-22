@@ -18,7 +18,8 @@
             Recalculate momentum
           </button>
           <button type="button" class="btn btn-primary"
-                  data-post="{% url 'trading:generate_signals' %}">
+                  data-post="{% url 'trading:generate_signals' %}"
+                  data-confirm="{{ generate_confirm }}">
             <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
             Generate signals
           </button>

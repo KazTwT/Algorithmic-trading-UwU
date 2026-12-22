@@ -1394,6 +1394,25 @@ def signals(request):
             f"Ranking as of <b>{latest_date}</b>" if latest_date else "No ranking yet"
         ),
     )
+    buy_count = sum(1 for s in pending if s.signal_type == "BUY")
+    sell_count = sum(1 for s in pending if s.signal_type == "SELL")
+    # "Generate signals" runs a full cycle with force=True, which bypasses the
+    # auto-trading switch and the interval gate — it can place orders even when
+    # auto-trading is off.  The confirm says so and counts what is queued.
+    book_name = (shell.get("current_account") or {}).get("name") or "the active book"
+    queued = (
+        f"{len(pending)} pending signal{'s' if len(pending) != 1 else ''} "
+        f"({buy_count} buy, {sell_count} sell)"
+    )
+    generate_confirm = (
+        f"Generate signals now? This runs a full strategy cycle and may place orders in "
+        f"{book_name}. "
+        + (
+            f"{queued} will be replaced."
+            if settings_obj.auto_unpend_signals
+            else f"{queued} stay queued."
+        )
+    )
     shell.update(
         {
             "pending": pending,
@@ -1401,8 +1420,9 @@ def signals(request):
             "executed": executed,
             "ranking": ranking,
             "ranking_date": latest_date,
-            "buy_count": sum(1 for s in pending if s.signal_type == "BUY"),
-            "sell_count": sum(1 for s in pending if s.signal_type == "SELL"),
+            "buy_count": buy_count,
+            "sell_count": sell_count,
+            "generate_confirm": generate_confirm,
         }
     )
     return render(request, "ui/signals.html", shell)
