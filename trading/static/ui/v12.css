@@ -996,13 +996,27 @@ html[data-ovl="on"] body{overflow:hidden}
   .ovl-search{width:min(220px,46vw)}
 }
 @media (max-width:520px){
-  .rail,.rail:hover,.rail:focus-within{width:100%;height:64px;top:auto;bottom:0;
+  /* .rail.open is in this list because the account menu adds it: without it the
+     bar would snap to the 252px desktop rail width while the menu is up. */
+  .rail,.rail:hover,.rail:focus-within,.rail.open{width:100%;height:64px;top:auto;bottom:0;
     border-right:0;border-top:1px solid var(--line);box-shadow:none}
   .rail-inner{width:100%;flex-direction:row;align-items:center;justify-content:space-around;padding:0 8px}
-  .logo-row,.rail-foot{display:none}
+  .logo-row{display:none}
+  /* the account button is the only route to Settings, Switch account and Log
+     out, so it stays in the bar as one more disc instead of being hidden with
+     the rail foot. */
+  .rail-foot{display:flex;flex-direction:row;padding-left:0}
   .nav{flex-direction:row;margin:0;gap:2px;padding-left:0}
-  .nav-item{width:auto;padding:0 6px}
+  .nav-item{width:48px;padding:0 4px}
+  .nav-item.acct{width:48px;height:48px;padding:0 4px}
+  .acct-cv{display:none}
+  /* 40px discs so six items (five nav + account, dev on) fit a 320px bar; the
+     48px row keeps the touch target at 48x48. */
+  .ico{width:40px;height:40px;flex:0 0 40px}
+  .ico svg{width:20px;height:20px}
   .rail .txt{display:none}
+  /* the popover opens above the bar, full width, instead of beside the rail */
+  .acct-pop{left:8px;right:8px;width:auto;bottom:72px}
   .shell{margin-left:0;padding-bottom:108px}
   .statusbar{left:0;bottom:64px}
   .eq-num{font-size:32px}
