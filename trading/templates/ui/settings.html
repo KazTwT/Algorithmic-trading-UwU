@@ -339,11 +339,16 @@
           <div class="row">
             <div class="row-main">
               <div class="row-t">Circuit breaker state</div>
-              <div class="row-s">Read-only. Reset it from the desk once the cause is understood.</div>
+              <div class="row-s">{% if settings.circuit_breaker_triggered %}Tripped — trading is halted. Reset it here once the cause is understood.{% else %}Clear. Trips automatically when drawdown from the peak exceeds the threshold above.{% endif %}</div>
             </div>
             <span class="badge {% if settings.circuit_breaker_triggered %}badge-neg{% else %}badge-pos{% endif %} badge-dot">
               {% if settings.circuit_breaker_triggered %}Tripped{% else %}Clear{% endif %}
             </span>
+            {% if settings.circuit_breaker_triggered %}
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-post="{% url 'trading:api_reset_circuit_breaker' %}"
+                    data-confirm="Reset the circuit breaker? Trading is allowed again on the next cycle.">Reset circuit breaker</button>
+            {% endif %}
           </div>
           <div class="row">
             <div class="row-main">
