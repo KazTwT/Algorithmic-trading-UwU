@@ -683,6 +683,21 @@ window.fmtPct = function (v, dp) {
     var chip = document.getElementById('sim-chip');
     var submit = form.querySelector('button[type="submit"]');
     var chart = null;
+    var emptyText = empty && empty.querySelector('p')
+      ? empty.querySelector('p').textContent : '';
+
+    /* A failed run must not leave the previous run's numbers on screen: the
+       error text sits next to a result that no longer matches the form. */
+    function clearResult(message) {
+      if (box) box.hidden = true;
+      if (empty) {
+        empty.hidden = false;
+        var p = empty.querySelector('p');
+        if (p) p.textContent = message || emptyText;
+      }
+      if (sub) sub.textContent = 'Run a window to see its metrics';
+      if (chip) chip.textContent = '\u2014';
+    }
 
     function money(v) { return window.fmtMoney(v, 0); }
     function pct(v) { return window.fmtPct(v, 2); }
@@ -742,7 +757,11 @@ window.fmtPct = function (v, dp) {
         });
       }
 
-      if (empty) empty.hidden = true;
+      if (empty) {
+        empty.hidden = true;
+        var p = empty.querySelector('p');
+        if (p) p.textContent = emptyText;
+      }
       if (box) box.hidden = false;
     }
 
@@ -761,6 +780,7 @@ window.fmtPct = function (v, dp) {
         render(data.result);
       }).catch(function (err) {
         if (status) { status.hidden = false; status.textContent = err.message; }
+        clearResult('The last run failed \u2014 no result to show.');
       }).then(function () {
         if (submit) { submit.disabled = false; submit.innerHTML = label; }
       });
