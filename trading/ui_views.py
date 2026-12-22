@@ -1244,6 +1244,11 @@ def account(request, portfolio_id: int):
     values, dates = _equity_series(portfolio)
     annualised, max_dd, perf_ok = _perf(values, dates)
 
+    # Deep link from the desk's "All orders" card: ?tab=orders opens that panel.
+    tab = request.GET.get("tab", "holdings")
+    if tab not in ("holdings", "orders", "trades"):
+        tab = "holdings"
+
     shell = _shell(
         request,
         page="accounts",
@@ -1280,6 +1285,7 @@ def account(request, portfolio_id: int):
             "open_orders_count": len(open_orders),
             "recent_trades": recent_trades,
             "is_paper": _is_paper(portfolio),
+            "tab": tab,
             "cycle": _cycle_control(settings_obj, shell["clock"]),
             "flash_ok": (
                 "Brokerage connected. This book is now the target portfolio; "

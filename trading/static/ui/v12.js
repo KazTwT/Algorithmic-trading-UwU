@@ -360,6 +360,12 @@ window.fmtPct = function (v, dp) {
       Array.prototype.forEach.call(document.querySelectorAll('.tabpanel'), function (p) {
         p.classList.toggle('on', p.id === 'tab-' + name);
       });
+      /* keep the deep link in step so a refresh reopens the same tab */
+      if (window.history && window.history.replaceState && window.URL) {
+        var url = new window.URL(window.location.href);
+        url.searchParams.set('tab', name);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
     });
   });
 

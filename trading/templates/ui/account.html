@@ -146,19 +146,22 @@
     <section class="panel span12">
       <div class="card-body">
         <div class="tabs" role="tablist">
-          <button type="button" class="tab on" role="tab" data-tab="holdings">
+          <button type="button" class="tab{% if tab == 'holdings' %} on{% endif %}" role="tab" data-tab="holdings"
+                  aria-selected="{% if tab == 'holdings' %}true{% else %}false{% endif %}">
             Holdings <span class="tab-n">{{ position_count }}</span>
           </button>
-          <button type="button" class="tab" role="tab" data-tab="orders">
+          <button type="button" class="tab{% if tab == 'orders' %} on{% endif %}" role="tab" data-tab="orders"
+                  aria-selected="{% if tab == 'orders' %}true{% else %}false{% endif %}">
             Open orders <span class="tab-n">{{ open_orders_count }}</span>
           </button>
-          <button type="button" class="tab" role="tab" data-tab="trades">
+          <button type="button" class="tab{% if tab == 'trades' %} on{% endif %}" role="tab" data-tab="trades"
+                  aria-selected="{% if tab == 'trades' %}true{% else %}false{% endif %}">
             Fills <span class="tab-n">{{ recent_trades|length }}</span>
           </button>
         </div>
 
         <!-- holdings -->
-        <div class="tabpanel on" id="tab-holdings" role="tabpanel">
+        <div class="tabpanel{% if tab == 'holdings' %} on{% endif %}" id="tab-holdings" role="tabpanel">
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr>
@@ -194,7 +197,7 @@
         </div>
 
         <!-- open orders -->
-        <div class="tabpanel" id="tab-orders" role="tabpanel">
+        <div class="tabpanel{% if tab == 'orders' %} on{% endif %}" id="tab-orders" role="tabpanel">
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr>
@@ -226,7 +229,7 @@
         </div>
 
         <!-- fills -->
-        <div class="tabpanel" id="tab-trades" role="tabpanel">
+        <div class="tabpanel{% if tab == 'trades' %} on{% endif %}" id="tab-trades" role="tabpanel">
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr>
