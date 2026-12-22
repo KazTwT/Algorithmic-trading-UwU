@@ -226,6 +226,10 @@ svg{display:block}
 .status .pulse{width:6px;height:6px;border-radius:50%;background:var(--pos);position:relative}
 .status .pulse::after{content:"";position:absolute;inset:-3px;border-radius:50%;background:var(--pos);
   opacity:.4;animation:pulse 2.2s ease-out infinite}
+.status-warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.status-warn .pulse,.status-warn .pulse::after{background:var(--warn)}
+.status-bad{background:var(--neg-bg);color:var(--neg);border-color:var(--neg-line)}
+.status-bad .pulse,.status-bad .pulse::after{background:var(--neg)}
 @keyframes pulse{0%{transform:scale(.6);opacity:.5}70%{transform:scale(1.7);opacity:0}100%{opacity:0}}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 12px;

@@ -45,7 +45,6 @@ from trading.models import (
     PriceData,
     SimulationRun,
     Stock,
-    StrategyHeartbeat,
     SystemSettings,
     TradingSignal,
 )
@@ -195,21 +194,35 @@ def _market_clock() -> dict:
 
 
 def _heartbeat_status(settings_obj) -> dict:
-    """The topbar status pill, derived from the real daemon heartbeat."""
+    """The topbar status pill, derived from the daemon's watchdog heartbeat.
+
+    The production autotrader pulses the watchdog heartbeat file — the same
+    telemetry ``/health/`` reads — and never writes ``StrategyHeartbeat`` rows,
+    so the old DB-only read showed "Model offline" on every page while the
+    daemon was healthy.  A daemon sleeping through a closed market is healthy,
+    not offline.
+    """
     if settings_obj.kill_switch_active:
         return {"label": "Halted", "tone": "bad"}
     if settings_obj.circuit_breaker_triggered:
         return {"label": "Circuit breaker", "tone": "bad"}
 
-    beat = StrategyHeartbeat.objects.order_by("-timestamp").first()
-    if beat is None:
-        return {"label": "Model offline", "tone": "warn"}
+    try:
+        from trading.services.watchdog import get_watchdog_status
 
-    age = (timezone.now() - beat.timestamp).total_seconds()
-    if age > 300:
-        return {"label": f"Model idle · {int(age // 60)}m", "tone": "warn"}
-    if (beat.status or "").upper() != "HEALTHY":
-        return {"label": f"Model {beat.status.lower()}", "tone": "warn"}
+        watchdog = get_watchdog_status(stale_threshold_seconds=60.0)
+    except Exception:
+        watchdog = {}
+
+    status = str(watchdog.get("status") or "").upper()
+    if status in ("STALLED", "DEAD"):
+        return {"label": "Model stale", "tone": "warn"}
+    if not watchdog.get("active"):
+        return {"label": "Model offline", "tone": "warn"}
+    if status not in ("HEALTHY", "RUNNING", "IDLE"):
+        return {"label": f"Model {status.lower()}", "tone": "warn"}
+    if str(watchdog.get("stage") or "") == "market_closed_sleep":
+        return {"label": "Sleeping — market closed", "tone": "ok"}
     return {"label": "Model running", "tone": "ok"}
 
 
