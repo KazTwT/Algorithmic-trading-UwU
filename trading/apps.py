@@ -24,6 +24,22 @@ def enable_sqlite_optimizations(sender, connection, **kwargs):
                 pass
 
 
+def _settings_memo_start(**kwargs):
+    """request_started: arm the per-request SystemSettings memo."""
+    from trading.models import _settings_memo
+
+    _settings_memo.active = True
+    _settings_memo.value = None
+
+
+def _settings_memo_end(**kwargs):
+    """request_finished: disarm the memo so nothing leaks to the next request."""
+    from trading.models import _settings_memo
+
+    _settings_memo.active = False
+    _settings_memo.value = None
+
+
 class TradingConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
     name = 'trading'
@@ -48,6 +64,16 @@ class TradingConfig(AppConfig):
             pass
 
         connection_created.connect(enable_sqlite_optimizations)
+        # Arm the per-request SystemSettings memo: one page render reads the
+        # singleton dozens of times and each read costs a version-check query.
+        from django.core.signals import request_finished, request_started
+
+        request_started.connect(
+            _settings_memo_start, dispatch_uid="trading_settings_memo_start"
+        )
+        request_finished.connect(
+            _settings_memo_end, dispatch_uid="trading_settings_memo_end"
+        )
         # Importing these modules registers the audit/execution-quality signal
         # receivers and the ``check --deploy`` checks.  A failure here silently
         # disables those hooks, so never swallow it: log the full traceback and

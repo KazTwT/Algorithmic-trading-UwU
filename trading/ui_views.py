@@ -455,6 +455,46 @@ def _equity_series(portfolio, limit: int = _EQUITY_SERIES_LIMIT):
     return [], []
 
 
+def _equity_series_bulk(portfolio_ids, limit: int = 40):
+    """``{portfolio_id: [values]}`` for many books in two queries.
+
+    Same source order as ``_equity_series``: ``EquitySnapshot`` wins and a
+    book with no snapshots falls back to ``PerformanceMetric``.  A window
+    function keeps the newest ``limit`` rows per portfolio in SQL instead of
+    one query per book (the accounts page listed 20 books = 40 queries).
+    """
+    ids = list(portfolio_ids)
+    if not ids:
+        return {}
+    from django.db.models import F, Window
+    from django.db.models.functions import RowNumber
+
+    def _latest(model, value_field, order_field, wanted):
+        rows = (
+            model.objects.filter(portfolio_id__in=wanted)
+            .annotate(
+                rn=Window(
+                    expression=RowNumber(),
+                    partition_by=[F("portfolio_id")],
+                    order_by=F(order_field).desc(),
+                )
+            )
+            .filter(rn__lte=limit)
+            .order_by("portfolio_id", order_field)
+            .values_list("portfolio_id", value_field)
+        )
+        grouped = {}
+        for pid, value in rows:
+            grouped.setdefault(pid, []).append(float(value))
+        return grouped
+
+    out = _latest(EquitySnapshot, "total_equity", "timestamp", ids)
+    missing = [pid for pid in ids if pid not in out]
+    if missing:
+        out.update(_latest(PerformanceMetric, "total_value", "date", missing))
+    return out
+
+
 def _perf(values, dates):
     """Annualised return and max drawdown from a real equity series.
 
@@ -517,7 +557,20 @@ def _v10_replay():
     when there is no history to replay.  This is the same replay the execution
     host acts on, so nothing derived from it can disagree with the live
     decision.
+
+    The replay walks every stored session (~0.5s), so the result is cached and
+    keyed on the stored V10 data fingerprint: a new or corrected bar yields a
+    fresh replay instead of serving the old one.
     """
+    from django.core.cache import cache
+
+    stats = PriceData.objects.filter(
+        stock__ticker__in=("QQQ", "TQQQ", "QLD", "BIL")
+    ).aggregate(rows=Count("id"), max_id=Max("id"), last=Max("date"))
+    cache_key = f"ui_v10_replay:{stats['rows']}:{stats['max_id']}:{stats['last']}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
     try:
         from trading.services.engine_v10 import REGIME_TICKER, V10Engine, V10Feed
         from trading.services.strategy_v10 import V10State, generate_v10_decision
@@ -538,7 +591,9 @@ def _v10_replay():
             )
     except Exception:
         return None, [], {}
-    return decision, rungs, dict(engine.config)
+    result = (decision, rungs, dict(engine.config))
+    cache.set(cache_key, result, 300)
+    return result
 
 
 def _regime_age(replay=None):
@@ -1098,20 +1153,31 @@ def accounts(request):
     rows = []
     # Active books only: a deleted book is soft-deleted, so listing every row
     # would leave the card on screen and make the delete look like a no-op.
+    ids = [pf.id for pf in visible]
+    pos_stats = {
+        row["portfolio_id"]: row
+        for row in Position.objects.filter(portfolio_id__in=ids, quantity__gt=0)
+        .values("portfolio_id")
+        .annotate(n=Count("id"), total=Sum("current_value"))
+    }
+    series = _equity_series_bulk(ids, limit=40)
+    # One regime read for the whole page: ``_shell_regime`` replays V10, and
+    # calling it per book cost one fingerprint query per card.
+    regime_label = _regime_label((_shell_regime() or {}).get("status"))
     for pf in visible:
-        positions = pf.positions.filter(quantity__gt=0)
-        pos_count = positions.count()
-        pos_value = positions.aggregate(total=Sum("current_value"))["total"] or Decimal("0")
+        stat = pos_stats.get(pf.id) or {}
+        pos_count = stat.get("n") or 0
+        pos_value = stat.get("total") or Decimal("0")
         equity = _dec(pf.total_value)
         initial = _dec(pf.initial_cash)
         change = equity - initial
-        values, _dates = _equity_series(pf, limit=40)
+        values = series.get(pf.id, [])
         rows.append(
             {
                 "id": pf.id,
                 "name": pf.name,
                 "initial": initials(pf.name),
-                "subtitle": f"{_strategy_label(settings_obj.strategy)} · {_regime_label((_shell_regime() or {}).get('status'))}",
+                "subtitle": f"{_strategy_label(settings_obj.strategy)} · {regime_label}",
                 "env": "Paper" if _is_paper(pf) else "Live",
                 "cash": money(pf.current_cash),
                 "equity": money(equity),
@@ -1461,13 +1527,19 @@ def universe(request):
         .annotate(last=Max("date"))
         .values_list("stock_id", "last")
     )
+    # One query for every stock's last close instead of one query per stock
+    # (627 tickers meant 627 round trips).  The date filter keeps the scan on
+    # the handful of dates that are some stock's latest bar; the equality
+    # check drops the rows that are not that stock's own last bar.
     closes = {}
-    for stock in stocks:
-        row = (
-            PriceData.objects.filter(stock=stock).order_by("-date").values("close", "date").first()
-        )
-        if row:
-            closes[stock.id] = row
+    if latest:
+        for stock_id, day, close in (
+            PriceData.objects.filter(
+                stock_id__in=list(latest), date__in=set(latest.values())
+            ).values_list("stock_id", "date", "close")
+        ):
+            if latest.get(stock_id) == day:
+                closes[stock_id] = {"close": close, "date": day}
 
     rows = []
     for stock in stocks:
@@ -1489,12 +1561,23 @@ def universe(request):
                 "id": stock.id,
                 "ticker": stock.ticker,
                 "name": stock.name or stock.ticker,
+                "name_short": (
+                    (stock.name or stock.ticker)[:29] + "\u2026"
+                    if len(stock.name or stock.ticker) > 30
+                    else (stock.name or stock.ticker)
+                ),
                 "sector": stock.sector or "—",
                 "is_active": stock.is_active,
                 "close": money(row["close"]) if row else "—",
                 "as_of": row["date"].isoformat() if row else None,
                 "stale": stale,
                 "state": state,
+                # The filter text and the two URLs are the same for every
+                # render of a row; computing them here keeps the 627-row loop
+                # from re-running filters and URL reversals per request.
+                "data_name": f"{stock.ticker} {stock.name or stock.ticker} {stock.sector or '\u2014'}".lower(),
+                "refresh_url": reverse("trading:refresh_stock", args=[stock.ticker]),
+                "toggle_url": reverse("trading:toggle_stock_status", args=[stock.ticker]),
             }
         )
 

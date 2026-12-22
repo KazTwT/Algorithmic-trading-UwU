@@ -47,10 +47,10 @@
             </tr></thead>
             <tbody>
               {% for r in rows %}
-              <tr data-card data-name="{{ r.ticker|lower }} {{ r.name|lower }} {{ r.sector|lower }}"
+              <tr data-card data-name="{{ r.data_name }}"
                   data-state="{{ r.state }}">
                 <td class="strong">{{ r.ticker }}</td>
-                <td class="mute">{{ r.name|truncatechars:30 }}</td>
+                <td class="mute">{{ r.name_short }}</td>
                 <td class="mute">{{ r.sector }}</td>
                 <td class="num">{{ r.close }}</td>
                 <td class="mute">{{ r.as_of|default:"never" }}</td>
@@ -62,9 +62,9 @@
                 <td class="num">
                   <div class="btn-row">
                     <button type="button" class="btn btn-ghost btn-sm"
-                            data-post="{% url 'trading:refresh_stock' r.ticker %}">Refresh</button>
+                            data-post="{{ r.refresh_url }}">Refresh</button>
                     <button type="button" class="btn btn-ghost btn-sm"
-                            data-post="{% url 'trading:toggle_stock_status' r.ticker %}"
+                            data-post="{{ r.toggle_url }}"
                             data-confirm="{% if r.is_active %}Deactivate{% else %}Activate{% endif %} {{ r.ticker }}?">
                       {% if r.is_active %}Disable{% else %}Enable{% endif %}
                     </button>

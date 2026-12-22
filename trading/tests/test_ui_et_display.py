@@ -161,7 +161,7 @@ class UiEasternDisplayTests(TestCase):
         body = self._get(reverse("ui:settings"))
         self.assertIn("Saved <b>14:33 EST</b>", body)
         self.assertIn("updated 20 Dec 14:33 EST", body)
-        self.assertIn("v10.1 · 2026.12.20", body)
+        self.assertIn("V10.1 · 2026.12.20", body)
         self.assertNotIn("19:33", body)
 
     def test_executed_signal_time_is_eastern(self):

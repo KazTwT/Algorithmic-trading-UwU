@@ -1,8 +1,15 @@
 from django.db import models
 from django.utils import timezone
 import logging
+import threading
 from datetime import timedelta
 from decimal import Decimal
+
+
+# Per-request memo for ``SystemSettings.get_settings()``.  ``active`` is only
+# set by the request_started signal (see trading.apps), so code outside a
+# request (tests, management commands, the autotrader thread) never reads it.
+_settings_memo = threading.local()
 
 
 class Stock(models.Model):
@@ -538,11 +545,21 @@ class SystemSettings(models.Model):
             self.strategy = "v10"
         from django.core.cache import cache
         cache.delete("system_settings_singleton")
+        _settings_memo.value = None
         super().save(*args, **kwargs)
 
     @classmethod
     def get_settings(cls):
         from django.core.cache import cache
+        # A page render reads the singleton dozens of times (chrome, views,
+        # helpers) and every call below costs a version-check query.  Inside a
+        # request the answer is memoised for the life of that request; the
+        # memo is only armed by the request_started signal (trading.apps), so
+        # tests and background threads keep the exact version-check semantics.
+        if getattr(_settings_memo, "active", False):
+            memo = getattr(_settings_memo, "value", None)
+            if memo is not None:
+                return memo
         cached = cache.get("system_settings_singleton")
         if cached is not None:
             # A cached instance can outlive a TestCase rollback or another
@@ -554,11 +571,15 @@ class SystemSettings(models.Model):
                 .first()
             )
             if current_updated is not None and current_updated == cached.updated_at:
+                if getattr(_settings_memo, "active", False):
+                    _settings_memo.value = cached
                 return cached
         obj = cls.objects.first()
         if not obj:
             obj, _ = cls.objects.get_or_create(id=1)
         cache.set("system_settings_singleton", obj, 15)
+        if getattr(_settings_memo, "active", False):
+            _settings_memo.value = obj
         return obj
 
 
