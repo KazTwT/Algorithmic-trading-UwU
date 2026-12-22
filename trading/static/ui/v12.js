@@ -488,6 +488,8 @@ window.fmtPct = function (v, dp) {
     var active = 'sec-trading';
     var navs = document.querySelectorAll('[data-go]');
 
+    var body = document.querySelector('.ovl-body');
+
     function show(id) {
       active = id;
       Array.prototype.forEach.call(secs, function (s) {
@@ -495,8 +497,17 @@ window.fmtPct = function (v, dp) {
         s.hidden = false;
       });
       Array.prototype.forEach.call(navs, function (n) {
-        n.classList.toggle('on', n.getAttribute('data-go') === id);
+        var on = n.getAttribute('data-go') === id;
+        n.classList.toggle('on', on);
+        if (on) {
+          n.setAttribute('aria-current', 'true');
+          /* the mobile nav is a horizontal strip — keep the active tab visible */
+          if (n.scrollIntoView) n.scrollIntoView({block: 'nearest', inline: 'center'});
+        } else {
+          n.removeAttribute('aria-current');
+        }
       });
+      if (body) body.scrollTop = 0;
     }
 
     Array.prototype.forEach.call(navs, function (a) {
