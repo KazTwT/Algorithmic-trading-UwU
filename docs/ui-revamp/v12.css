@@ -240,6 +240,8 @@ svg{display:block}
 .btn-danger:hover{background:var(--neg);color:var(--inv);border-color:var(--neg)}
 .btn-sm{height:26px;padding:0 9px;font-size:var(--fs-12);border-radius:var(--r-xs)}
 .btn-icon{width:32px;padding:0}
+/* A disabled action must read as unavailable, not as a hoverable button. */
+.btn:disabled,.btn[disabled]{opacity:.45;cursor:not-allowed;pointer-events:none}
 /* A button that must POST (create, delete) still has to sit in a flex row as if
    it were the button itself, so the form wrapper contributes no box. */
 .btn-form{display:contents}

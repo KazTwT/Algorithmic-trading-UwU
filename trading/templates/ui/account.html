@@ -29,7 +29,10 @@
               Sync
             </button>
             <button type="button" class="btn btn-ghost"
-                    data-post="{% url 'trading:trigger_autotrade_cycle' %}">
+                    data-post="{% url 'trading:trigger_autotrade_cycle' %}"
+                    data-confirm="Run an autotrader cycle now? This may place orders in {{ portfolio.name }}."
+                    aria-describedby="cycle-hint"
+                    {% if not cycle.enabled %}disabled{% endif %}>
               <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>
               Run cycle
             </button>
@@ -40,6 +43,10 @@
             </button>
           </div>
         </div>
+
+        <p class="card-sub" id="cycle-hint" style="margin-top:14px">
+          Market: <b>{{ cycle.market_state }}</b> · next scheduled cycle: <b>{{ cycle.next_text }}</b>{% if cycle.reason %} · {{ cycle.reason }}{% endif %}
+        </p>
 
         <div class="strip" style="margin-top:18px">
           <div class="stat">

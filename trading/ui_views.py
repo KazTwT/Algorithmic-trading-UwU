@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import math
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.decorators import login_required
@@ -191,6 +191,62 @@ def _market_clock() -> dict:
         "decision": "16:00",
         "countdown": countdown,
         "is_open": open_now,
+    }
+
+
+def _cycle_control(settings_obj, clock: dict) -> dict:
+    """State for the account page's manual "Run cycle" button.
+
+    ``trigger_autotrade_cycle`` calls ``run_cycle(force=True)``, which bypasses
+    both the auto-trading switch and the market-hours guard, so one click can
+    place orders outside the session.  The button therefore asks for an
+    explicit confirmation and is disabled — with the reason shown — while
+    auto-trading is off or the market is closed.
+    """
+    auto_on = bool(settings_obj.auto_trading_enabled)
+    market_open = bool(clock.get("is_open"))
+    interval = max(1, int(settings_obj.execution_interval_minutes or 15))
+
+    # Mirrors AutoTraderService.should_run: the macro cadence is the operator's
+    # execution interval, floored at 60s, measured from the last cycle.
+    last = settings_obj.last_autotrade_at
+    if not market_open:
+        # The daemon's market-hours guard holds cycles until the next regular
+        # session, so "due now" would be misleading while the market is shut.
+        from trading.services.market_calendar import (
+            is_trading_day,
+            next_trading_session,
+        )
+
+        now_et = to_eastern_time(timezone.now())
+        today = now_et.date()
+        if is_trading_day(today) and (now_et.hour * 60 + now_et.minute) < 9 * 60 + 30:
+            open_dt = now_et.replace(hour=9, minute=30, second=0, microsecond=0)
+        else:
+            open_dt = datetime.combine(
+                next_trading_session(today), time(9, 30), tzinfo=now_et.tzinfo
+            )
+        next_text = format_et(open_dt, "%a %H:%M")
+    elif last is None:
+        next_text = "due now"
+    else:
+        next_dt = to_eastern_time(last) + timedelta(minutes=interval)
+        next_text = "due now" if next_dt <= timezone.now() else format_et(next_dt, "%H:%M")
+
+    if not auto_on:
+        reason = "Auto-trading is off — turn it on in Settings to run a cycle."
+    elif not market_open:
+        reason = "Cycles run in the regular session (09:30–16:00 ET)."
+    else:
+        reason = ""
+
+    return {
+        "enabled": auto_on and market_open,
+        "reason": reason,
+        "market_state": clock.get("state", "Closed"),
+        "market_open": market_open,
+        "next_text": next_text,
+        "interval": interval,
     }
 
 
@@ -1224,6 +1280,7 @@ def account(request, portfolio_id: int):
             "open_orders_count": len(open_orders),
             "recent_trades": recent_trades,
             "is_paper": _is_paper(portfolio),
+            "cycle": _cycle_control(settings_obj, shell["clock"]),
             "flash_ok": (
                 "Brokerage connected. This book is now the target portfolio; "
                 "auto-trading stays off until you turn it on."
