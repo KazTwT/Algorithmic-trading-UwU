@@ -1795,16 +1795,18 @@ def simulator(request):
 @login_required
 def settings(request):
     settings_obj = SystemSettings.get_settings()
+    # The chrome used to say "paper" no matter what execution_mode was set to.
+    mode_label = "Broker" if settings_obj.execution_mode == "broker" else "Paper"
     shell = _shell(
         request,
         page="settings",
         title="Settings",
-        chip="paper · single operator",
+        chip=f"{mode_label.lower()} · single operator",
         statusbar_left=(
             f"auto-trading <b>{'on' if settings_obj.auto_trading_enabled else 'off'}</b> · "
             f"kill switch <b>{'armed' if settings_obj.kill_switch_active else 'clear'}</b>"
         ),
         statusbar_right=f"Updated <b>{format_et(settings_obj.updated_at, '%d %b %H:%M')}</b>",
     )
-    shell.update({"settings": settings_obj})
+    shell.update({"settings": settings_obj, "execution_mode_label": mode_label})
     return render(request, "ui/settings.html", shell)

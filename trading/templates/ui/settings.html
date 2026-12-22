@@ -8,7 +8,7 @@
       <div class="ovl-title">
         <h2 id="set-t">Settings</h2>
         <div class="ovl-meta">
-          {{ settings.get_strategy_display|default:settings.strategy }} · paper ·
+          {{ settings.get_strategy_display|default:settings.strategy }} · {{ execution_mode_label|lower }} ·
           updated {{ settings.updated_at|et:"d M H:i" }}
         </div>
       </div>
