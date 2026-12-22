@@ -1,5 +1,5 @@
 {% extends "ui/base.html" %}
-{% load static %}
+{% load static et_time %}
 
 {% block main %}
     <!-- ===== book header ===== -->
@@ -11,7 +11,7 @@
             <div class="pf-name">{{ portfolio.name }}</div>
             <div class="pf-kind">
               {{ portfolio.description|default:"No description" }}
-              · opened {{ portfolio.created_at|date:"d M Y" }}
+              · opened {{ portfolio.created_at|et_date:"d M Y" }}
             </div>
           </div>
           <div class="spacer"></div>
@@ -122,7 +122,7 @@
         <div class="kvlist" style="margin-top:14px">
           <div class="kv-row"><span>Mode</span><b>{% if is_paper %}Paper{% else %}Live{% endif %}</b></div>
           <div class="kv-row"><span>Sync status</span><b>{{ portfolio.sync_status }}</b></div>
-          <div class="kv-row"><span>Last sync</span><b>{{ portfolio.last_synced_at|date:"d M H:i"|default:"never" }}</b></div>
+          <div class="kv-row"><span>Last sync</span><b>{{ portfolio.last_synced_at|et:"d M H:i"|default:"never" }}</b></div>
           <div class="kv-row"><span>Buying power</span><b>{{ portfolio.broker_buying_power|default:"—" }}</b></div>
           <div class="kv-row"><span>Margin debit</span><b>{{ portfolio.margin_debit|floatformat:2 }}</b></div>
           <div class="kv-row"><span>Open orders</span><b>{{ open_orders_count }}</b></div>
@@ -197,7 +197,7 @@
               <tbody>
                 {% for order in open_orders %}
                 <tr>
-                  <td>{{ order.created_at|date:"d M H:i" }}</td>
+                  <td>{{ order.created_at|et:"d M H:i" }}</td>
                   <td class="strong">{{ order.stock.ticker }}</td>
                   <td><span class="badge {% if order.trade_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ order.get_trade_type_display }}</span></td>
                   <td class="num">{{ order.quantity|floatformat:2 }}</td>
@@ -230,7 +230,7 @@
               <tbody>
                 {% for t in recent_trades %}
                 <tr>
-                  <td>{{ t.filled_at|default:t.created_at|date:"d M H:i" }}</td>
+                  <td>{{ t.filled_at|default:t.created_at|et:"d M H:i" }}</td>
                   <td class="strong">{{ t.stock.ticker }}</td>
                   <td><span class="badge {% if t.trade_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ t.get_trade_type_display }}</span></td>
                   <td class="num">{{ t.quantity|floatformat:2 }}</td>

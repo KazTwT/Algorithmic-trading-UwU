@@ -1,5 +1,5 @@
 {% extends "ui/base.html" %}
-{% load static %}
+{% load static et_time %}
 
 {% block main %}
     <!-- ===== toolbar ===== -->
@@ -122,7 +122,7 @@
             <tbody>
               {% for s in executed %}
               <tr>
-                <td>{{ s.executed_at|date:"d M H:i" }}</td>
+                <td>{{ s.executed_at|et:"d M H:i" }}</td>
                 <td class="strong">{{ s.stock.ticker }}</td>
                 <td><span class="badge {% if s.signal_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ s.get_signal_type_display }}</span></td>
                 <td class="num">{{ s.target_value|floatformat:0 }}</td>

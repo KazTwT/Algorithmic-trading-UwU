@@ -154,6 +154,22 @@ def to_eastern_time(dt: datetime) -> datetime:
     return dt.astimezone(EASTERN_TZ)
 
 
+def et_zone_label(dt: datetime) -> str:
+    """``EST`` or ``EDT`` for the instant, after converting to Eastern."""
+    return to_eastern_time(dt).tzname() or "ET"
+
+
+def format_et(dt: datetime, fmt: str = "%d %b %H:%M") -> str:
+    """Format a stored (UTC) datetime in US Eastern with an explicit EST/EDT suffix.
+
+    Display only — stored values stay UTC.  Naive datetimes are treated as UTC,
+    matching ``to_eastern_time``.  The suffix is the real zone abbreviation for
+    the instant, so a July timestamp reads EDT and a December one reads EST.
+    """
+    local = to_eastern_time(dt)
+    return f"{local.strftime(fmt)} {local.tzname() or 'ET'}"
+
+
 def previous_trading_session(day: date) -> date:
     """Return the last completed NYSE session strictly before ``day``.
 

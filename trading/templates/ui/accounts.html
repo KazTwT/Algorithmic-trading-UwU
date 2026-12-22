@@ -1,5 +1,5 @@
 {% extends "ui/base.html" %}
-{% load static %}
+{% load static et_time %}
 
 {% block main %}
     <!-- ===== toolbar =====
@@ -145,7 +145,7 @@
             <tbody>
               {% for log in runs %}
               <tr>
-                <td>{{ log.timestamp|date:"d M H:i" }}</td>
+                <td>{{ log.timestamp|et:"d M H:i" }}</td>
                 <td class="strong">{{ log.get_action_display }}</td>
                 <td>{{ log.details|default:"—"|truncatechars:64 }}</td>
                 <td class="num">{{ log.signals_count }}</td>

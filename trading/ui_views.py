@@ -56,6 +56,7 @@ from trading.services.active_account import (
     require_owned,
     set_active_account,
 )
+from trading.services.market_calendar import format_et, to_eastern_time
 
 # ---------------------------------------------------------------------------
 # formatting helpers
@@ -1025,7 +1026,7 @@ def accounts(request):
             f"<b>{sum(r['positions'] for r in rows)}</b> positions"
         ),
         statusbar_right=(
-            f"Last run <b>{runs[0].timestamp.strftime('%H:%M')} ET</b>" if runs else "No runs yet"
+            f"Last run <b>{format_et(runs[0].timestamp, '%H:%M')}</b>" if runs else "No runs yet"
         ),
     )
     shell.update(
@@ -1053,7 +1054,7 @@ def create_account(request):
     """
     name = (request.POST.get("name") or "").strip()
     if not name:
-        name = f"Paper {timezone.localtime():%b %d %H:%M}"
+        name = f"Paper {to_eastern_time(timezone.now()):%b %d %H:%M}"
     if Portfolio.objects.filter(name=name).exists():
         name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
 
@@ -1197,7 +1198,7 @@ def account(request, portfolio_id: int):
             f"cash <b>{money(portfolio.current_cash)}</b>"
         ),
         statusbar_right=(
-            f"Last sync <b>{portfolio.last_synced_at.strftime('%H:%M')} ET</b>"
+            f"Last sync <b>{format_et(portfolio.last_synced_at, '%H:%M')}</b>"
             if portfolio.last_synced_at
             else "Never synced"
         ),
@@ -1675,7 +1676,7 @@ def settings(request):
             f"auto-trading <b>{'on' if settings_obj.auto_trading_enabled else 'off'}</b> · "
             f"kill switch <b>{'armed' if settings_obj.kill_switch_active else 'clear'}</b>"
         ),
-        statusbar_right=f"Updated <b>{settings_obj.updated_at.strftime('%d %b %H:%M')} ET</b>",
+        statusbar_right=f"Updated <b>{format_et(settings_obj.updated_at, '%d %b %H:%M')}</b>",
     )
     shell.update({"settings": settings_obj})
     return render(request, "ui/settings.html", shell)
