@@ -479,7 +479,10 @@ class UICreateAccountTests(TestCase):
             reverse("ui:create_account"), {"name": "Second Book"}
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, reverse("ui:accounts"))
+        book = Portfolio.objects.get(name="Second Book")
+        self.assertEqual(
+            response.url, f"{reverse('ui:accounts')}?created={book.id}"
+        )
         self.assertTrue(Portfolio.objects.filter(name="Second Book").exists())
 
     def test_create_disables_auto_trading_and_targets_the_new_book(self):

@@ -302,6 +302,7 @@ def _account_rows(portfolios, settings_obj, regime: dict, current_id=None) -> li
                 "subtitle": f"{'Paper' if paper else 'Live'} · {money(pf.current_cash)} cash",
                 "value": money_compact(pf.total_value),
                 "is_current": pf.id == current_id,
+                "is_target": pf.id == settings_obj.target_portfolio_id,
                 "is_active": pf.is_active,
             }
         )
@@ -985,6 +986,7 @@ def desk(request):
             "session_alpha": pct(ctx["session_alpha"]),
             "total_positions_val": money(ctx["total_positions_val"]),
             "total_unrealized_pnl": money(ctx["total_unrealized_pnl"]),
+            "flash_ok": _switched_flash(request),
         }
     )
     return render(request, "ui/desk.html", shell)
@@ -1030,6 +1032,46 @@ _FLASH_ERRORS = {
 }
 
 
+def _created_flash(request, rows) -> str:
+    """Success line for ``?created=<id>`` after ``create_account``.
+
+    Creating a book turns auto-trading off globally, so the flash has to say
+    both things: the new book is the target, and the engine is parked until
+    the operator turns it back on.
+    """
+    try:
+        created_id = int(request.GET.get("created") or "")
+    except (TypeError, ValueError):
+        return ""
+    row = next((r for r in rows if r["id"] == created_id), None)
+    if row is None:
+        return ""
+    return (
+        f"\u201c{row['name']}\u201d was created and is now the target portfolio. "
+        "Auto-trading was turned off \u2014 turn it on in Settings when you are ready."
+    )
+
+
+def _switched_flash(request) -> str:
+    """Success line for ``?switched=<id>`` after ``switch_account`` lands on the desk."""
+    try:
+        switched_id = int(request.GET.get("switched") or "")
+    except (TypeError, ValueError):
+        return ""
+    portfolio = owned_portfolios(request.user).filter(pk=switched_id).first()
+    if portfolio is None:
+        return ""
+    if SystemSettings.get_settings().auto_trading_enabled:
+        return (
+            f"Now viewing \u201c{portfolio.name}\u201d. Auto-trading is ON \u2014 this book "
+            "is the engine target, so the next cycle may trade it."
+        )
+    return (
+        f"Now viewing \u201c{portfolio.name}\u201d. It is the engine target; "
+        "auto-trading is off."
+    )
+
+
 @login_required
 def accounts(request):
     """Every book, side by side, plus the recent cycle history."""
@@ -1063,6 +1105,7 @@ def accounts(request):
                 "gross": f"{(pos_value / equity):.2f}" if equity else "0.00",
                 "is_active": pf.is_active,
                 "is_current": current is not None and pf.id == current.id,
+                "is_target": pf.id == settings_obj.target_portfolio_id,
                 "spark": _spark_path(values),
             }
         )
@@ -1093,6 +1136,7 @@ def accounts(request):
             "cash_count": sum(1 for r in rows if r["positions"] == 0),
             "runs": runs,
             "flash_error": _FLASH_ERRORS.get(request.GET.get("err"), ""),
+            "flash_ok": _created_flash(request, rows),
         }
     )
     return render(request, "ui/accounts.html", shell)
@@ -1136,7 +1180,7 @@ def create_account(request):
     settings_obj.save(update_fields=["auto_trading_enabled"])
     set_active_account(request, portfolio)
 
-    return redirect("ui:accounts")
+    return redirect(f"{reverse('ui:accounts')}?created={portfolio.id}")
 
 
 @login_required
@@ -1150,7 +1194,7 @@ def switch_account(request, portfolio_id):
     """
     portfolio = require_owned(request, portfolio_id)
     set_active_account(request, portfolio)
-    return redirect("ui:desk")
+    return redirect(f"{reverse('ui:desk')}?switched={portfolio.id}")
 
 
 @login_required
@@ -1285,6 +1329,7 @@ def account(request, portfolio_id: int):
             "open_orders_count": len(open_orders),
             "recent_trades": recent_trades,
             "is_paper": _is_paper(portfolio),
+            "is_target": portfolio.id == settings_obj.target_portfolio_id,
             "tab": tab,
             "cycle": _cycle_control(settings_obj, shell["clock"]),
             "flash_ok": (

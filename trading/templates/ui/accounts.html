@@ -29,6 +29,9 @@
         {% if flash_error %}
         <p class="card-sub" role="alert" style="color:var(--neg);margin-top:10px">{{ flash_error }}</p>
         {% endif %}
+        {% if flash_ok %}
+        <p class="card-sub" role="status" style="color:var(--pos);margin-top:10px">{{ flash_ok }}</p>
+        {% endif %}
       </div>
     </section>
 
@@ -44,6 +47,7 @@
             <div class="pf-kind">{{ r.subtitle }}</div>
           </div>
           <div class="spacer"></div>
+          {% if r.is_target %}<span class="badge{% if settings.auto_trading_enabled %} badge-warn badge-dot{% endif %}" title="The engine trades this book when auto-trading is on">Target</span>{% endif %}
           {% if r.is_current %}<span class="badge badge-pos">Current</span>{% endif %}
           <span class="badge">{{ r.env }}</span>
           {% if r.positions %}
@@ -68,7 +72,8 @@
           <span>{{ r.positions }} position{{ r.positions|pluralize }}</span><span>·</span>
           <span>{{ r.gross }}× gross</span>
           <span class="spacer"></span>
-          <form class="btn-form" method="post" action="{% url 'ui:switch_account' r.id %}">
+          <form class="btn-form" method="post" action="{% url 'ui:switch_account' r.id %}"
+                {% if settings.auto_trading_enabled and not r.is_current %}data-confirm="Auto-trading is ON — switching makes {{ r.name }} the engine target; the next cycle may trade it."{% endif %}>
             {% csrf_token %}
             <button type="submit" class="btn btn-ghost btn-sm"
                     aria-label="Switch to {{ r.name }}">Switch</button>

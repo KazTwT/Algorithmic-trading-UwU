@@ -14,10 +14,12 @@
               · opened {{ portfolio.created_at|et_date:"d M Y" }}
             </div>
           </div>
+          {% if is_target %}<span class="badge{% if settings.auto_trading_enabled %} badge-warn badge-dot{% endif %}" title="The engine trades this book when auto-trading is on">Target</span>{% endif %}
           <div class="spacer"></div>
           <div class="btn-row">
             {% if current_account.id != portfolio.id %}
-            <form class="btn-form" method="post" action="{% url 'ui:switch_account' portfolio.id %}">
+            <form class="btn-form" method="post" action="{% url 'ui:switch_account' portfolio.id %}"
+                  {% if settings.auto_trading_enabled %}data-confirm="Auto-trading is ON — switching makes {{ portfolio.name }} the engine target; the next cycle may trade it."{% endif %}>
               {% csrf_token %}
               <button type="submit" class="btn btn-primary">Switch to this account</button>
             </form>

@@ -753,6 +753,8 @@ svg{display:block}
 .acct-n{font-size:var(--fs-14);font-weight:600;color:inherit;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 .acct-s{font-size:var(--fs-12);color:var(--t3)}
+.acct-s .tgt{font-weight:700;color:var(--t2)}
+.acct-s .tgt.on{color:var(--warn)}
 .acct-v{font-size:var(--fs-14);font-weight:700;color:var(--t1);
   font-variant-numeric:tabular-nums;white-space:nowrap}
 .acct-ck{width:16px;height:16px;flex:0 0 16px;display:grid;place-items:center;color:var(--pos)}

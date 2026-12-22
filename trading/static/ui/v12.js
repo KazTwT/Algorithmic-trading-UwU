@@ -458,6 +458,13 @@ window.fmtPct = function (v, dp) {
     });
   });
 
+  /* ---- 4d-bis. plain POST forms that need a confirm --------------------- */
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-confirm]'), function (form) {
+    form.addEventListener('submit', function (e) {
+      if (!window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
+    });
+  });
+
   /* ---- 4e. switches ----------------------------------------------------- */
   Array.prototype.forEach.call(document.querySelectorAll('[data-switch]'), function (btn) {
     btn.addEventListener('click', function () {

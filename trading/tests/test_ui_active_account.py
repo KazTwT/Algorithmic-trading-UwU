@@ -142,7 +142,9 @@ class ActiveAccountTests(TestCase):
 
         response = self.client.post(reverse("ui:switch_account", args=[second.id]))
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response["Location"], reverse("ui:desk"))
+        self.assertEqual(
+            response["Location"], f"{reverse('ui:desk')}?switched={second.id}"
+        )
         self.assertEqual(self.client.session[SESSION_KEY], second.id)
         settings_obj.refresh_from_db()
         self.assertEqual(settings_obj.target_portfolio_id, second.id)
@@ -242,3 +244,106 @@ class ActiveAccountTests(TestCase):
 
         response = self.client.get(reverse("ui:desk"))
         self.assertEqual(response.context["main_portfolio"].id, second.id)
+
+    # ---- UI-A10: switching / creating is never silent -----------------
+
+    def test_create_redirect_carries_the_created_id(self):
+        response = self.client.post(
+            reverse("ui:create_account"), {"kind": "paper", "name": "Fresh Paper"}
+        )
+        book = Portfolio.objects.get(name="Fresh Paper")
+        self.assertEqual(
+            response["Location"], f"{reverse('ui:accounts')}?created={book.id}"
+        )
+
+    def test_accounts_flash_says_auto_trading_was_turned_off(self):
+        book = self._book(name="Fresh Paper", owner=self.user)
+        response = self.client.get(f"{reverse('ui:accounts')}?created={book.id}")
+        flash = response.context["flash_ok"]
+        self.assertIn("Fresh Paper", flash)
+        self.assertIn("Auto-trading was turned off", flash)
+        self.assertIn("target portfolio", flash)
+
+    def test_accounts_flash_ignores_an_unknown_or_foreign_id(self):
+        self._book(name="Mine", owner=self.user)
+        theirs = self._book(name="Theirs", owner=self.other)
+        for query in ("?created=999999", f"?created={theirs.id}", "?created=abc"):
+            response = self.client.get(f"{reverse('ui:accounts')}{query}")
+            self.assertEqual(response.context["flash_ok"], "", query)
+
+    def test_desk_flash_names_the_switched_book(self):
+        book = self._book(name="Second", owner=self.user)
+        response = self.client.get(f"{reverse('ui:desk')}?switched={book.id}")
+        flash = response.context["flash_ok"]
+        self.assertIn("Second", flash)
+        self.assertIn("auto-trading is off", flash)
+
+    def test_desk_flash_warns_when_auto_trading_is_on(self):
+        book = self._book(name="Second", owner=self.user)
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.auto_trading_enabled = True
+        settings_obj.save(update_fields=["auto_trading_enabled"])
+        response = self.client.get(f"{reverse('ui:desk')}?switched={book.id}")
+        flash = response.context["flash_ok"]
+        self.assertIn("Auto-trading is ON", flash)
+        self.assertIn("next cycle may trade it", flash)
+
+    def test_desk_flash_ignores_another_users_book(self):
+        theirs = self._book(name="Theirs", owner=self.other)
+        response = self.client.get(f"{reverse('ui:desk')}?switched={theirs.id}")
+        self.assertEqual(response.context["flash_ok"], "")
+
+    def test_accounts_cards_mark_the_target_book(self):
+        first = self._book(name="First", owner=self.user)
+        self._book(name="Second", owner=self.user)
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.target_portfolio = first
+        settings_obj.save(update_fields=["target_portfolio"])
+
+        response = self.client.get(reverse("ui:accounts"))
+        rows = {r["name"]: r for r in response.context["rows"]}
+        self.assertTrue(rows["First"]["is_target"])
+        self.assertFalse(rows["Second"]["is_target"])
+        self.assertIn("Target", response.content.decode())
+
+    def test_switcher_rows_mark_the_target_book(self):
+        first = self._book(name="First", owner=self.user)
+        self._book(name="Second", owner=self.user)
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.target_portfolio = first
+        settings_obj.save(update_fields=["target_portfolio"])
+
+        response = self.client.get(reverse("ui:accounts"))
+        rows = {r["name"]: r for r in response.context["accounts"]}
+        self.assertTrue(rows["First"]["is_target"])
+        self.assertFalse(rows["Second"]["is_target"])
+
+    def test_switch_forms_confirm_only_when_auto_trading_is_on(self):
+        self._book(name="First", owner=self.user)
+        self._book(name="Second", owner=self.user)
+        settings_obj = SystemSettings.get_settings()
+
+        body = self.client.get(reverse("ui:accounts")).content.decode()
+        self.assertNotIn("data-confirm=\"Auto-trading is ON", body)
+
+        settings_obj.auto_trading_enabled = True
+        settings_obj.save(update_fields=["auto_trading_enabled"])
+        body = self.client.get(reverse("ui:accounts")).content.decode()
+        self.assertIn("data-confirm=\"Auto-trading is ON", body)
+        self.assertIn("the next cycle may trade it", body)
+
+    def test_switcher_modal_copy_mentions_the_engine_target(self):
+        self._book(name="First", owner=self.user)
+        body = self.client.get(reverse("ui:accounts")).content.decode()
+        self.assertIn("makes that book the", body)
+        self.assertIn("engine target", body)
+
+    def test_account_page_marks_the_target_book(self):
+        book = self._book(name="First", owner=self.user)
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.target_portfolio = book
+        settings_obj.save(update_fields=["target_portfolio"])
+
+        response = self.client.get(reverse("ui:account", args=[book.id]))
+        self.assertTrue(response.context["is_target"])
+        self.assertIn("Target", response.content.decode())

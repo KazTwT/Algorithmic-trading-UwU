@@ -188,15 +188,18 @@
   <div class="sheet">
     <h2 id="acct-t">Accounts</h2>
     <p class="m-sub">Each account is a separate book — its own capital, its own strategy,
-      its own orders. Switching changes what every page shows.</p>
+      its own orders. Switching changes what every page shows and makes that book the
+      engine target{% if settings.auto_trading_enabled %} — auto-trading is ON, so the next
+      cycle may trade it{% endif %}.</p>
     <div class="acct-list">
       {% for a in accounts %}
-      <form class="acct-form" method="post" action="{% url 'ui:switch_account' a.id %}">
+      <form class="acct-form" method="post" action="{% url 'ui:switch_account' a.id %}"
+            {% if settings.auto_trading_enabled and not a.is_current %}data-confirm="Auto-trading is ON — switching makes {{ a.name }} the engine target; the next cycle may trade it."{% endif %}>
         {% csrf_token %}
         <button class="acct-row{% if a.is_current %} on{% endif %}" type="submit"
                 {% if a.is_current %}aria-current="true"{% endif %}>
           <span class="pf-av">{{ a.initial }}</span>
-          <span class="acct-main"><span class="acct-n">{{ a.name }}</span><span class="acct-s">{{ a.subtitle }}</span></span>
+          <span class="acct-main"><span class="acct-n">{{ a.name }}</span><span class="acct-s">{{ a.subtitle }}{% if a.is_target %} · <span class="tgt{% if settings.auto_trading_enabled %} on{% endif %}">Target</span>{% endif %}</span></span>
           <span class="acct-v">{{ a.value }}</span>
           <span class="acct-ck">{% if a.is_current %}<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 6.5"/></svg>{% endif %}</span>
         </button>
