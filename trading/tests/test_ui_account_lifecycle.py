@@ -141,22 +141,24 @@ class AccountLifecycleTests(TestCase):
     # ---- filter counts ----------------------------------------------
 
     def test_filter_counts_match_the_cards(self):
-        """The Running/Cash chips must count the cards the filter actually shows.
+        """The Invested/Cash chips must count the cards the filter actually shows.
 
-        The template used ``holding_count`` (never supplied) so the Running chip
-        rendered with no number, and the view counted ``is_active`` (always true
-        for a listed book) instead of books that hold a position.
+        The template used ``holding_count`` (never supplied) so the chip rendered
+        with no number, and the view counted ``is_active`` (always true for a
+        listed book) instead of books that hold a position.  The chip used to say
+        "Running", which read as "automation is on" — it only means the book
+        holds a position.
         """
         from trading.models import Stock
         from portfolio.models import Position
 
-        running = self._book(name="Running Book")
+        invested = self._book(name="Invested Book")
         self._book(name="Cash Book")
         stock = Stock.objects.create(
             ticker="AAPL", name="Apple", latest_close_price=Decimal("200.00")
         )
         Position.objects.create(
-            portfolio=running,
+            portfolio=invested,
             stock=stock,
             quantity=1,
             average_cost=Decimal("200.00"),
@@ -165,8 +167,9 @@ class AccountLifecycleTests(TestCase):
         )
         body = self.client.get(reverse("ui:accounts")).content.decode()
         self.assertIn("All 2", body)
-        self.assertIn("Running 1", body)
+        self.assertIn("Invested 1", body)
         self.assertIn("Cash 1", body)
+        self.assertNotIn("Running 1", body)
 
     # ---- create still works -----------------------------------------
 

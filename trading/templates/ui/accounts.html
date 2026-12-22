@@ -15,7 +15,7 @@
           </div>
           <div class="seg" role="group" aria-label="Filter by state" data-filter-group="accounts">
             <button type="button" class="on" data-filter-value="all">All {{ row_count }}</button>
-            <button type="button" data-filter-value="running">Running {{ running_count }}</button>
+            <button type="button" data-filter-value="invested">Invested {{ invested_count }}</button>
             <button type="button" data-filter-value="cash">Cash {{ cash_count }}</button>
           </div>
           <div class="spacer"></div>
@@ -25,7 +25,8 @@
           </button>
         </div>
         <p class="card-sub">Each account is a separate book — its own capital, its own
-          strategy, its own regime state and its own orders. They never share positions.</p>
+          positions and its own orders. Strategy, risk limits and auto-trading are shared
+          settings; the engine trades only the target book.</p>
         {% if flash_error %}
         <p class="card-sub" role="alert" style="color:var(--neg);margin-top:10px">{{ flash_error }}</p>
         {% endif %}
@@ -39,7 +40,7 @@
     {% for r in rows %}
       <section class="panel pf-card{% if r.is_current %} on{% endif %} span4"
                data-card data-name="{{ r.name|lower }}"
-               data-state="{% if r.positions %}running{% else %}cash{% endif %}">
+               data-state="{% if r.positions %}invested{% else %}cash{% endif %}">
         <div class="pf-top">
           <span class="pf-av">{{ r.initial }}</span>
           <div>
@@ -51,7 +52,7 @@
           {% if r.is_current %}<span class="badge badge-pos">Current</span>{% endif %}
           <span class="badge">{{ r.env }}</span>
           {% if r.positions %}
-          <span class="badge badge-pos badge-dot">Running</span>
+          <span class="badge badge-pos badge-dot">Invested</span>
           {% else %}
           <span class="badge">Cash</span>
           {% endif %}

@@ -336,7 +336,8 @@ def _shell(request, *, page: str, title: str, chip: str, statusbar_left: str, st
                 "initial": initials(current.name),
                 "env": "Paper" if _is_paper(current) else "Live",
                 "cash": money(current.current_cash),
-                "subtitle": f"{'Paper' if _is_paper(current) else 'Live'} · {money(current.current_cash)} cash",
+                "subtitle": f"{'Paper' if _is_paper(current) else 'Live'} · {money(current.total_value)} equity",
+                "is_target": current.id == settings_obj.target_portfolio_id,
             }
             if current
             else None
@@ -1161,9 +1162,6 @@ def accounts(request):
         .annotate(n=Count("id"), total=Sum("current_value"))
     }
     series = _equity_series_bulk(ids, limit=40)
-    # One regime read for the whole page: ``_shell_regime`` replays V10, and
-    # calling it per book cost one fingerprint query per card.
-    regime_label = _regime_label((_shell_regime() or {}).get("status"))
     for pf in visible:
         stat = pos_stats.get(pf.id) or {}
         pos_count = stat.get("n") or 0
@@ -1177,7 +1175,7 @@ def accounts(request):
                 "id": pf.id,
                 "name": pf.name,
                 "initial": initials(pf.name),
-                "subtitle": f"{_strategy_label(settings_obj.strategy)} · {regime_label}",
+                "subtitle": f"{'Paper' if _is_paper(pf) else 'Live'} · {money(pf.current_cash)} cash",
                 "env": "Paper" if _is_paper(pf) else "Live",
                 "cash": money(pf.current_cash),
                 "equity": money(equity),
@@ -1215,7 +1213,7 @@ def accounts(request):
         {
             "rows": rows,
             "row_count": len(rows),
-            "running_count": sum(1 for r in rows if r["positions"]),
+            "invested_count": sum(1 for r in rows if r["positions"]),
             "cash_count": sum(1 for r in rows if r["positions"] == 0),
             "runs": runs,
             "flash_error": _FLASH_ERRORS.get(request.GET.get("err"), ""),
@@ -1314,15 +1312,6 @@ def delete_account(request, portfolio_id):
     if request.session.get(ACTIVE_ACCOUNT_SESSION_KEY) == portfolio.pk:
         clear_active_account(request)
     return redirect("ui:accounts")
-
-
-def _shell_regime() -> dict:
-    try:
-        from trading.services.market_regime import get_display_regime
-
-        return get_display_regime(strategy=SystemSettings.get_settings().strategy)
-    except Exception:
-        return {"status": "DATA_PENDING"}
 
 
 def _spark_path(values, width: int = 200, height: int = 38) -> str:

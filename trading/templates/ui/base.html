@@ -96,7 +96,7 @@
     <span class="pf-av">{{ current_account.initial|default:'—' }}</span>
     <div>
       <div class="acct-n">{{ current_account.name|default:'No account' }}</div>
-      <div class="acct-s">{{ current_account.subtitle|default:'—' }}</div>
+      <div class="acct-s">{{ current_account.subtitle|default:'—' }}{% if current_account.is_target %} · <span class="tgt{% if settings.auto_trading_enabled %} on{% endif %}">Target</span>{% endif %}</div>
     </div>
   </div>
   <div class="acct-pop-sep"></div>
@@ -189,8 +189,9 @@
 <div class="modal" id="acct-modal" role="dialog" aria-modal="true" aria-labelledby="acct-t" hidden>
   <div class="sheet">
     <h2 id="acct-t">Accounts</h2>
-    <p class="m-sub">Each account is a separate book — its own capital, its own strategy,
-      its own orders. Switching changes what every page shows and makes that book the
+    <p class="m-sub">Each account is a separate book — its own capital, its own positions,
+      its own orders. Strategy, risk limits and auto-trading are shared settings. Switching
+      changes what every page shows and makes that book the
       engine target{% if settings.auto_trading_enabled %} — auto-trading is ON, so the next
       cycle may trade it{% endif %}.</p>
     <div class="acct-list">
