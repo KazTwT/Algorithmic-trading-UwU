@@ -206,8 +206,11 @@ svg{display:block}
   position:sticky;top:0;z-index:20;background:var(--bg);
   border-bottom:1px solid var(--line);
 }
-.brand{display:flex;align-items:baseline;gap:10px}
-.brand h1{font-size:var(--fs-20);font-weight:600;letter-spacing:-.02em;line-height:1}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:0;flex-wrap:wrap}
+/* a 120-char account name is the page title: let it break instead of pushing
+   the whole topbar (and the page) sideways */
+.brand h1{font-size:var(--fs-20);font-weight:600;letter-spacing:-.02em;line-height:1;
+  overflow-wrap:anywhere}
 .chip{
   display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:var(--r-xs);
   background:var(--panel-2);border:1px solid var(--line);
@@ -620,13 +623,14 @@ svg{display:block}
 
 /* ============ portfolio card ============ */
 .pf-card{padding:20px 24px;display:flex;flex-direction:column;gap:0;position:relative;
-  transition:border-color var(--ease)}
+  min-width:0;transition:border-color var(--ease)}
 .pf-card[hidden]{display:none}
 .pf-card:hover{border-color:var(--line-2)}
 .pf-card.on{border-color:var(--t1)}
 .pf-card .pf-top{display:flex;align-items:center;gap:11px}
 .pf-card .pf-top .pf-av{width:32px;height:32px;flex:0 0 32px;border-radius:var(--r-sm);font-size:var(--fs-12)}
-.pf-card .pf-name{font-size:var(--fs-14);font-weight:700;color:var(--t1);letter-spacing:-.01em;line-height:1.2}
+.pf-card .pf-name{font-size:var(--fs-14);font-weight:700;color:var(--t1);letter-spacing:-.01em;line-height:1.2;
+  overflow-wrap:anywhere}
 .pf-card .pf-kind{font-size:var(--fs-11);color:var(--t3);margin-top:2px}
 .pf-card .pf-eq{font-size:var(--fs-28);font-weight:700;letter-spacing:-.035em;line-height:1;margin-top:16px}
 .pf-card .pf-d{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:var(--fs-12);font-weight:700}
@@ -634,7 +638,7 @@ svg{display:block}
 .pf-card .spark{height:38px;width:100%;margin-top:14px;display:block}
 .pf-card .spark path{fill:none;stroke:var(--pos);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .pf-card .spark.neg path{stroke:var(--neg)}
-.pf-card .pf-foot{display:flex;align-items:center;gap:8px;margin-top:14px;padding-top:14px;
+.pf-card .pf-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;
   border-top:1px solid var(--line);font-size:var(--fs-12);color:var(--t3)}
 .pf-card .pf-foot .spacer{flex:1}
 
@@ -683,7 +687,8 @@ svg{display:block}
 /* the account detail header sits outside a .pf-card, so it needs the row rules
    unscoped — avatar, name block, then the action row on the right */
 .pf-top{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
-.pf-name{font-size:var(--fs-14);font-weight:700;color:var(--t1);letter-spacing:-.01em;line-height:1.2}
+.pf-name{font-size:var(--fs-14);font-weight:700;color:var(--t1);letter-spacing:-.01em;line-height:1.2;
+  overflow-wrap:anywhere}
 .pf-kind{font-size:var(--fs-11);color:var(--t3);margin-top:2px}
 .metrics .m{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
   padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-13)}
@@ -1030,6 +1035,10 @@ html[data-ovl="on"] body{overflow:hidden}
   .bands{grid-template-columns:repeat(2,1fr)}
   .votes{grid-template-columns:repeat(4,1fr)}
   .picks{grid-template-columns:repeat(2,1fr)}
+  /* the activity feed stacks: a 38-char detail line cannot share a row with the
+     event text on a phone, and its nowrap pushed the whole page sideways */
+  .fr{grid-template-columns:minmax(0,1fr)}
+  .fr .v{text-align:left;white-space:normal;overflow-wrap:anywhere}
   /* full-bleed on a phone: a 12px gutter wastes the only screen there is */
   .ovl{padding:0}
   .ovl-sheet{width:100%;height:100%;border-radius:0;border:0}
