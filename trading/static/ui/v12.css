@@ -932,6 +932,7 @@ html[data-ovl="on"] body{overflow:hidden}
 }
 .ovl-foot .saved{font-size:var(--fs-12);color:var(--t3)}
 .ovl-foot .saved b{color:var(--t2);font-weight:600}
+.ovl-foot .ovl-note{font-size:var(--fs-11);color:var(--t3)}
 .ovl-foot .sp{flex:1}
 /* closing: the same two animations run backwards, so the sheet leaves the way it
    arrived. The JS adds .closing, waits for the sheet to finish, then navigates. */
@@ -1047,6 +1048,7 @@ html[data-ovl="on"] body{overflow:hidden}
   .ovl-search{width:auto;flex:1;margin-left:0}
   .ovl-foot{padding:10px 12px 10px 16px}
   .ovl-foot .saved{display:none}
+  .ovl-foot .ovl-note{display:none}
   .ovl-foot .sp{display:none}
   .ovl-foot .btn{flex:1;justify-content:center}
 }

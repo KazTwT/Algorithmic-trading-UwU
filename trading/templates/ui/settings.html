@@ -16,7 +16,7 @@
         <svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
         <input class="input" id="set-q" type="search" placeholder="Search settings" aria-label="Search settings">
       </div>
-      <a class="ovl-x" href="{% url 'ui:desk' %}" aria-label="Close settings">
+      <a class="ovl-x" href="{% url 'ui:desk' %}" aria-label="Close settings" data-cancel-settings>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </a>
     </header>
@@ -82,15 +82,15 @@
             <div class="row-main">
               <div class="row-t">Rapid fire</div>
               <div class="row-s">Polls every few seconds instead of every few minutes. Saved
-                separately from the rest of this form.</div>
+                with the rest of this form.</div>
             </div>
             <button type="button" class="switch" role="switch"
                     aria-checked="{{ settings.rapid_fire_enabled|yesno:'true,false' }}"
                     data-switch="rapid_fire_enabled" aria-label="Rapid fire"></button>
-            <input type="hidden" name="rapid_fire_enabled" data-split="rapid"
+            <input type="hidden" name="rapid_fire_enabled"
                    value="{% if settings.rapid_fire_enabled %}on{% endif %}">
             <input class="input" type="number" min="2" max="3600" step="1"
-                   name="rapid_fire_interval_seconds" data-split="rapid"
+                   name="rapid_fire_interval_seconds"
                    value="{{ settings.rapid_fire_interval_seconds }}"
                    aria-label="Rapid fire interval in seconds">
           </div>
@@ -394,7 +394,9 @@
       <!-- ===== display ===== -->
       <section class="ovl-sec" id="sec-display" data-sec>
         <h3>How it reads</h3>
-        <p class="ovl-sub">Reading preferences. They change nothing about how the book trades.</p>
+        <p class="ovl-sub">Reading preferences. They change nothing about how the book trades,
+          they apply the moment you change them, and <b>Save changes</b> does not touch them.
+          <b>Cancel</b> puts them back the way they were.</p>
         <div class="ovl-rows">
           <div class="row">
             <div class="row-main">
@@ -402,6 +404,7 @@
               <div class="row-s">Dark is the default. Light is a white sheet with the same layout
                 and the same numbers.</div>
             </div>
+            <span class="badge">Applies now</span>
             <select class="select" id="set-theme" aria-label="Theme">
               <option value="dark">Dark</option>
               <option value="light">Light</option>
@@ -413,6 +416,7 @@
               <div class="row-s">Rewrites the explanations on How it works in plain words. Every
                 number, threshold and setting stays exactly the same — only the wording changes.</div>
             </div>
+            <span class="badge">Applies now</span>
             <button type="button" class="switch" role="switch"
                     aria-checked="{{ pref_eli5|yesno:'true,false' }}"
                     data-switch="eli5" aria-label="Explain like I am 5"></button>
@@ -423,7 +427,8 @@
       <!-- ===== developer ===== -->
       <section class="ovl-sec" id="sec-dev" data-sec>
         <h3>Developer</h3>
-        <p class="ovl-sub">Tools that are not part of the trading loop.</p>
+        <p class="ovl-sub">Tools that are not part of the trading loop. This one is a reading
+          preference too — it applies immediately and <b>Cancel</b> puts it back.</p>
         <div class="ovl-rows">
           <div class="row">
             <div class="row-main">
@@ -431,6 +436,7 @@
               <div class="row-s">Adds the Simulator to the sidebar. It replays a strategy over
                 history and never touches a real account.</div>
             </div>
+            <span class="badge">Applies now</span>
             <button type="button" class="switch" role="switch"
                     aria-checked="{% if pref_dev == 'on' %}true{% else %}false{% endif %}"
                     data-switch="developer_mode" aria-label="Show developer tools"></button>
@@ -449,7 +455,8 @@
         <b>{{ account_count }}</b> account{{ account_count|pluralize }}
       </span>
       <span class="sp"></span>
-      <a class="btn btn-ghost" href="{% url 'ui:desk' %}">Cancel</a>
+      <span class="ovl-note">Reading preferences apply immediately · Cancel restores them</span>
+      <a class="btn btn-ghost" href="{% url 'ui:desk' %}" data-cancel-settings>Cancel</a>
       <button type="submit" form="settings-form" class="btn btn-primary">Save changes</button>
     </footer>
   </div>

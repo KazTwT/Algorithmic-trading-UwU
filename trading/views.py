@@ -13,6 +13,7 @@ import re
 import secrets
 import logging
 from decimal import Decimal
+from django.db import transaction
 from django.db.models import Count, Min, Max, F
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
 from trading.services.numeric import (
@@ -3953,18 +3954,36 @@ def save_settings(request):
                 "slippage_alert_cap_bps", s.slippage_alert_cap_bps, 1000
             )
 
+        def _apply_rapid_fire_toggle():
+            """Honour the Rapid fire switch when the whole form posts at once.
+
+            The form used to send rapid-fire as a second request because the
+            interval handler below overwrote the switch.  Now both fields
+            arrive together: an explicit "on" wins over the interval-derived
+            value, while "off" is already what an interval >= 1 minute means
+            (and an interval below one minute turns rapid fire on by design).
+            A partial update that posts only the switch keeps the old meaning.
+            """
+            if "rapid_fire_enabled" not in request.POST:
+                return
+            if "execution_interval_minutes" in request.POST:
+                if _parse_bool(request.POST.get("rapid_fire_enabled")):
+                    s.rapid_fire_enabled = True
+            else:
+                s.rapid_fire_enabled = _parse_bool(
+                    request.POST.get("rapid_fire_enabled")
+                )
+
         if is_full_form:
             s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled", ""))
-            if "rapid_fire_enabled" in request.POST and "execution_interval_minutes" not in request.POST:
-                s.rapid_fire_enabled = _parse_bool(request.POST.get("rapid_fire_enabled"))
+            _apply_rapid_fire_toggle()
             s.auto_unpend_signals = _parse_bool(request.POST.get("auto_unpend_signals", ""))
             s.market_hours_only = _parse_bool(request.POST.get("market_hours_only", ""))
             s.low_bandwidth_mode = _parse_bool(request.POST.get("low_bandwidth_mode", ""))
         else:
             if "auto_trading_enabled" in request.POST:
                 s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled"))
-            if "rapid_fire_enabled" in request.POST and "execution_interval_minutes" not in request.POST:
-                s.rapid_fire_enabled = _parse_bool(request.POST.get("rapid_fire_enabled"))
+            _apply_rapid_fire_toggle()
             if "auto_unpend_signals" in request.POST:
                 s.auto_unpend_signals = _parse_bool(request.POST.get("auto_unpend_signals"))
             if "market_hours_only" in request.POST:
@@ -3972,7 +3991,10 @@ def save_settings(request):
             if "low_bandwidth_mode" in request.POST:
                 s.low_bandwidth_mode = _parse_bool(request.POST.get("low_bandwidth_mode"))
 
-        s.save()
+        # One request, one commit: a failure halfway through the form must not
+        # leave half the trading settings applied.
+        with transaction.atomic():
+            s.save()
 
         msg = f"Settings updated successfully! Cap: ${s.max_capital_per_stock:,.0f} | Auto-Trading: {'ON' if s.auto_trading_enabled else 'OFF'} | Rapid-Fire: {'ON' if s.rapid_fire_enabled else 'OFF'} ({s.rapid_fire_interval_seconds}s) | Interval: {s.execution_interval_minutes}m."
         if requested_multi_slot:

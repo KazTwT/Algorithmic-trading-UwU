@@ -22,6 +22,9 @@ window.__savePref = function (key, value) {
     fetch(meta.content, {
       method: 'POST',
       credentials: 'same-origin',
+      /* keepalive: a revert fired from the Cancel/close link must still land
+         after the browser starts navigating away. */
+      keepalive: true,
       headers: {
         'Content-Type': 'application/json',
         'X-CSRFToken': csrf.content,
@@ -111,8 +114,12 @@ window.__savePref = function (key, value) {
 (function () {
   var root = document.documentElement;
   var on = false;
-  try { on = localStorage.getItem('instrument-eli5') === '1'; } catch (e) {}
-  if (on) root.setAttribute('data-eli5', 'on');
+  try {
+    var stored = localStorage.getItem('instrument-eli5');
+    on = stored === '1';
+    if (stored === '1') root.setAttribute('data-eli5', 'on');
+    else if (stored === '0') root.removeAttribute('data-eli5');
+  } catch (e) {}
   window.__setEli5 = function (next) {
     if (next) root.setAttribute('data-eli5', 'on');
     else root.removeAttribute('data-eli5');
@@ -661,22 +668,20 @@ window.fmtPct = function (v, dp) {
         'Save these trading changes?\n\n• ' + changes.join('\n• ') +
         '\n\nThey apply to the next cycle.'
       )) return;
-      var main = new URLSearchParams(), rapid = new URLSearchParams();
+      var main = new URLSearchParams();
       Array.prototype.forEach.call(form.elements, function (el) {
         if (!el.name || el.disabled) return;
         if (el.type === 'checkbox' && !el.checked) return;
-        (el.getAttribute('data-split') === 'rapid' ? rapid : main).append(el.name, el.value);
+        main.append(el.name, el.value);
       });
 
       var label = submit ? submit.innerHTML : '';
       if (submit) { submit.disabled = true; submit.textContent = 'Saving…'; }
 
+      /* One request for the whole form.  Rapid fire used to be a second POST
+         after this one, so a failure between the two left half the settings
+         applied. */
       post(form.action, main.toString())
-        .then(function () {
-          /* rapid-fire is stored separately, so it is a second request */
-          if (!rapid.toString()) return null;
-          return post(form.action, rapid.toString());
-        })
         .then(function () {
           if (saved) saved.innerHTML = 'Saved <b>just now</b> · applies to the next cycle';
           setTimeout(function () { location.reload(); }, 700);
@@ -686,6 +691,33 @@ window.fmtPct = function (v, dp) {
           window.alert('Could not save: ' + err.message);
         });
     });
+
+    /* Reading preferences (theme, ELI5, developer tools) apply the moment they
+       change — they are not part of Save changes.  Cancel and the close X put
+       them back to what they were when Settings opened, so leaving without
+       saving never silently keeps a new look. */
+    var root = document.documentElement;
+    var prefStart = {
+      theme: root.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+      eli5: root.getAttribute('data-eli5') === 'on',
+      dev: root.getAttribute('data-dev') !== 'off'
+    };
+    function revertPrefs() {
+      var theme = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      if (theme !== prefStart.theme && window.__setTheme) window.__setTheme(prefStart.theme);
+      var sel = document.getElementById('set-theme');
+      if (sel) sel.value = prefStart.theme;
+      if ((root.getAttribute('data-eli5') === 'on') !== prefStart.eli5 && window.__setEli5) {
+        window.__setEli5(prefStart.eli5);
+      }
+      if ((root.getAttribute('data-dev') !== 'off') !== prefStart.dev && window.__setDev) {
+        window.__setDev(prefStart.dev);
+      }
+    }
+    Array.prototype.forEach.call(
+      document.querySelectorAll('[data-cancel-settings]'),
+      function (el) { el.addEventListener('click', revertPrefs); }
+    );
   })();
 
   /* ---- 4h. simulator ---------------------------------------------------- */

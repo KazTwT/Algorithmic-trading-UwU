@@ -34,7 +34,9 @@
     var dv = localStorage.getItem('instrument-dev');
     if (dv === '0') r.setAttribute('data-dev', 'off');
     else if (dv === '1') r.setAttribute('data-dev', 'on');
-    if (localStorage.getItem('instrument-eli5') === '1') r.setAttribute('data-eli5', 'on');
+    var ev = localStorage.getItem('instrument-eli5');
+    if (ev === '1') r.setAttribute('data-eli5', 'on');
+    else if (ev === '0') r.removeAttribute('data-eli5');
   } catch (e) {}
 })();
 </script>
