@@ -513,6 +513,13 @@ window.fmtPct = function (v, dp) {
     Array.prototype.forEach.call(navs, function (a) {
       a.addEventListener('click', function (e) {
         e.preventDefault();
+        /* A search leaves every non-matching row hidden, so jumping to a
+           section while the box still holds a term showed it blank.  Clear
+           the search first, then show the section. */
+        if (q && q.value) {
+          q.value = '';
+          q.dispatchEvent(new Event('input'));
+        }
         show(a.getAttribute('data-go'));
       });
     });
