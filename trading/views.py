@@ -2009,14 +2009,16 @@ def generate_signals(request):
 
 
 def delete_pending_signals(request):
-    """Delete all pending trading signals from queue"""
+    """Delete every pending (unexecuted) trading signal from the queue."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
-    
-    deleted_count = TradingSignal.objects.all().delete()[0]
+
+    # Only the queue.  Executed signals are the record of what became an order;
+    # a "clear pending" click used to wipe that history too.
+    deleted_count = TradingSignal.objects.filter(is_executed=False).delete()[0]
     return JsonResponse({
         'success': True,
-        'message': f'Cleared {deleted_count} trading signal{"s" if deleted_count != 1 else ""} from queue.',
+        'message': f'Cleared {deleted_count} pending trading signal{"s" if deleted_count != 1 else ""} from queue.',
         'signals_deleted': deleted_count
     })
 

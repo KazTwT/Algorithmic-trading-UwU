@@ -46,6 +46,11 @@
             <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>
             Run simulation
           </button>
+          <button type="button" class="btn btn-ghost" style="width:100%;margin-top:8px"
+                  data-random-date="{% url 'trading:api_random_simulation_date' %}">
+            <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>
+            Pick random date
+          </button>
           <p class="note" id="sim-status" style="margin-top:10px" hidden></p>
         </form>
         <p class="note" style="margin-top:12px">Data through <b>{{ bounds.max|date:"d M Y" }}</b>
@@ -130,7 +135,7 @@
               <th>Run</th><th>Window</th><th class="num">Sessions</th>
               <th class="num">Start</th><th class="num">Final</th>
               <th class="num">Return</th><th class="num">SPY</th>
-              <th class="num">Max DD</th><th class="num">Trades</th>
+              <th class="num">Max DD</th><th class="num">Trades</th><th></th>
             </tr></thead>
             <tbody>
               {% for r in runs %}
@@ -144,9 +149,13 @@
                 <td class="num">{{ r.benchmark_return_pct|floatformat:2 }}%</td>
                 <td class="num down">{{ r.max_drawdown_pct|floatformat:2 }}%</td>
                 <td class="num">{{ r.total_trades }}</td>
+                <td class="num">
+                  <button type="button" class="btn btn-ghost btn-sm"
+                          data-open-run="{% url 'ui:simulator_run' r.id %}">Open</button>
+                </td>
               </tr>
               {% empty %}
-              <tr><td colspan="9" class="tbl-empty">No simulations stored yet.</td></tr>
+              <tr><td colspan="10" class="tbl-empty">No simulations stored yet.</td></tr>
               {% endfor %}
             </tbody>
           </table>

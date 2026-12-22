@@ -1439,20 +1439,42 @@ def account(request, portfolio_id: int):
 # ---------------------------------------------------------------------------
 
 
+#: Rows rendered per signals table before the "show more" link.  The page
+#: used to slice 50 pending / 20 executed with no way to reach the rest.
+SIGNALS_PENDING_PAGE = 50
+SIGNALS_EXECUTED_PAGE = 20
+SIGNALS_MAX_ROWS = 500
+
+
+def _row_limit(request, name: str, default: int) -> int:
+    """A bounded ``?pending_limit=`` page size; junk falls back to the default."""
+    try:
+        value = int(request.GET.get(name) or default)
+    except (TypeError, ValueError):
+        return default
+    return max(default, min(value, SIGNALS_MAX_ROWS))
+
+
 @login_required
 def signals(request):
     """Pending signals and the momentum ranking that produced them."""
     settings_obj = SystemSettings.get_settings()
+    pending_qs = TradingSignal.objects.filter(is_executed=False)
+    executed_qs = TradingSignal.objects.filter(is_executed=True)
+    pending_total = pending_qs.count()
+    executed_total = executed_qs.count()
+    pending_limit = _row_limit(request, "pending_limit", SIGNALS_PENDING_PAGE)
+    executed_limit = _row_limit(request, "executed_limit", SIGNALS_EXECUTED_PAGE)
     pending = list(
-        TradingSignal.objects.filter(is_executed=False)
-        .select_related("stock")
-        .order_by("-created_at")[:50]
+        pending_qs.select_related("stock").order_by("-created_at")[:pending_limit]
     )
     executed = list(
-        TradingSignal.objects.filter(is_executed=True)
-        .select_related("stock")
-        .order_by("-executed_at")[:20]
+        executed_qs.select_related("stock").order_by("-executed_at")[:executed_limit]
     )
+    # The batch buttons act on the whole queue, not on the rows on screen, so
+    # their counts come from the database rather than from the sliced list.
+    buy_total = pending_qs.filter(signal_type="BUY").count()
+    sell_total = pending_qs.filter(signal_type="SELL").count()
 
     latest_date = MomentumScore.objects.order_by("-calculation_date").values_list(
         "calculation_date", flat=True
@@ -1469,9 +1491,9 @@ def signals(request):
         request,
         page="signals",
         title="Signals",
-        chip=f"{len(pending)} pending · {_strategy_label(settings_obj.strategy)}",
+        chip=f"{pending_total} pending · {_strategy_label(settings_obj.strategy)}",
         statusbar_left=(
-            f"<b>{len(pending)}</b> pending · <b>{len(executed)}</b> executed"
+            f"<b>{pending_total}</b> pending · <b>{executed_total}</b> executed"
         ),
         statusbar_right=(
             f"Ranking as of <b>{latest_date}</b>" if latest_date else "No ranking yet"
@@ -1484,8 +1506,8 @@ def signals(request):
     # auto-trading is off.  The confirm says so and counts what is queued.
     book_name = (shell.get("current_account") or {}).get("name") or "the active book"
     queued = (
-        f"{len(pending)} pending signal{'s' if len(pending) != 1 else ''} "
-        f"({buy_count} buy, {sell_count} sell)"
+        f"{pending_total} pending signal{'s' if pending_total != 1 else ''} "
+        f"({buy_total} buy, {sell_total} sell)"
     )
     generate_confirm = (
         f"Generate signals now? This runs a full strategy cycle and may place orders in "
@@ -1496,15 +1518,32 @@ def signals(request):
             else f"{queued} stay queued."
         )
     )
+    pending_more = max(0, pending_total - len(pending))
+    executed_more = max(0, executed_total - len(executed))
+    pending_next = min(pending_limit + SIGNALS_PENDING_PAGE, SIGNALS_MAX_ROWS)
+    executed_next = min(executed_limit + SIGNALS_EXECUTED_PAGE, SIGNALS_MAX_ROWS)
     shell.update(
         {
             "pending": pending,
             "pending_count": len(pending),
+            "pending_total": pending_total,
             "executed": executed,
+            "executed_count": len(executed),
+            "executed_total": executed_total,
             "ranking": ranking,
             "ranking_date": latest_date,
             "buy_count": buy_count,
             "sell_count": sell_count,
+            "buy_total": buy_total,
+            "sell_total": sell_total,
+            "pending_more": pending_more,
+            "executed_more": executed_more,
+            "pending_more_url": (
+                f"?pending_limit={pending_next}&executed_limit={executed_limit}"
+            ),
+            "executed_more_url": (
+                f"?pending_limit={pending_limit}&executed_limit={executed_next}"
+            ),
             "generate_confirm": generate_confirm,
         }
     )
@@ -1542,6 +1581,10 @@ def universe(request):
                 closes[stock_id] = {"close": close, "date": day}
 
     rows = []
+    # Strategy V10.1's fixed basket is a production input: ``delete_stock``
+    # refuses it, so the row must not offer a Remove button that can only fail.
+    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
     for stock in stocks:
         row = closes.get(stock.id)
         stale = (row["date"] < timezone.now().date() - timedelta(days=4)) if row else True
@@ -1578,6 +1621,8 @@ def universe(request):
                 "data_name": f"{stock.ticker} {stock.name or stock.ticker} {stock.sector or '\u2014'}".lower(),
                 "refresh_url": reverse("trading:refresh_stock", args=[stock.ticker]),
                 "toggle_url": reverse("trading:toggle_stock_status", args=[stock.ticker]),
+                "delete_url": reverse("trading:delete_stock", args=[stock.ticker]),
+                "locked": stock.ticker in _V10_ASSETS,
             }
         )
 
@@ -1604,6 +1649,10 @@ def universe(request):
             "active_count": counts["active"],
             "stale_count": counts["stale"],
             "inactive_count": counts["inactive"],
+            "add_url": reverse("trading:add_custom_stock"),
+            "discover_url": reverse("trading:discover_market_momentum"),
+            # The discover panel pre-unticks names already tracked.
+            "tracked_tickers": [r["ticker"] for r in rows],
         }
     )
     return render(request, "ui/universe.html", shell)
@@ -1920,6 +1969,60 @@ def simulator(request):
     shell["default_start"] = default_start.isoformat()
     shell["bounds"] = bounds
     return render(request, "ui/simulator.html", shell)
+
+
+def _saved_run_payload(run) -> dict:
+    """Rebuild the simulator result shape from a stored ``SimulationRun``.
+
+    The run row keeps the curve and the trade log but not the derived ratios,
+    so CAGR is recomputed from the stored dates and Sharpe/Sortino come back as
+    ``None`` (the page prints a dash rather than inventing a number).
+    """
+    try:
+        curve = json.loads(run.equity_curve_json or "[]")
+    except (TypeError, ValueError):
+        curve = []
+    try:
+        trades = json.loads(run.trade_log_json or "[]")
+    except (TypeError, ValueError):
+        trades = []
+    initial = float(run.initial_capital or 0)
+    final = float(run.final_equity or 0)
+    total_return = float(run.total_return_pct or 0)
+    benchmark = float(run.benchmark_return_pct or 0)
+    days = (run.end_date - run.start_date).days if run.start_date and run.end_date else 0
+    cagr = None
+    if days > 0 and initial > 0 and final > 0:
+        cagr = round(((final / initial) ** (365.25 / days) - 1) * 100, 2)
+    return {
+        "simulation_id": run.id,
+        "name": run.name,
+        "initial_capital": initial,
+        "final_equity": final,
+        "total_return_pct": total_return,
+        "total_return_usd": round(final - initial, 2),
+        "benchmark_return_pct": benchmark,
+        "alpha_pct": round(total_return - benchmark, 2),
+        "win_rate_pct": float(run.win_rate_pct or 0),
+        "total_trades": run.total_trades,
+        "winning_trades": run.winning_trades,
+        "losing_trades": run.losing_trades,
+        "max_drawdown_pct": float(run.max_drawdown_pct or 0),
+        "cagr_pct": cagr,
+        "sharpe": None,
+        "sortino_ratio": None,
+        "duration_days": run.duration_days,
+        "end_date": run.end_date.isoformat() if run.end_date else "",
+        "equity_curve": curve,
+        "trade_log": trades,
+    }
+
+
+@login_required
+def simulator_run(request, run_id: int):
+    """One saved simulation in the shape the simulator result panel renders."""
+    run = get_object_or_404(SimulationRun, pk=run_id)
+    return JsonResponse({"success": True, "result": _saved_run_payload(run)})
 
 
 # ---------------------------------------------------------------------------

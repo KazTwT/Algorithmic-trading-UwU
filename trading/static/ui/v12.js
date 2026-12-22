@@ -312,6 +312,24 @@ window.fmtPct = function (v, dp) {
   var meta = document.querySelector('meta[name="csrf-token"]');
   var CSRF = meta ? meta.content : '';
 
+  /* A POST that reloads the page cannot also print its own message, so the
+     message rides across the reload in sessionStorage and the next page load
+     drops it into the [data-flash] line. */
+  function flash(msg) {
+    if (!msg) return;
+    try { sessionStorage.setItem('ui-flash', msg); } catch (e) {}
+  }
+  (function () {
+    var el = document.querySelector('[data-flash]');
+    if (!el) return;
+    var msg = null;
+    try {
+      msg = sessionStorage.getItem('ui-flash');
+      sessionStorage.removeItem('ui-flash');
+    } catch (e) {}
+    if (msg) { el.hidden = false; el.textContent = msg; }
+  })();
+
   /* one POST helper — JSON in, JSON out, throws on success:false */
   function post(url, body, asJson) {
     var headers = { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' };
@@ -464,13 +482,15 @@ window.fmtPct = function (v, dp) {
       var label = btn.innerHTML;
       btn.disabled = true;
       btn.textContent = 'Working…';
-      post(btn.getAttribute('data-post')).then(function () {
-        location.reload();
-      }).catch(function (err) {
-        btn.disabled = false;
-        btn.innerHTML = label;
-        window.alert(err.message);
-      });
+      post(btn.getAttribute('data-post'), btn.getAttribute('data-post-body') || '')
+        .then(function (data) {
+          flash(data && data.message);
+          location.reload();
+        }).catch(function (err) {
+          btn.disabled = false;
+          btn.innerHTML = label;
+          window.alert(err.message);
+        });
     });
   });
 
@@ -480,6 +500,160 @@ window.fmtPct = function (v, dp) {
       if (!window.confirm(form.getAttribute('data-confirm'))) e.preventDefault();
     });
   });
+
+  /* ---- 4d-ter. POST forms that answer JSON ------------------------------ */
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-post-form]'), function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = form.querySelector('button[type="submit"]');
+      var label = btn ? btn.innerHTML : '';
+      var status = form.querySelector('[data-post-status]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+      if (status) { status.hidden = true; status.textContent = ''; }
+      var body = new URLSearchParams();
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!el.name || el.disabled) return;
+        body.append(el.name, el.value);
+      });
+      post(form.action, body.toString()).then(function (data) {
+        flash(data && data.message);
+        location.reload();
+      }).catch(function (err) {
+        if (btn) { btn.disabled = false; btn.innerHTML = label; }
+        if (status) { status.hidden = false; status.textContent = err.message; }
+        else window.alert(err.message);
+      });
+    });
+  });
+
+  /* ---- 4d-quater. universe: discover momentum leaders ------------------- */
+  (function () {
+    var btn = document.querySelector('[data-discover]');
+    if (!btn) return;
+    var panel = document.getElementById('discover-panel');
+    var rows = document.getElementById('discover-rows');
+    var status = document.getElementById('discover-status');
+    var addBtn = document.getElementById('discover-add');
+    var closeBtn = document.querySelector('[data-close-discover]');
+    var addForm = document.querySelector('form[data-post-form]');
+    var tracked = {};
+    try {
+      var node = document.getElementById('tracked-tickers');
+      if (node) JSON.parse(node.textContent || '[]').forEach(function (t) { tracked[t] = true; });
+    } catch (e) {}
+    var leaders = [];
+
+    function say(msg) {
+      if (!status) return;
+      status.hidden = !msg;
+      status.textContent = msg || '';
+    }
+
+    function cell(text, cls) {
+      var td = document.createElement('td');
+      if (cls) td.className = cls;
+      td.textContent = text;
+      return td;
+    }
+
+    function render() {
+      rows.innerHTML = '';
+      if (!leaders.length) {
+        var tr = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = 5;
+        td.className = 'tbl-empty';
+        td.textContent = 'No momentum leaders came back.';
+        tr.appendChild(td);
+        rows.appendChild(tr);
+        return;
+      }
+      leaders.forEach(function (it) {
+        var tr = document.createElement('tr');
+        var td0 = document.createElement('td');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = it.ticker;
+        cb.setAttribute('aria-label', 'Select ' + it.ticker);
+        if (tracked[it.ticker]) {
+          cb.disabled = true;
+          cb.title = 'Already tracked';
+        } else {
+          cb.checked = true;
+        }
+        td0.appendChild(cb);
+        tr.appendChild(td0);
+        tr.appendChild(cell(it.ticker, 'strong'));
+        var ret = Number(it.return_12_1m);
+        tr.appendChild(cell((ret > 0 ? '+' : '') + ret.toFixed(2) + '%',
+                           'num ' + (ret >= 0 ? 'up' : 'down')));
+        tr.appendChild(cell('$' + Number(it.price_1m).toFixed(2), 'num'));
+        tr.appendChild(cell(Number(it.volume).toLocaleString('en-US'), 'num'));
+        rows.appendChild(tr);
+      });
+    }
+
+    btn.addEventListener('click', function () {
+      var label = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Scanning…';
+      say('Scanning the market — two grouped-daily calls.');
+      fetch(btn.getAttribute('data-discover') + '?limit=25', {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin'
+      }).then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok || !data || data.success === false) {
+            throw new Error((data && (data.error || data.message)) || 'HTTP ' + res.status);
+          }
+          return data;
+        });
+      }).then(function (data) {
+        leaders = data.top_gainers || [];
+        render();
+        if (panel) panel.hidden = false;
+        say(leaders.length + ' leader' + (leaders.length === 1 ? '' : 's') +
+            ' found. Nothing is added until you press Add selected.');
+        if (panel && panel.scrollIntoView) panel.scrollIntoView({ block: 'nearest' });
+      }).catch(function (err) {
+        say(err.message);
+      }).then(function () {
+        btn.disabled = false;
+        btn.innerHTML = label;
+      });
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        if (panel) panel.hidden = true;
+        say('');
+      });
+    }
+
+    if (addBtn) {
+      addBtn.addEventListener('click', function () {
+        var picked = Array.prototype.slice.call(
+          rows.querySelectorAll('input[type="checkbox"]:checked')
+        ).map(function (cb) { return cb.value; });
+        if (!picked.length) { say('Pick at least one ticker first.'); return; }
+        if (!addForm) { say('No add endpoint on this page.'); return; }
+        var label = addBtn.textContent;
+        addBtn.disabled = true;
+        addBtn.textContent = 'Adding…';
+        say('Adding ' + picked.length + ' ticker' + (picked.length === 1 ? '' : 's') + '…');
+        var body = new URLSearchParams();
+        body.append('tickers', picked.join(','));
+        post(addForm.action, body.toString()).then(function (data) {
+          flash(data && data.message);
+          location.reload();
+        }).catch(function (err) {
+          addBtn.disabled = false;
+          addBtn.textContent = label;
+          say(err.message);
+        });
+      });
+    }
+  })();
 
   /* ---- 4e. switches ----------------------------------------------------- */
   Array.prototype.forEach.call(document.querySelectorAll('[data-switch]'), function (btn) {
@@ -754,13 +928,17 @@ window.fmtPct = function (v, dp) {
     function render(r) {
       set('r-equity', money(r.final_equity));
       set('r-return', pct(r.total_return_pct) + ' · ' + money(r.total_return_usd));
-      set('r-cagr', pct(r.cagr_pct));
+      /* a stored run keeps no Sharpe/Sortino, so print a dash instead of 0.00 */
+      set('r-cagr', r.cagr_pct == null ? '—' : pct(r.cagr_pct));
       set('r-alpha', 'alpha ' + pct(r.alpha_pct) + ' vs SPY');
-      set('r-sharpe', Number(r.sharpe).toFixed(2));
-      set('r-sortino', 'sortino ' + Number(r.sortino_ratio).toFixed(2));
+      set('r-sharpe', r.sharpe == null ? '—' : Number(r.sharpe).toFixed(2));
+      set('r-sortino', 'sortino ' + (r.sortino_ratio == null ? '—' : Number(r.sortino_ratio).toFixed(2)));
       set('r-dd', pct(-Math.abs(r.max_drawdown_pct)));
       set('r-winrate', 'win rate ' + Number(r.win_rate_pct).toFixed(1) + '%');
-      if (sub) sub.textContent = r.duration_days + ' sessions · ' + r.end_date;
+      if (sub) {
+        sub.textContent = (r.name ? r.name + ' · ' : '') +
+          r.duration_days + ' sessions · ' + r.end_date;
+      }
       if (chip) chip.textContent = r.total_trades + ' trade' + (r.total_trades === 1 ? '' : 's');
 
       var rows = document.getElementById('r-trades');
@@ -831,6 +1009,67 @@ window.fmtPct = function (v, dp) {
         clearResult('The last run failed \u2014 no result to show.');
       }).then(function () {
         if (submit) { submit.disabled = false; submit.innerHTML = label; }
+      });
+    });
+
+    /* random start date — the server owns the warmup rule, so ask it rather
+       than rolling a date here that has no SMA200 behind it */
+    var rand = form.querySelector('[data-random-date]');
+    if (rand) {
+      rand.addEventListener('click', function () {
+        var label = rand.innerHTML;
+        rand.disabled = true;
+        fetch(rand.getAttribute('data-random-date') + '?duration=' +
+              encodeURIComponent(form.duration_days.value || '60'), {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          credentials: 'same-origin'
+        }).then(function (res) {
+          return res.json().then(function (data) {
+            if (!res.ok || !data || data.success === false) {
+              throw new Error((data && (data.error || data.message)) || 'HTTP ' + res.status);
+            }
+            return data;
+          });
+        }).then(function (data) {
+          form.start_date.value = data.random_date;
+          if (status) {
+            status.hidden = false;
+            status.textContent = 'Start date set to ' + data.random_date + '.';
+          }
+        }).catch(function (err) {
+          if (status) { status.hidden = false; status.textContent = err.message; }
+        }).then(function () {
+          rand.disabled = false;
+          rand.innerHTML = label;
+        });
+      });
+    }
+
+    /* reopen a stored run in the result panel */
+    Array.prototype.forEach.call(document.querySelectorAll('[data-open-run]'), function (b) {
+      b.addEventListener('click', function () {
+        var label = b.textContent;
+        b.disabled = true;
+        b.textContent = 'Loading…';
+        fetch(b.getAttribute('data-open-run'), {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          credentials: 'same-origin'
+        }).then(function (res) {
+          return res.json().then(function (data) {
+            if (!res.ok || !data || data.success === false) {
+              throw new Error((data && (data.error || data.message)) || 'HTTP ' + res.status);
+            }
+            return data;
+          });
+        }).then(function (data) {
+          render(data.result);
+          if (box && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+        }).catch(function (err) {
+          if (status) { status.hidden = false; status.textContent = err.message; }
+        }).then(function () {
+          b.disabled = false;
+          b.textContent = label;
+        });
       });
     });
   })();

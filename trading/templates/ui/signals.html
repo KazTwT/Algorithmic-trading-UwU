@@ -6,6 +6,11 @@
     <section class="panel span12">
       <div class="card-body">
         <div class="toolbar">
+          <div class="search">
+            <svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+            <input class="input" type="search" placeholder="Search ticker"
+                   aria-label="Search pending signals" data-filter="signals">
+          </div>
           <div class="seg" role="group" aria-label="Filter signals" data-filter-group="signals">
             <button type="button" class="on" data-filter-value="all">All {{ pending_count }}</button>
             <button type="button" data-filter-value="buy">Buy {{ buy_count }}</button>
@@ -24,20 +29,45 @@
             Generate signals
           </button>
         </div>
+        <div class="toolbar" style="margin-bottom:0">
+          {% if current_account %}
+          <button type="button" class="btn btn-ghost"
+                  data-post="{% url 'trading:execute_all_signals' %}"
+                  data-post-body="portfolio_id={{ current_account.id }}"
+                  data-confirm="Execute all {{ buy_total }} pending BUY signal{{ buy_total|pluralize }} in {{ current_account.name }}? This places orders now."
+                  {% if not buy_total %}disabled{% endif %}>Execute all buys</button>
+          <button type="button" class="btn btn-ghost"
+                  data-post="{% url 'trading:execute_all_sells' %}"
+                  data-post-body="portfolio_id={{ current_account.id }}"
+                  data-confirm="Execute all {{ sell_total }} pending SELL signal{{ sell_total|pluralize }} in {{ current_account.name }}? This places orders now."
+                  {% if not sell_total %}disabled{% endif %}>Execute all sells</button>
+          <button type="button" class="btn btn-ghost"
+                  data-post="{% url 'trading:execute_all_rebalance' %}"
+                  data-post-body="portfolio_id={{ current_account.id }}"
+                  data-confirm="Rebalance {{ current_account.name }}? Sells run first ({{ sell_total }} pending), then buys ({{ buy_total }} pending). This places orders now."
+                  {% if not buy_total and not sell_total %}disabled{% endif %}>Rebalance book</button>
+          {% endif %}
+          <div class="spacer"></div>
+          <button type="button" class="btn btn-ghost"
+                  data-post="{% url 'trading:delete_pending_signals' %}"
+                  data-confirm="Delete all {{ pending_total }} pending signal{{ pending_total|pluralize }}? Executed signals are kept."
+                  {% if not pending_total %}disabled{% endif %}>Clear pending</button>
+        </div>
+        <p class="card-sub" data-flash role="status" hidden style="color:var(--pos);margin-top:10px"></p>
         <p class="card-sub">A signal is a proposal, not an order. Nothing reaches the broker
           until it is executed — by hand here, or by the autotrader when auto-trading is on.</p>
       </div>
     </section>
 
     <!-- ===== pending ===== -->
-    <section class="panel span8">
+    <section class="panel span8" id="pending">
       <div class="card-body">
         <div class="card-head">
           <div>
             <div class="card-title">Pending</div>
             <div class="card-sub">Newest first · {{ buy_count }} buy, {{ sell_count }} sell</div>
           </div>
-          <span class="chip">{{ pending_count }} open</span>
+          <span class="chip">{{ pending_total }} open</span>
         </div>
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
@@ -71,6 +101,10 @@
             </tbody>
           </table>
         </div>
+        {% if pending_more %}
+        <p class="note" style="margin-top:10px">Showing {{ pending_count }} of {{ pending_total }} pending.
+          <a href="{{ pending_more_url }}#pending">Show {{ pending_more }} more</a></p>
+        {% endif %}
       </div>
     </section>
 
@@ -105,14 +139,14 @@
     </section>
 
     <!-- ===== executed ===== -->
-    <section class="panel span12">
+    <section class="panel span12" id="executed">
       <div class="card-body">
         <div class="card-head">
           <div>
             <div class="card-title">Executed</div>
             <div class="card-sub">Signals that already became orders</div>
           </div>
-          <span class="chip">{{ executed|length }} recent</span>
+          <span class="chip">{{ executed_total }} total</span>
         </div>
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
@@ -136,6 +170,10 @@
             </tbody>
           </table>
         </div>
+        {% if executed_more %}
+        <p class="note" style="margin-top:10px">Showing the {{ executed_count }} most recent of {{ executed_total }}.
+          <a href="{{ executed_more_url }}#executed">Show {{ executed_more }} more</a></p>
+        {% endif %}
       </div>
     </section>
 {% endblock %}

@@ -37,6 +37,11 @@ urlpatterns = [
     path("universe/", ui_views.universe, name="universe"),
     path("how/", ui_views.how, name="how"),
     path("simulator/", ui_views.simulator, name="simulator"),
+    path(
+        "simulator/runs/<int:run_id>/",
+        ui_views.simulator_run,
+        name="simulator_run",
+    ),
     path("settings/", ui_views.settings, name="settings"),
     path("prefs/", ui_views.prefs, name="prefs"),
 ]

@@ -26,8 +26,60 @@
         </div>
         <p class="card-sub">Only active tickers are eligible for a signal. A stale price is not
           fatal — the engine refuses to size a position on it, so the name is skipped that cycle.</p>
+        <p class="card-sub" data-flash role="status" hidden style="color:var(--pos);margin-top:8px"></p>
       </div>
     </section>
+
+    <!-- ===== add / discover ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <form class="toolbar" data-post-form action="{{ add_url }}" method="post"
+              style="margin-bottom:0">
+          {% csrf_token %}
+          <input class="input" type="text" name="tickers" autocomplete="off" required
+                 style="flex:1;min-width:220px"
+                 placeholder="Add tickers — NVDA, MSFT, PLTR"
+                 aria-label="Tickers to add to the universe">
+          <button type="submit" class="btn btn-ghost">Add tickers</button>
+          <button type="button" class="btn btn-ghost" data-discover="{{ discover_url }}">
+            <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+            Discover leaders
+          </button>
+          <p class="note" data-post-status role="status" hidden style="margin:0"></p>
+        </form>
+        <p class="card-sub" style="margin-top:10px">Adding a ticker downloads its stored price
+          history; up to 50 symbols per request, comma or space separated.</p>
+      </div>
+    </section>
+
+    <!-- ===== discover results ===== -->
+    <section class="panel span12" id="discover-panel" hidden>
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Momentum leaders</div>
+            <div class="card-sub">Top names by 12-month return, last month skipped — nothing is
+              added until you pick them</div>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-close-discover>Close</button>
+            <button type="button" class="btn btn-primary btn-sm" id="discover-add">Add selected</button>
+          </div>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th></th><th>Ticker</th><th class="num">12-1 return</th>
+              <th class="num">Price</th><th class="num">Volume</th>
+            </tr></thead>
+            <tbody id="discover-rows"></tbody>
+          </table>
+        </div>
+        <p class="note" id="discover-status" role="status" hidden style="margin-top:10px"></p>
+      </div>
+    </section>
+
+    {{ tracked_tickers|json_script:"tracked-tickers" }}
 
     <!-- ===== table ===== -->
     <section class="panel span8">
@@ -68,6 +120,13 @@
                             data-confirm="{% if r.is_active %}Deactivate{% else %}Activate{% endif %} {{ r.ticker }}?">
                       {% if r.is_active %}Disable{% else %}Enable{% endif %}
                     </button>
+                    {% if r.locked %}
+                    <span class="badge" title="Locked Strategy V10.1 asset — it cannot be removed">Locked</span>
+                    {% else %}
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            data-post="{{ r.delete_url }}"
+                            data-confirm="Remove {{ r.ticker }} from the universe? If it has ledger rows or stored price history it is paused instead of deleted.">Remove</button>
+                    {% endif %}
                   </div>
                 </td>
               </tr>
