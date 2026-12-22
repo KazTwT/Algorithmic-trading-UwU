@@ -7,7 +7,8 @@
       <div class="card-body">
         <div class="toolbar">
           <span class="badge badge-warn badge-dot">Developer tool</span>
-          <p class="card-sub" style="margin:0">Replays Strategy V10.1 over stored price history.
+          <p class="card-sub" style="margin:0"><b>V10.1 simulator</b> — replays Strategy V10.1 over stored price history.
+            {% if is_v8 %}The live book is on {{ strategy_label }}; V8 replay is not available here.{% endif %}
             It never touches an account, never places an order and never writes a position.</p>
           <div class="spacer"></div>
           <span class="chip">{{ run_count }} saved run{{ run_count|pluralize }}</span>

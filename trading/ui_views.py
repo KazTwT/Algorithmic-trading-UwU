@@ -1806,15 +1806,25 @@ def how(request):
 def simulator(request):
     settings_obj = SystemSettings.get_settings()
     runs = list(SimulationRun.objects.order_by("-created_at")[:25])
+    # The simulator only replays V10.1; say so instead of implying it follows
+    # whichever engine the live book is on.
+    is_v8 = (settings_obj.strategy or "").lower() == "v8"
     shell = _shell(
         request,
         page="simulator",
         title="Simulator",
-        chip="backtest · replay",
+        chip="V10.1 simulator · replay",
         statusbar_left=f"<b>{len(runs)}</b> saved run{'s' if len(runs) != 1 else ''}",
-        statusbar_right="Replays stored price history",
+        statusbar_right="V10.1 replay · stored price history",
     )
-    shell.update({"runs": runs, "run_count": len(runs)})
+    shell.update(
+        {
+            "runs": runs,
+            "run_count": len(runs),
+            "is_v8": is_v8,
+            "strategy_label": _strategy_label(settings_obj.strategy),
+        }
+    )
     from .views import _v10_sim_bounds
 
     bounds = _v10_sim_bounds()
@@ -1850,5 +1860,11 @@ def settings(request):
         ),
         statusbar_right=f"Updated <b>{format_et(settings_obj.updated_at, '%d %b %H:%M')}</b>",
     )
-    shell.update({"settings": settings_obj, "execution_mode_label": mode_label})
+    shell.update(
+        {
+            "settings": settings_obj,
+            "execution_mode_label": mode_label,
+            "strategy_label": _strategy_label(settings_obj.strategy),
+        }
+    )
     return render(request, "ui/settings.html", shell)
