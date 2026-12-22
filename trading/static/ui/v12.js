@@ -213,6 +213,7 @@ window.EquityChart = function (opts) {
     /* month labels */
     var seen = {};
     DATES.forEach(function (dt, i) {
+      if (!dt) return;
       var m = dt.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
       if (seen[m]) return;
       seen[m] = 1;
@@ -327,6 +328,14 @@ window.fmtPct = function (v, dp) {
     });
   }
 
+  /* data-dates carries YYYY-MM-DD, but a full ISO timestamp (the account
+     detail chart used to send one) must not get a second T00:00:00Z glued on
+     — that produced Invalid Date and a single "Invalid Date" x-label. */
+  function parseDate(s) {
+    var d = new Date(s.indexOf('T') === -1 ? s + 'T00:00:00Z' : s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
   /* ---- 4a. equity chart ------------------------------------------------- */
   Array.prototype.forEach.call(document.querySelectorAll('[data-chart]'), function (el) {
     var raw = (el.getAttribute('data-values') || '').split(',');
@@ -334,7 +343,7 @@ window.fmtPct = function (v, dp) {
     raw.forEach(function (s) { var n = parseFloat(s); if (isFinite(n)) vals.push(n); });
     if (vals.length < 2) return;
     var dates = (el.getAttribute('data-dates') || '').split(',').map(function (s) {
-      return s ? new Date(s + 'T00:00:00Z') : null;
+      return s ? parseDate(s) : null;
     });
     var base = parseFloat(el.getAttribute('data-base'));
     var chart = window.EquityChart({
@@ -759,7 +768,7 @@ window.fmtPct = function (v, dp) {
           chart: host,
           svg: host.querySelector('svg'),
           values: curve.map(function (p) { return Number(p.equity); }),
-          dates: curve.map(function (p) { return new Date(p.date + 'T00:00:00Z'); }),
+          dates: curve.map(function (p) { return parseDate(String(p.date)); }),
           base: Number(r.initial_capital)
         });
       }

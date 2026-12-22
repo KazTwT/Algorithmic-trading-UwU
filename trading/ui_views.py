@@ -408,6 +408,23 @@ def prefs(request):
 _EQUITY_SERIES_LIMIT = 252
 
 
+def _iso_dates(dates):
+    """Date-only ISO strings for the chart's ``data-dates`` attribute.
+
+    ``_equity_series`` returns ``EquitySnapshot.timestamp`` datetimes when the
+    book has snapshots and ``PerformanceMetric.date`` dates otherwise.  The
+    chart script appends ``T00:00:00Z`` to whatever it gets, so a full
+    timestamp became ``...T20:00:00+00:00T00:00:00Z`` and the x-axis rendered
+    ``Invalid Date``.  Normalise to ``YYYY-MM-DD`` here.
+    """
+    out = []
+    for d in dates:
+        if hasattr(d, "date") and callable(d.date):
+            d = d.date()
+        out.append(d.isoformat() if hasattr(d, "isoformat") else str(d))
+    return out
+
+
 def _equity_series(portfolio, limit: int = _EQUITY_SERIES_LIMIT):
     """Real equity history for the hero chart, oldest first.
 
@@ -919,7 +936,7 @@ def desk(request):
             "equity_up": change >= 0,
             "equity_base": base,
             "equity_values": values,
-            "equity_dates": [d.isoformat() if hasattr(d, "isoformat") else str(d) for d in dates],
+            "equity_dates": _iso_dates(dates),
             "equity_empty": not values,
             "equity_n": len(values),
             "equity_today": money(equity_today) if equity_today is not None else "\u2014",
@@ -1317,7 +1334,7 @@ def account(request, portfolio_id: int):
             "equity_up": change >= 0,
             "equity_base": float(initial),
             "equity_values": values,
-            "equity_dates": [d.isoformat() if hasattr(d, "isoformat") else str(d) for d in dates],
+            "equity_dates": _iso_dates(dates),
             "equity_empty": not values,
             "annualised": pct(annualised, signed=False) if perf_ok else "\u2014",
             "max_dd": pct(max_dd) if perf_ok else "\u2014",
