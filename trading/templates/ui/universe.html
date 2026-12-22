@@ -15,6 +15,7 @@
             <button type="button" class="on" data-filter-value="all">All {{ row_count }}</button>
             <button type="button" data-filter-value="active">Active {{ active_count }}</button>
             <button type="button" data-filter-value="stale">Stale {{ stale_count }}</button>
+            <button type="button" data-filter-value="inactive">Inactive {{ inactive_count }}</button>
           </div>
           <div class="spacer"></div>
           <button type="button" class="btn btn-ghost"
@@ -34,7 +35,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">Tracked tickers</div>
-            <div class="card-sub">{{ active_count }} active · {{ stale_count }} stale</div>
+            <div class="card-sub">{{ active_count }} active · {{ stale_count }} stale · {{ inactive_count }} inactive</div>
           </div>
           <span class="chip">{{ row_count }} total</span>
         </div>
@@ -47,15 +48,15 @@
             <tbody>
               {% for r in rows %}
               <tr data-card data-name="{{ r.ticker|lower }} {{ r.name|lower }} {{ r.sector|lower }}"
-                  data-state="{% if r.stale %}stale{% elif r.is_active %}active{% else %}inactive{% endif %}">
+                  data-state="{{ r.state }}">
                 <td class="strong">{{ r.ticker }}</td>
                 <td class="mute">{{ r.name|truncatechars:30 }}</td>
                 <td class="mute">{{ r.sector }}</td>
                 <td class="num">{{ r.close }}</td>
                 <td class="mute">{{ r.as_of|default:"never" }}</td>
                 <td>
-                  {% if not r.is_active %}<span class="badge">Inactive</span>
-                  {% elif r.stale %}<span class="badge badge-warn badge-dot">Stale</span>
+                  {% if r.state == "inactive" %}<span class="badge">Inactive</span>
+                  {% elif r.state == "stale" %}<span class="badge badge-warn badge-dot">Stale</span>
                   {% else %}<span class="badge badge-pos badge-dot">Active</span>{% endif %}
                 </td>
                 <td class="num">

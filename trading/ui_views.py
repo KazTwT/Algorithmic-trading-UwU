@@ -1455,6 +1455,18 @@ def universe(request):
     rows = []
     for stock in stocks:
         row = closes.get(stock.id)
+        stale = (row["date"] < timezone.now().date() - timedelta(days=4)) if row else True
+        # One state per ticker, shared by the badge, the data-state filter and
+        # the chip counts.  They used to disagree: the badge said Inactive for
+        # a stale inactive name while data-state said stale, and the chips
+        # counted is_active and stale independently so they summed past the
+        # total.
+        if not stock.is_active:
+            state = "inactive"
+        elif stale:
+            state = "stale"
+        else:
+            state = "active"
         rows.append(
             {
                 "id": stock.id,
@@ -1464,9 +1476,14 @@ def universe(request):
                 "is_active": stock.is_active,
                 "close": money(row["close"]) if row else "—",
                 "as_of": row["date"].isoformat() if row else None,
-                "stale": (row["date"] < timezone.now().date() - timedelta(days=4)) if row else True,
+                "stale": stale,
+                "state": state,
             }
         )
+
+    counts = {"active": 0, "stale": 0, "inactive": 0}
+    for r in rows:
+        counts[r["state"]] += 1
 
     shell = _shell(
         request,
@@ -1474,8 +1491,9 @@ def universe(request):
         title="Universe",
         chip=f"{len(rows)} tickers · {_strategy_label(settings_obj.strategy)}",
         statusbar_left=(
-            f"<b>{sum(1 for r in rows if r['is_active'])}</b> active · "
-            f"<b>{sum(1 for r in rows if r['stale'])}</b> stale"
+            f"<b>{counts['active']}</b> active · "
+            f"<b>{counts['stale']}</b> stale · "
+            f"<b>{counts['inactive']}</b> inactive"
         ),
         statusbar_right=f"<b>{len(rows)}</b> tracked",
     )
@@ -1483,8 +1501,9 @@ def universe(request):
         {
             "rows": rows,
             "row_count": len(rows),
-            "active_count": sum(1 for r in rows if r["is_active"]),
-            "stale_count": sum(1 for r in rows if r["stale"]),
+            "active_count": counts["active"],
+            "stale_count": counts["stale"],
+            "inactive_count": counts["inactive"],
         }
     )
     return render(request, "ui/universe.html", shell)
