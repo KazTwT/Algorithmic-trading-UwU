@@ -48,18 +48,25 @@
           </div>
         </div>
         <div class="seg" role="tablist" aria-label="Chart range">
-          <button role="tab" aria-selected="false" data-range="1M">1M</button>
-          <button role="tab" aria-selected="false" data-range="3M">3M</button>
-          <button role="tab" aria-selected="false" data-range="6M">6M</button>
-          <button role="tab" aria-selected="false" data-range="1Y">1Y</button>
-          <button role="tab" aria-selected="true" class="on" data-range="all">All</button>
+          <button role="tab" aria-selected="false" data-range="1M"{% if equity_n < 2 %} disabled{% endif %}>1M</button>
+          <button role="tab" aria-selected="false" data-range="3M"{% if equity_n < 2 %} disabled{% endif %}>3M</button>
+          <button role="tab" aria-selected="false" data-range="6M"{% if equity_n < 2 %} disabled{% endif %}>6M</button>
+          <button role="tab" aria-selected="false" data-range="1Y"{% if equity_n < 2 %} disabled{% endif %}>1Y</button>
+          <button role="tab" aria-selected="true" class="on" data-range="all"{% if equity_n < 2 %} disabled{% endif %}>All</button>
         </div>
       </div>
 
+      {% if equity_n < 2 %}
+      <div class="chart-empty">
+        <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 4-7 5 5"/></svg>
+        <p>{% if equity_n %}One snapshot so far. The curve appears after the next daily close.{% else %}No equity snapshots yet. The curve appears after the first daily close.{% endif %}</p>
+      </div>
+      {% else %}
       <div class="chart" id="chart">
         <svg id="svg" aria-label="Equity, last {{ equity_n }} sessions" role="img"></svg>
         <div class="tip" id="tip"><span class="t"></span><b></b></div>
       </div>
+      {% endif %}
     </section>
 
     <!-- ===== position ===== -->
@@ -245,8 +252,8 @@
 {{ equity_base|json_script:"eq-base" }}
 <script>
 /* The hero chart is drawn from the account's own equity history.  With fewer
-   than two points there is no line to draw, so the chart stays empty rather
-   than showing a synthetic curve. */
+   than two points there is no line to draw: the template renders .chart-empty
+   and disables the range tabs, and this script bails before binding them. */
 (() => {
   const read = id => {
     const node = document.getElementById(id);

@@ -16,7 +16,9 @@ import json
 import re
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
+from django.conf import settings as django_settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -177,6 +179,60 @@ class DeskSinceLabelTests(DeskTestCase):
         created = self.portfolio.created_at
         html = self._desk()
         self.assertIn(f"since {created.day} {created.strftime('%b')}", html)
+
+
+class DeskEmptyChartTests(DeskTestCase):
+    """With 0 or 1 equity points there is no line to draw.
+
+    The hero used to render an empty 870x210 ``#chart`` and five live-looking
+    range tabs that did nothing (the script bailed at ``values.length < 2``
+    before binding them).  The template now renders ``.chart-empty`` with a
+    message and disables the tabs; the chart and its handlers only exist when
+    there are at least two points.
+    """
+
+    def test_no_snapshots_renders_the_empty_state(self):
+        html = self._desk()
+        self.assertIn('class="chart-empty"', html)
+        self.assertIn("No equity snapshots yet", html)
+        self.assertNotIn('id="chart"', html)
+        self.assertNotIn('id="svg"', html)
+
+    def test_one_snapshot_renders_the_empty_state(self):
+        self._seed(1)
+        html = self._desk()
+        self.assertIn('class="chart-empty"', html)
+        self.assertIn("One snapshot so far", html)
+        self.assertNotIn('id="chart"', html)
+
+    def test_tabs_are_disabled_without_a_chart(self):
+        for n in (0, 1):
+            if n:
+                self._seed(1)
+            html = self._desk()
+            self.assertEqual(html.count("data-range="), 5)
+            disabled = re.findall(r'data-range="[^"]+"[^>]*\bdisabled\b', html)
+            self.assertEqual(len(disabled), 5, disabled)
+
+    def test_two_points_render_the_chart_and_enable_the_tabs(self):
+        self._seed(2)
+        html = self._desk()
+        self.assertIn('id="chart"', html)
+        self.assertIn('id="svg"', html)
+        self.assertNotIn('class="chart-empty"', html)
+        self.assertEqual(re.findall(r'data-range="[^"]+"[^>]*\bdisabled\b', html), [])
+
+    def test_disabled_tabs_are_styled(self):
+        css = (
+            Path(django_settings.BASE_DIR) / "trading" / "static" / "ui" / "v12.css"
+        ).read_text(encoding="utf-8")
+        self.assertIn(".seg button:disabled{", css)
+
+    def test_script_bails_before_touching_the_chart_or_the_tabs(self):
+        html = self._desk()
+        bail = html.index("if (values.length < 2) return;")
+        self.assertLess(bail, html.index("document.getElementById('chart')"))
+        self.assertLess(bail, html.index("tabs.forEach("))
 
 
 class DeskTooltipClampTests(DeskTestCase):

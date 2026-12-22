@@ -296,6 +296,9 @@ svg{display:block}
   color:var(--t3);transition:background var(--ease),color var(--ease)}
 .seg button:hover{color:var(--t1)}
 .seg button.on{background:var(--panel-3);color:var(--t1)}
+/* a range tab with no series behind it is disabled, not a dead button */
+.seg button:disabled{opacity:.45;cursor:default}
+.seg button:disabled:hover{color:var(--t3)}
 
 .chart{position:relative;margin:16px -24px 0;flex:1;min-height:210px}
 /* the svg is absolutely positioned so it can never feed its own height back into
