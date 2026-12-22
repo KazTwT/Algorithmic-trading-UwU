@@ -1782,7 +1782,13 @@ def simulator(request):
     from .views import _v10_sim_bounds
 
     bounds = _v10_sim_bounds()
-    shell["default_start"] = (bounds["max"] - timedelta(days=90)).isoformat()
+    # The form's default duration is 60 calendar days, so the default start has
+    # to sit 59 days before the last stored bar: the window then ends on
+    # bounds["max"] instead of stopping 30 days short of the newest data.
+    default_start = bounds["max"] - timedelta(days=59)
+    if default_start < bounds["min"]:
+        default_start = bounds["min"]
+    shell["default_start"] = default_start.isoformat()
     shell["bounds"] = bounds
     return render(request, "ui/simulator.html", shell)
 

@@ -34,7 +34,7 @@
                    value="{{ default_start|default:'' }}">
           </label>
           <label class="field">
-            <span class="field-k">Sessions</span>
+            <span class="field-k">Calendar days</span>
             <input class="input" type="number" name="duration_days" min="1" max="3650" step="1" value="60">
           </label>
           <label class="field">
@@ -47,8 +47,9 @@
           </button>
           <p class="note" id="sim-status" style="margin-top:10px" hidden></p>
         </form>
-        <p class="note" style="margin-top:12px">A run reads the stored bars only. If the window
-          reaches past the last stored date it is clipped, not extrapolated.</p>
+        <p class="note" style="margin-top:12px">Data through <b>{{ bounds.max|date:"d M Y" }}</b>
+          (first stored bar {{ bounds.min|date:"d M Y" }}). A run reads the stored bars only.
+          If the window reaches past the last stored date it is clipped, not extrapolated.</p>
       </div>
     </section>
 
