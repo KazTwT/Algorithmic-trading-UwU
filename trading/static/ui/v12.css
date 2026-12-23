@@ -703,11 +703,19 @@ svg{display:block}
   background:rgba(0,0,0,.55)}
 .modal[hidden]{display:none}
 .modal .sheet{width:100%;max-width:460px;background:var(--panel);border:1px solid var(--line-2);
-  border-radius:var(--r-lg);padding:24px;box-shadow:var(--shadow)}
+  border-radius:var(--r-lg);padding:24px;box-shadow:var(--shadow);
+  /* a long list (21 books) must not push the sheet past the viewport: the
+     sheet is capped, the list scrolls, the title and footer stay put */
+  display:flex;flex-direction:column;max-height:calc(100vh - 40px);overflow-y:auto;
+  overscroll-behavior:contain}
+.modal .sheet > .acct-list{overflow-y:auto;min-height:0;overscroll-behavior:contain}
 .modal .sheet h2{font-size:var(--fs-16);font-weight:700;letter-spacing:-.02em}
 .modal .sheet .m-sub{font-size:var(--fs-12);color:var(--t3);margin-top:4px;line-height:1.5}
 .modal .m-body{display:flex;flex-direction:column;gap:14px;margin-top:18px}
-.modal .m-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+.modal .m-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+/* the account list scrolls inside the sheet, so separate it from the footer */
+.modal .sheet > .acct-list + .m-foot{margin-top:14px;padding-top:14px;
+  border-top:1px solid var(--line)}
 
 /* ============ metric list (label/value pairs, no boxes) ============ */
 .metrics{display:flex;flex-direction:column;gap:0;margin-top:4px}
