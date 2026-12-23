@@ -932,6 +932,7 @@ window.fmtPct = function (v, dp) {
       });
 
       var label = submit ? submit.innerHTML : '';
+      saving = true;
       if (submit) { submit.disabled = true; submit.textContent = 'Saving…'; }
 
       /* One request for the whole form.  Rapid fire used to be a second POST
@@ -939,12 +940,16 @@ window.fmtPct = function (v, dp) {
          applied. */
       post(form.action, main.toString())
         .then(function () {
+          leaving = true;
           if (saved) saved.innerHTML = 'Saved <b>just now</b> · applies to the next cycle';
           setTimeout(function () { location.reload(); }, 700);
         })
         .catch(function (err) {
+          saving = false;
+          lastDirty = null;
           if (submit) { submit.disabled = false; submit.innerHTML = label; }
           window.alert('Could not save: ' + err.message);
+          syncDirty();
         });
     });
 
@@ -970,10 +975,78 @@ window.fmtPct = function (v, dp) {
         window.__setDev(prefStart.dev);
       }
     }
+    /* ---- dirty state ---------------------------------------------------
+       Settings is a modal: the X, Cancel and the browser Back button all
+       leave the page, and every one of them used to drop the edits without a
+       word.  Compare the form and the reading preferences against the values
+       the page loaded with, disable Save while nothing changed, and make
+       leaving ask first. */
+    var leaving = false;
+    var saving = false;
+    var lastDirty = null;
+    var savedHtml = saved ? saved.innerHTML : '';
+
+    function prefsDirty() {
+      return (root.getAttribute('data-theme') === 'light' ? 'light' : 'dark') !== prefStart.theme
+        || (root.getAttribute('data-eli5') === 'on') !== prefStart.eli5
+        || (root.getAttribute('data-dev') !== 'off') !== prefStart.dev;
+    }
+
+    function isDirty() {
+      if (prefsDirty()) return true;
+      var now = snapshot();
+      return Object.keys(initial).some(function (name) {
+        return (initial[name] || '') !== (now[name] || '');
+      });
+    }
+
+    function syncDirty() {
+      if (leaving || saving) return;
+      var dirty = isDirty();
+      if (dirty === lastDirty) return;
+      lastDirty = dirty;
+      if (submit) submit.disabled = !dirty;
+      if (saved) {
+        saved.innerHTML = dirty
+          ? 'Unsaved changes · <b>Save changes</b> to apply'
+          : savedHtml;
+        saved.classList.toggle('dirty', dirty);
+      }
+    }
+
+    function confirmLeave() {
+      if (leaving || !isDirty()) return true;
+      return window.confirm(
+        'Discard unsaved changes?\n\nYour edits to Settings have not been saved.'
+      );
+    }
+
+    form.addEventListener('input', syncDirty);
+    form.addEventListener('change', syncDirty);
+    form.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('[data-switch]')) syncDirty();
+    });
+
     Array.prototype.forEach.call(
       document.querySelectorAll('[data-cancel-settings]'),
-      function (el) { el.addEventListener('click', revertPrefs); }
+      function (el) {
+        el.addEventListener('click', function (e) {
+          if (!confirmLeave()) { e.preventDefault(); return; }
+          revertPrefs();
+        });
+      }
     );
+
+    /* Browser Back and tab close ask the same question in the browser's own
+       dialog.  Skipped once the save has gone through, so the reload after a
+       successful save is not blocked. */
+    window.addEventListener('beforeunload', function (e) {
+      if (leaving || !isDirty()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+
+    syncDirty();
   })();
 
   /* ---- 4g2. fields the current mode ignores ----------------------------- */

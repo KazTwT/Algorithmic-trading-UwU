@@ -988,6 +988,7 @@ html[data-ovl="on"] body{overflow:hidden}
 }
 .ovl-foot .saved{font-size:var(--fs-12);color:var(--t3)}
 .ovl-foot .saved b{color:var(--t2);font-weight:600}
+.ovl-foot .saved.dirty,.ovl-foot .saved.dirty b{color:var(--warn)}
 .ovl-foot .ovl-note{font-size:var(--fs-11);color:var(--t3)}
 .ovl-foot .sp{flex:1}
 /* closing: the same two animations run backwards, so the sheet leaves the way it
