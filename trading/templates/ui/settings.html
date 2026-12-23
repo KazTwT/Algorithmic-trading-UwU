@@ -71,8 +71,8 @@
           <div class="row">
             <div class="row-main">
               <div class="row-t">Evaluation interval</div>
-              <div class="row-s">Minutes between cycles. Below one minute switches the engine into
-                rapid-fire mode automatically.</div>
+              <div class="row-s">Minutes between cycles (1–1440). For sub-minute cadence,
+                turn on Rapid fire below and set its interval in seconds.</div>
             </div>
             <input class="input" type="number" min="1" max="1440" step="1"
                    name="execution_interval_minutes" value="{{ settings.execution_interval_minutes }}"
