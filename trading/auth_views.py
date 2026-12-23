@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 
@@ -108,8 +110,38 @@ def _reserve_attempt(key: str) -> int:
     )
 
 
+class InstrumentAuthenticationForm(AuthenticationForm):
+    """The stock form with the v12 input class on both fields.
+
+    ``AuthenticationForm`` renders bare ``<input>`` elements; the shell styles
+    every control through ``.input``, so without this the login card would be
+    the one page in the product with unstyled fields.
+    """
+
+    def __init__(self, request=None, *args, **kwargs):
+        super().__init__(request, *args, **kwargs)
+        for name in ("username", "password"):
+            self.fields[name].widget.attrs["class"] = "input"
+
+
 class ThrottledLoginView(LoginView):
     template_name = "registration/login.html"
+    authentication_form = InstrumentAuthenticationForm
+    # An operator who is already signed in gets sent on instead of being shown
+    # a form that would immediately be discarded.
+    redirect_authenticated_user = True
+
+    def get_success_url(self):
+        """Never redirect back to the login page itself.
+
+        ``redirect_authenticated_user`` raises ValueError when the resolved
+        target equals the current path, and a stale ``?next=/accounts/login/``
+        bookmark is exactly that.  Fall back to the default landing page.
+        """
+        url = super().get_success_url()
+        if urlsplit(url).path.rstrip("/") == self.request.path.rstrip("/"):
+            return self.get_default_redirect_url()
+        return url
 
     def post(self, request, *args, **kwargs):
         account_key = _account_key(request)

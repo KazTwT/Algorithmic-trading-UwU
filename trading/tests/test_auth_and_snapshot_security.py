@@ -55,7 +55,9 @@ class AnonymousAccessTests(TestCase):
     def test_login_page_renders(self):
         response = self.anonymous.get("/accounts/login/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Sign in to QuantTrader")
+        # UI-C8: the form wears the Instrument shell, not the old QuantTrader one.
+        self.assertContains(response, "Sign in")
+        self.assertContains(response, "Instrument")
 
     def test_authenticated_operator_can_open_the_dashboard(self):
         operator = get_user_model().objects.create_user(
