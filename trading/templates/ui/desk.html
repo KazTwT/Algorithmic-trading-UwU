@@ -73,7 +73,7 @@
     <section class="panel pos span4">
       <div class="pos-head">
         <div class="lbl">Position</div>
-        <span class="chip">{% if position_count %}1 of {{ position_count }}{% else %}0 of 0{% endif %}</span>
+        <span class="chip">{% if position_count %}{{ position_count }} holding{{ position_count|pluralize }}{% else %}0 holdings{% endif %}</span>
       </div>
 
       <div class="pos-id">
@@ -99,6 +99,21 @@
         </svg>
         <div class="txt"><b>{{ top_weight }}%</b>of account equity · {{ gross }}× gross</div>
       </div>
+
+      {% if other_positions %}
+      <ul class="pos-rest" aria-label="Other holdings">
+        {% for p in other_positions %}
+        <li>
+          <span class="tk2">{{ p.ticker }}</span>
+          <span class="v">{{ p.value }}</span>
+          <span class="pnl{% if p.up %} up{% endif %}">{{ p.pnl }} <i>{{ p.pnl_pct }}</i></span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if position_count > 1 %}
+      <a class="pos-all" href="{{ account_url }}?tab=holdings">View all {{ position_count }} holdings</a>
+      {% endif %}
 
       <button class="sell"{% if not top_position %} disabled{% else %} data-post="{% url 'trading:liquidate_all_positions' main_portfolio.pk %}" data-confirm="Liquidate the whole book — all {{ position_count }} position{{ position_count|pluralize }}? This submits market sells for every holding."{% endif %}>{% if top_position %}Liquidate book{% else %}Nothing to sell{% endif %}</button>
     </section>

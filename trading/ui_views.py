@@ -956,6 +956,22 @@ def desk(request):
         else "\u2014"
     )
 
+    # The card shows the lead holding in full; the rest of the book is a
+    # compact list under it so a 4-name V8 book is visible without leaving
+    # the page.  ``positions`` is already sorted by value, largest first.
+    other_positions = []
+    for pos in positions[1:]:
+        pnl = pos.unrealized_pnl or Decimal("0")
+        other_positions.append(
+            {
+                "ticker": pos.stock.ticker,
+                "value": money(pos.current_value),
+                "pnl": money(pnl),
+                "pnl_pct": pct(pos.unrealized_pnl_percent),
+                "up": pnl >= 0,
+            }
+        )
+
     # --- open order rows -----------------------------------------------------
     order_rows = []
     for order in ctx["open_orders"]:
@@ -1019,6 +1035,7 @@ def desk(request):
             "top_pnl_up": top_pnl_up,
             "top_shares": top_shares,
             "top_last": top_last,
+            "other_positions": other_positions,
             "order_rows": order_rows,
             "account_url": account_url,
             "top_weight": f"{top_weight:.1f}" if top_weight is not None else "0.0",
