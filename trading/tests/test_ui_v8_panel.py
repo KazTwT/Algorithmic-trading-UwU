@@ -10,13 +10,26 @@ fraction rendered as a percentage.
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.urls import reverse
 
+from portfolio.models import Portfolio
 from trading.models import SystemSettings
 from trading.tests.support import AuthenticatedTestCase
+
+
+def _make_portfolio():
+    """The desk only renders its dashboard when the operator owns a book."""
+    return Portfolio.objects.create(
+        name="Desk Book",
+        initial_cash=Decimal("100000.00"),
+        current_cash=Decimal("100000.00"),
+        total_value=Decimal("100000.00"),
+        is_active=True,
+    )
 
 
 def _v8_payload():
@@ -97,6 +110,7 @@ class _RegimeStubMixin:
 
 class V8PanelTests(_RegimeStubMixin, AuthenticatedTestCase):
     def setUp(self):
+        _make_portfolio()
         settings_obj = SystemSettings.get_settings()
         settings_obj.strategy = "v8"
         settings_obj.save(update_fields=["strategy"])
@@ -161,6 +175,7 @@ class V8PanelTests(_RegimeStubMixin, AuthenticatedTestCase):
 
 class V10LadderTests(_RegimeStubMixin, AuthenticatedTestCase):
     def setUp(self):
+        _make_portfolio()
         settings_obj = SystemSettings.get_settings()
         settings_obj.strategy = "v10.1"
         settings_obj.save(update_fields=["strategy"])
@@ -184,6 +199,7 @@ class V10LadderTests(_RegimeStubMixin, AuthenticatedTestCase):
 
 class ReentryBufferFormatTests(AuthenticatedTestCase):
     def test_reentry_buffer_fraction_is_rendered_as_a_percentage(self):
+        _make_portfolio()
         decision = SimpleNamespace(
             as_of=date(2026, 12, 18),
             targets=[],

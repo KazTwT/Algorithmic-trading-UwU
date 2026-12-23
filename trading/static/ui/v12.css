@@ -607,7 +607,7 @@ html[data-theme="light"] .gtick span{color:var(--t2)}
 /* ============ forms ============ */
 .field{display:flex;flex-direction:column;gap:6px}
 .field > label,.field > .fl{font-size:var(--fs-12);font-weight:600;color:var(--t2)}
-.field .hint{font-size:var(--fs-11);color:var(--t3);line-height:1.45}
+.field .hint{font-size:var(--fs-11);font-weight:400;color:var(--t3);line-height:1.45}
 .input,.select{height:34px;padding:0 11px;border-radius:var(--r-sm);background:var(--panel-2);
   border:1px solid var(--line);color:var(--t1);font-size:var(--fs-13);width:100%;
   font-family:inherit;transition:border-color var(--ease),background var(--ease)}
@@ -701,6 +701,7 @@ html[data-theme="light"] .gtick span{color:var(--t2)}
   stroke-linecap:round;stroke-linejoin:round}
 .empty .e-t{font-size:var(--fs-13);font-weight:600;color:var(--t2)}
 .empty .e-s{font-size:var(--fs-12);max-width:36ch;line-height:1.5}
+.empty .e-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
 
 /* ============ modal ============ */
 .modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;
@@ -718,6 +719,9 @@ html.modal-open,html.modal-open body{overflow:hidden}
 .modal .sheet h2{font-size:var(--fs-16);font-weight:700;letter-spacing:-.02em}
 .modal .sheet .m-sub{font-size:var(--fs-12);color:var(--t3);margin-top:4px;line-height:1.5}
 .modal .m-body{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+/* the New account sheet stacks two ways in: a broker link and a paper book.
+   The rule keeps the paper fields from reading as part of the broker button. */
+.modal .m-body > form + form{padding-top:14px;border-top:1px solid var(--line)}
 .modal .m-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 /* the account list scrolls inside the sheet, so separate it from the footer */
 .modal .sheet > .acct-list + .m-foot{margin-top:14px;padding-top:14px;

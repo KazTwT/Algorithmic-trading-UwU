@@ -951,6 +951,12 @@ def desk(request):
             else f"Next evaluation <b>{shell_decision_time()}</b>"
         ),
     )
+    # With no books the dashboard is not rendered at all (desk.html shows the
+    # onboarding panel), so the chrome must not claim a paper book is running.
+    if not shell["account_count"]:
+        shell["chip"] = "No accounts yet"
+        shell["statusbar_left"] = "No accounts yet · create a paper book to start"
+        shell["statusbar_right"] = "No evaluation scheduled"
     # --- figures the KPI cards and the hero need as (number, unit) pairs ------
     annualised_text = pct(annualised, signed=False) if perf_ok else "\u2014"
     max_dd_text = pct(max_dd) if perf_ok else "\u2014"

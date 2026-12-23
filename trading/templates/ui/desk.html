@@ -10,6 +10,24 @@
     </section>
     {% endif %}
 
+    {% if not account_count %}
+    <!-- ===== empty desk =====
+         With no books there is nothing to chart: the dashboard would show a
+         $0.00 equity, a blank position card and a regime panel for an account
+         that does not exist.  Offer the one action that fixes it instead. -->
+    <section class="panel span12">
+      <div class="empty">
+        <span class="e-ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 7h18v12H3z"/><path d="M3 7l2-3h14l2 3"/><path d="M12 11v4"/><path d="M10 13h4"/></svg></span>
+        <p class="e-t">No accounts yet</p>
+        <p class="e-s">Create a paper book to start tracking equity, positions and the regime. A paper book uses simulated capital and never touches a broker.</p>
+        <div class="e-actions">
+          <button type="button" class="btn btn-primary" data-open="new-acct-modal"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New account</button>
+          <a class="btn btn-ghost" href="{% url 'ui:how' %}">How it works</a>
+        </div>
+      </div>
+    </section>
+    {% else %}
+
     <!-- ===== KPI cards =====
          One card per figure. Every number here is the account's own record, not
          the backtest — the backtest lives on the account page, labelled as such. -->
@@ -272,6 +290,7 @@
         </div>
       </div>
     </section>
+    {% endif %}
 {% endblock %}
 
 {% block extra_js %}

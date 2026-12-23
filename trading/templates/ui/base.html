@@ -248,10 +248,25 @@
           Connect a broker
         </button>
       </form>
-      <form method="post" action="{% url 'ui:create_account' %}">
+      <form method="post" action="{% url 'ui:create_account' %}" id="paper-form">
         {% csrf_token %}
         <input type="hidden" name="kind" value="paper">
-        <button type="submit" class="btn btn-ghost" style="width:100%">
+        <label class="field">
+          <span class="field-k">Name <span class="hint">optional</span></span>
+          <input class="input" name="name" type="text" maxlength="80" autocomplete="off"
+                 placeholder="Paper book">
+        </label>
+        <label class="field">
+          <span class="field-k">Starting cash <span class="hint">optional</span></span>
+          <input class="input" name="initial_cash" type="number" min="1" step="0.01"
+                 inputmode="decimal" placeholder="100000">
+        </label>
+        <label class="field">
+          <span class="field-k">Description <span class="hint">optional</span></span>
+          <input class="input" name="description" type="text" maxlength="200" autocomplete="off"
+                 placeholder="What this book is for">
+        </label>
+        <button type="submit" class="btn btn-ghost" style="width:100%;margin-top:12px">
           <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
           New paper book
         </button>
