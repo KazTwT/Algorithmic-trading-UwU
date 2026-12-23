@@ -18,6 +18,7 @@ Layout of the module:
 
 from __future__ import annotations
 
+import csv
 import json
 import math
 import uuid
@@ -26,7 +27,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Max, Sum
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -2026,7 +2027,27 @@ def simulator(request):
     default_start = bounds["max"] - timedelta(days=59)
     if default_start < bounds["min"]:
         default_start = bounds["min"]
+    default_days = 60
+    default_capital = 250000
+    # "Re-run" on a saved row links back here with that run's window, so the
+    # form opens prefilled instead of making the operator retype the dates.
+    raw_start = (request.GET.get("start") or "").strip()
+    if raw_start:
+        try:
+            picked = date.fromisoformat(raw_start)
+        except ValueError:
+            picked = None
+        if picked and bounds["min"] <= picked <= bounds["max"]:
+            default_start = picked
+    raw_days = (request.GET.get("days") or "").strip()
+    if raw_days.isdigit():
+        default_days = max(1, min(3650, int(raw_days)))
+    raw_capital = (request.GET.get("capital") or "").strip()
+    if raw_capital.isdigit():
+        default_capital = max(1000, min(100_000_000, int(raw_capital)))
     shell["default_start"] = default_start.isoformat()
+    shell["default_days"] = default_days
+    shell["default_capital"] = default_capital
     shell["bounds"] = bounds
     return render(request, "ui/simulator.html", shell)
 
@@ -2083,6 +2104,58 @@ def simulator_run(request, run_id: int):
     """One saved simulation in the shape the simulator result panel renders."""
     run = get_object_or_404(SimulationRun, pk=run_id)
     return JsonResponse({"success": True, "result": _saved_run_payload(run)})
+
+
+@login_required
+@require_POST
+def simulator_run_delete(request, run_id: int):
+    """Delete one saved simulation run (the saved-runs table's Delete button)."""
+    run = get_object_or_404(SimulationRun, pk=run_id)
+    name = run.name
+    run.delete()
+    return JsonResponse({"success": True, "message": f"Deleted {name}."})
+
+
+#: Columns of the saved-run CSV, in the order the result table shows them.
+SIM_TRADE_CSV_COLUMNS = (
+    "exit_date",
+    "entry_date",
+    "ticker",
+    "shares",
+    "buy_price",
+    "sell_price",
+    "pnl",
+    "pnl_pct",
+    "reason",
+)
+
+
+@login_required
+def simulator_run_export(request, run_id: int):
+    """Download a saved run's trade log as CSV."""
+    run = get_object_or_404(SimulationRun, pk=run_id)
+    payload = _saved_run_payload(run)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="sim-{run.id}-trades.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow(SIM_TRADE_CSV_COLUMNS)
+    for trade in payload["trade_log"]:
+        writer.writerow(
+            [
+                trade.get("exit_date") or trade.get("date") or "",
+                trade.get("entry_date") or "",
+                trade.get("ticker") or "",
+                trade.get("shares") or trade.get("quantity") or 0,
+                trade.get("buy_price") or 0,
+                trade.get("sell_price") or 0,
+                trade.get("pnl") or 0,
+                trade.get("pnl_pct") or 0,
+                trade.get("reason") or "",
+            ]
+        )
+    return response
 
 
 # ---------------------------------------------------------------------------

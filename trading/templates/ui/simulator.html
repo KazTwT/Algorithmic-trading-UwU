@@ -36,11 +36,11 @@
           </label>
           <label class="field">
             <span class="field-k">Calendar days</span>
-            <input class="input" type="number" name="duration_days" min="1" max="3650" step="1" value="60">
+            <input class="input" type="number" name="duration_days" min="1" max="3650" step="1" value="{{ default_days|default:60 }}">
           </label>
           <label class="field">
             <span class="field-k">Starting capital</span>
-            <input class="input" type="number" name="initial_capital" min="1000" step="1000" value="250000">
+            <input class="input" type="number" name="initial_capital" min="1000" step="1000" value="{{ default_capital|default:250000 }}">
           </label>
           <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px">
             <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>
@@ -151,8 +151,19 @@
                 <td class="num down">{{ r.max_drawdown_pct|floatformat:2 }}%</td>
                 <td class="num">{{ r.total_trades }}</td>
                 <td class="num">
-                  <button type="button" class="btn btn-ghost btn-sm"
-                          data-open-run="{% url 'ui:simulator_run' r.id %}">Open</button>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            data-open-run="{% url 'ui:simulator_run' r.id %}">Open</button>
+                    <a class="btn btn-ghost btn-sm"
+                       href="{% url 'ui:simulator' %}?start={{ r.start_date|date:'Y-m-d' }}&amp;days={{ r.duration_days }}&amp;capital={{ r.initial_capital|floatformat:0 }}"
+                       title="Prefill the form with this run's window">Re-run</a>
+                    <a class="btn btn-ghost btn-sm"
+                       href="{% url 'ui:simulator_run_export' r.id %}"
+                       title="Download this run's trade log as CSV">CSV</a>
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            data-post="{% url 'ui:simulator_run_delete' r.id %}"
+                            data-confirm="Delete saved run {{ r.name }}? This cannot be undone.">Delete</button>
+                  </div>
                 </td>
               </tr>
               {% empty %}

@@ -42,6 +42,16 @@ urlpatterns = [
         ui_views.simulator_run,
         name="simulator_run",
     ),
+    path(
+        "simulator/runs/<int:run_id>/delete/",
+        ui_views.simulator_run_delete,
+        name="simulator_run_delete",
+    ),
+    path(
+        "simulator/runs/<int:run_id>/export.csv",
+        ui_views.simulator_run_export,
+        name="simulator_run_export",
+    ),
     path("settings/", ui_views.settings, name="settings"),
     path("prefs/", ui_views.prefs, name="prefs"),
     path("clock/", ui_views.clock, name="clock"),
