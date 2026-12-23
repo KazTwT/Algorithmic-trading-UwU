@@ -147,7 +147,7 @@
       <span class="dot{% if not clock.is_open %} off{% endif %}"></span>
       <span><span data-clock-state>{{ clock.state }}</span> <b data-clock-time>{{ clock.time }} ET</b></span>
       <span class="sep"></span>
-      <span class="muted">Decision <b data-clock-decision>{{ clock.decision }} ET</b><span data-clock-countdown>{% if clock.countdown != '—' %} · {{ clock.countdown }}{% endif %}</span></span>
+      <span class="muted"><span data-clock-next-label>{{ clock.next_label }}</span> <b data-clock-next>{{ clock.next_time }} ET</b><span data-clock-countdown>{% if clock.countdown != '—' %} · {{ clock.countdown }}{% endif %}</span></span>
     </div>
 
     <div class="status status-{{ status.tone }}"><span class="pulse"></span>{{ status.label }}</div>

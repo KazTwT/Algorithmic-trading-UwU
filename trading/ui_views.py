@@ -184,8 +184,21 @@ def _regime_label(status: str) -> str:
 NAV_KEYS = ("desk", "signals", "universe", "how", "simulator")
 
 
+def _hhmm(minute: int) -> str:
+    """A minute-of-day as ``HH:MM``."""
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
 def _market_clock() -> dict:
-    """The topbar clock: session state, ET time, and the next decision.
+    """The topbar clock: session state, ET time, and the next deadline.
+
+    The topbar names the deadline its countdown is heading to, so the label
+    and the number always agree: ``Open 09:30 ET · 1h 15m`` before the bell,
+    ``Close 16:00 ET · 5h 30m`` during the session, ``Evaluation 16:05 ET``
+    for the five minutes after the close, then ``Next open 09:30 ET``.  The
+    evaluation is the deadline the rest of the UI quotes ("Next evaluation
+    16:05 ET"); the close is 16:00 (13:00 on an early-close day) and the
+    evaluation runs five minutes later, once the daily bar is final.
 
     This is a snapshot taken at render time.  ``v12.js`` ticks the ET wall
     clock and the countdown locally and re-asks ``/ui/clock/`` whenever the
@@ -207,31 +220,42 @@ def _market_clock() -> dict:
     minute = now_et.hour * 60 + now_et.minute
     open_minute = 9 * 60 + 30
     close_minute = get_market_close_minute(now_et.date(), "regular")
+    eval_minute = close_minute + 5
     weekday = now_et.weekday() < 5 and not is_market_holiday(now_et.date())
 
     if open_now:
         state = "Open"
         remaining = close_minute - minute
         countdown = f"{remaining // 60}h {remaining % 60:02d}m"
+        next_label, next_time = "Close", _hhmm(close_minute)
     elif weekday and minute < open_minute:
         state = "Pre-market"
         remaining = open_minute - minute
         countdown = f"{remaining // 60}h {remaining % 60:02d}m"
+        next_label, next_time = "Open", _hhmm(open_minute)
+    elif weekday and minute < eval_minute:
+        state = "After hours"
+        countdown = "—"
+        next_label, next_time = "Evaluation", _hhmm(eval_minute)
     elif weekday:
         state = "After hours"
         countdown = "—"
+        next_label, next_time = "Next open", _hhmm(open_minute)
     else:
         state = "Closed"
         countdown = "—"
+        next_label, next_time = "Next open", _hhmm(open_minute)
 
     return {
         "state": state,
         "time": now_et.strftime("%H:%M"),
-        "decision": f"{close_minute // 60:02d}:{close_minute % 60:02d}",
+        "next_label": next_label,
+        "next_time": next_time,
         "countdown": countdown,
         "is_open": open_now,
         "open_minute": open_minute,
         "close_minute": close_minute,
+        "eval_minute": eval_minute,
     }
 
 
@@ -1161,6 +1185,7 @@ def desk(request):
             "regime_age_sessions": age_sessions,
             "regime_age_since": _day_month(age_since),
             "regime_stale": regime_stale,
+            "next_eval": shell_decision_time(),
             "regime_as_of": regime.get("as_of"),
             "regime_as_of_text": regime_as_of_text,
             "regime_expected": regime_expected,
@@ -1193,9 +1218,20 @@ def desk(request):
     return render(request, "ui/desk.html", shell)
 
 
-def shell_decision_time() -> str:
-    """The close the next cycle acts on, as ``16:05 ET``."""
-    return "16:05 ET"
+def shell_decision_time(now_et: datetime | None = None) -> str:
+    """The evaluation time the next cycle acts on, as ``16:05 ET``.
+
+    Five minutes after the regular close — 13:05 on a 13:00 early-close day —
+    so the daily bar is final before the model reads it.
+    """
+    from trading.services.market_calendar import (
+        get_eastern_time,
+        get_market_close_minute,
+    )
+
+    now_et = now_et or get_eastern_time()
+    eval_minute = get_market_close_minute(now_et.date(), "regular") + 5
+    return f"{_hhmm(eval_minute)} ET"
 
 
 def _is_paper(portfolio) -> bool:

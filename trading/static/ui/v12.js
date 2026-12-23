@@ -1286,7 +1286,8 @@ window.fmtPct = function (v, dp) {
   var stateEl = box.querySelector('[data-clock-state]');
   var timeEl = box.querySelector('[data-clock-time]');
   var cdEl = box.querySelector('[data-clock-countdown]');
-  var decEl = box.querySelector('[data-clock-decision]');
+  var nextLabelEl = box.querySelector('[data-clock-next-label]');
+  var nextEl = box.querySelector('[data-clock-next]');
   var dot = box.querySelector('.dot');
   var state = box.getAttribute('data-clock-session') || '';
   var openMinute = parseInt(box.getAttribute('data-open-minute'), 10) || 570;
@@ -1347,7 +1348,8 @@ window.fmtPct = function (v, dp) {
     box.setAttribute('data-clock-session', state);
     if (typeof data.close_minute === 'number') closeMinute = data.close_minute;
     if (stateEl) stateEl.textContent = state;
-    if (decEl && data.decision) decEl.textContent = data.decision + ' ET';
+    if (nextLabelEl && data.next_label) nextLabelEl.textContent = data.next_label;
+    if (nextEl && data.next_time) nextEl.textContent = data.next_time + ' ET';
     if (dot) dot.classList.toggle('off', !data.is_open);
   }
 

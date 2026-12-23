@@ -18,7 +18,7 @@ from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
 from trading.tests.support import AuthenticatedTestCase as TestCase
-from trading.ui_views import _market_clock
+from trading.ui_views import _market_clock, shell_decision_time
 
 ET = ZoneInfo("America/New_York")
 
@@ -39,7 +39,8 @@ class MarketClockStateTests(SimpleTestCase):
         self.assertEqual(clock["state"], "Pre-market")
         self.assertEqual(clock["time"], "08:15")
         self.assertEqual(clock["countdown"], "1h 15m")
-        self.assertEqual(clock["decision"], "16:00")
+        self.assertEqual(clock["next_label"], "Open")
+        self.assertEqual(clock["next_time"], "09:30")
         self.assertFalse(clock["is_open"])
         self.assertEqual(clock["open_minute"], 9 * 60 + 30)
         self.assertEqual(clock["close_minute"], 16 * 60)
@@ -48,6 +49,8 @@ class MarketClockStateTests(SimpleTestCase):
         clock = self._clock(_et(2026, 12, 22, 10, 30))
         self.assertEqual(clock["state"], "Open")
         self.assertEqual(clock["countdown"], "5h 30m")
+        self.assertEqual(clock["next_label"], "Close")
+        self.assertEqual(clock["next_time"], "16:00")
         self.assertTrue(clock["is_open"])
 
     def test_after_hours_has_no_countdown(self):
@@ -56,24 +59,47 @@ class MarketClockStateTests(SimpleTestCase):
         self.assertEqual(clock["countdown"], "—")
         self.assertFalse(clock["is_open"])
 
+    def test_after_hours_points_at_the_evaluation(self):
+        # 16:02: the close has passed, the 16:05 evaluation has not.
+        clock = self._clock(_et(2026, 12, 22, 16, 2))
+        self.assertEqual(clock["state"], "After hours")
+        self.assertEqual(clock["next_label"], "Evaluation")
+        self.assertEqual(clock["next_time"], "16:05")
+
+    def test_after_the_evaluation_points_at_the_next_open(self):
+        clock = self._clock(_et(2026, 12, 22, 16, 30))
+        self.assertEqual(clock["next_label"], "Next open")
+        self.assertEqual(clock["next_time"], "09:30")
+
     def test_weekend_is_closed(self):
         clock = self._clock(_et(2026, 12, 26, 10, 0))
         self.assertEqual(clock["state"], "Closed")
         self.assertEqual(clock["countdown"], "—")
+        self.assertEqual(clock["next_label"], "Next open")
+        self.assertEqual(clock["next_time"], "09:30")
 
     def test_holiday_is_closed_even_mid_session(self):
         # 2026-12-25 is a Friday and a market holiday.
         clock = self._clock(_et(2026, 12, 25, 10, 0))
         self.assertEqual(clock["state"], "Closed")
         self.assertFalse(clock["is_open"])
+        self.assertEqual(clock["next_label"], "Next open")
 
     def test_early_close_moves_the_decision_and_the_countdown(self):
         # 2026-11-27 is the Friday after Thanksgiving: 13:00 ET close.
         clock = self._clock(_et(2026, 11, 27, 12, 0))
         self.assertEqual(clock["state"], "Open")
-        self.assertEqual(clock["decision"], "13:00")
+        self.assertEqual(clock["next_label"], "Close")
+        self.assertEqual(clock["next_time"], "13:00")
         self.assertEqual(clock["close_minute"], 13 * 60)
         self.assertEqual(clock["countdown"], "1h 00m")
+
+    def test_early_close_evaluation_is_five_minutes_after_the_close(self):
+        clock = self._clock(_et(2026, 11, 27, 13, 2))
+        self.assertEqual(clock["state"], "After hours")
+        self.assertEqual(clock["next_label"], "Evaluation")
+        self.assertEqual(clock["next_time"], "13:05")
+        self.assertEqual(clock["eval_minute"], 13 * 60 + 5)
 
     def test_open_boundary_flips_at_0930(self):
         self.assertEqual(self._clock(_et(2026, 12, 22, 9, 29))["state"], "Pre-market")
@@ -94,11 +120,13 @@ class MarketClockEndpointTests(TestCase):
         for key in (
             "state",
             "time",
-            "decision",
+            "next_label",
+            "next_time",
             "countdown",
             "is_open",
             "open_minute",
             "close_minute",
+            "eval_minute",
         ):
             self.assertIn(key, data)
         self.assertIn(data["state"], ("Open", "Pre-market", "After hours", "Closed"))
@@ -119,7 +147,8 @@ class MarketClockEndpointTests(TestCase):
         self.assertIn("data-clock-state", body)
         self.assertIn("data-clock-time", body)
         self.assertIn("data-clock-countdown", body)
-        self.assertIn("data-clock-decision", body)
+        self.assertIn("data-clock-next-label", body)
+        self.assertIn("data-clock-next", body)
 
     def test_clock_does_not_use_the_generic_data_state_hook(self):
         # data-state is the universe/filter card convention; the clock must not
@@ -142,3 +171,72 @@ class MarketClockEndpointTests(TestCase):
         self.assertIn("America/New_York", js)
         self.assertIn("visibilitychange", js)
         self.assertIn("setInterval", js)
+
+
+class TopbarDeadlineCopyTests(TestCase):
+    """UI-C16: the topbar names the deadline its countdown is heading to."""
+
+    def test_topbar_no_longer_says_decision(self):
+        body = self.client.get(reverse("ui:desk")).content.decode("utf-8")
+        self.assertNotIn("Decision <b", body)
+        self.assertIn("data-clock-next-label", body)
+        self.assertIn("data-clock-next", body)
+
+    def test_clock_script_updates_the_label_and_the_time(self):
+        from pathlib import Path
+
+        import trading
+
+        js = (
+            Path(trading.__file__).resolve().parent / "static" / "ui" / "v12.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("data-clock-next-label", js)
+        self.assertIn("data.next_label", js)
+        self.assertIn("data.next_time", js)
+        self.assertNotIn("data.decision", js)
+
+
+class ShellDecisionTimeTests(SimpleTestCase):
+    def test_regular_day_evaluates_five_minutes_after_the_close(self):
+        self.assertEqual(shell_decision_time(_et(2026, 12, 22, 10, 0)), "16:05 ET")
+
+    def test_early_close_moves_the_evaluation(self):
+        # 2026-11-27 is the Friday after Thanksgiving: 13:00 ET close.
+        self.assertEqual(shell_decision_time(_et(2026, 11, 27, 10, 0)), "13:05 ET")
+
+
+class DeskNextCardTests(TestCase):
+    def test_next_card_quotes_the_evaluation_time(self):
+        from decimal import Decimal
+
+        from portfolio.models import Portfolio
+
+        Portfolio.objects.create(
+            name="Desk Book",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        payload = {
+            "label": "Risk off",
+            "status": "RISK_OFF",
+            "description": "V10.1 test payload",
+            "data_stale": False,
+            "expected_session": "2026-12-18",
+            "long_entry_allowed": False,
+            "target": "BIL",
+            "as_of": "2026-12-18",
+            "rhi_category": "Defensive",
+            "rhi_badge_css": "",
+            "qqq_vol20": 0.43,
+            "qqq_close": 500.0,
+            "qqq_sma200": 480.0,
+        }
+        with patch(
+            "trading.services.market_regime.get_display_regime",
+            return_value=payload,
+        ):
+            body = self.client.get(reverse("ui:desk")).content.decode("utf-8")
+        self.assertIn("Evaluation at the close", body)
+        self.assertIn(shell_decision_time(), body)
