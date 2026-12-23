@@ -13,8 +13,19 @@ import logging
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.views import LoginView
+from django.contrib.admin.forms import AdminAuthenticationForm
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordChangeForm,
+    PasswordResetForm,
+    SetPasswordForm,
+)
+from django.contrib.auth.views import (
+    LoginView,
+    PasswordChangeView,
+    PasswordResetConfirmView,
+    PasswordResetView,
+)
 from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
@@ -23,6 +34,11 @@ MAX_ATTEMPTS_PER_ACCOUNT = 5
 MAX_ATTEMPTS_PER_ADDRESS = 20
 LOCKOUT_SECONDS = 300
 AUDIT_THROTTLE_SECONDS = 60
+# The reset form is anonymous and sends mail to the operator's address, so a
+# POST loop is an inbox-spam path.  Same counter as the login throttle, a
+# separate key and a longer window.
+RESET_MAX_PER_ADDRESS = 5
+RESET_WINDOW_SECONDS = 900
 
 
 def _client_address(request) -> str:
@@ -89,7 +105,7 @@ def _audit_security_event(
         logger.exception("Could not persist login security event")
 
 
-def _reserve_attempt(key: str) -> int:
+def _reserve_attempt(key: str, ttl: int = LOCKOUT_SECONDS) -> int:
     """Atomically reserve one attempt before the password is hashed.
 
     ``cache.get`` then ``cache.set`` let concurrent POSTs all read the same
@@ -102,7 +118,7 @@ def _reserve_attempt(key: str) -> int:
         try:
             return int(cache.incr(key))
         except ValueError:
-            if cache.add(key, 1, LOCKOUT_SECONDS):
+            if cache.add(key, 1, ttl):
                 return 1
     return int(
         cache.get(key, MAX_ATTEMPTS_PER_ACCOUNT + 1)
@@ -122,6 +138,74 @@ class InstrumentAuthenticationForm(AuthenticationForm):
         super().__init__(request, *args, **kwargs)
         for name in ("username", "password"):
             self.fields[name].widget.attrs["class"] = "input"
+
+
+class InstrumentAdminAuthenticationForm(AdminAuthenticationForm):
+    """The admin login form with the v12 input class on both fields."""
+
+    def __init__(self, request=None, *args, **kwargs):
+        super().__init__(request, *args, **kwargs)
+        for name in ("username", "password"):
+            self.fields[name].widget.attrs["class"] = "input"
+
+
+class InstrumentPasswordResetForm(PasswordResetForm):
+    """The stock reset form with the v12 input class on the email field."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["email"].widget.attrs["class"] = "input"
+
+
+class InstrumentSetPasswordForm(SetPasswordForm):
+    """SetPasswordForm with the v12 input class on both password fields."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("new_password1", "new_password2"):
+            self.fields[name].widget.attrs["class"] = "input"
+
+
+class InstrumentPasswordChangeForm(PasswordChangeForm):
+    """PasswordChangeForm with the v12 input class on all three fields."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("old_password", "new_password1", "new_password2"):
+            self.fields[name].widget.attrs["class"] = "input"
+
+
+class ThrottledPasswordResetView(PasswordResetView):
+    """PasswordResetView with a per-address cap on reset emails."""
+
+    template_name = "registration/password_reset_form.html"
+    email_template_name = "registration/password_reset_email.html"
+    subject_template_name = "registration/password_reset_subject.txt"
+    form_class = InstrumentPasswordResetForm
+
+    def post(self, request, *args, **kwargs):
+        key = f"password_reset:{_client_address(request)}"
+        attempts = _reserve_attempt(key, ttl=RESET_WINDOW_SECONDS)
+        if attempts > RESET_MAX_PER_ADDRESS:
+            form = self.get_form()
+            form.add_error(
+                None,
+                "Too many reset requests. Try again in a few minutes.",
+            )
+            return self.render_to_response(
+                self.get_context_data(form=form), status=429
+            )
+        return super().post(request, *args, **kwargs)
+
+
+class InstrumentPasswordResetConfirmView(PasswordResetConfirmView):
+    template_name = "registration/password_reset_confirm.html"
+    form_class = InstrumentSetPasswordForm
+
+
+class InstrumentPasswordChangeView(PasswordChangeView):
+    template_name = "registration/password_change_form.html"
+    form_class = InstrumentPasswordChangeForm
 
 
 class ThrottledLoginView(LoginView):

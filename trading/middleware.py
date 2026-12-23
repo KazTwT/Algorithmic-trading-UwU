@@ -135,6 +135,26 @@ class AdminLoginThrottleMiddleware:
         return response
 
 
+class PrivateSurfaceNoIndexMiddleware:
+    """Keep crawlers off the operator-only surfaces.
+
+    ``/robots.txt`` already disallows everything, but a crawler that ignores it
+    (or a link shared with a preview bot) should still see ``noindex`` on the
+    Django admin and the static design previews.
+    """
+
+    PREFIXES = ("/admin/", "/ui/preview/")
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.path_info.startswith(self.PREFIXES):
+            response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
+
 class AutoTradeBackgroundMiddleware(MiddlewareMixin):
     """
     Background automation middleware.

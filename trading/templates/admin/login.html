@@ -1,0 +1,27 @@
+{% extends "registration/_auth_base.html" %}
+{% block auth_title %}Admin sign in{% endblock %}
+{% block auth_heading %}Admin sign in{% endblock %}
+{% block auth_sub %}Staff access to the Instrument data admin.{% endblock %}
+{% block auth_body %}
+    <form class="auth-form" method="post" action="{{ app_path }}">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="auth-err" role="alert">
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+      {% endif %}
+      <div class="field">
+        <label for="{{ form.username.id_for_label }}">Username</label>
+        {{ form.username }}
+        {% for error in form.username.errors %}<p class="auth-err">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="field">
+        <label for="{{ form.password.id_for_label }}">Password</label>
+        {{ form.password }}
+        {% for error in form.password.errors %}<p class="auth-err">{{ error }}</p>{% endfor %}
+      </div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary auth-submit" type="submit">Sign in</button>
+    </form>
+    <p class="auth-alt"><a href="{% url 'login' %}">Operator sign in</a></p>
+{% endblock %}

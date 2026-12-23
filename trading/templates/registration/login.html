@@ -1,59 +1,7 @@
-{% load ui_assets %}<!DOCTYPE html>
-<html lang="en" data-theme="dark">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · Instrument</title>
-<link rel="icon" href="{% asset 'ui/favicon.ico' %}" sizes="32x32">
-<link rel="icon" href="{% asset 'ui/favicon.svg' %}" type="image/svg+xml">
-<link rel="stylesheet" href="{% asset 'ui/v12.css' %}">
-<script>
-/* Django renders this template without the shell's context, so the stored
-   preference is the only theme source.  Same key and same pre-paint timing as
-   base.html, otherwise a light-theme operator gets a dark flash on the form. */
-(function () {
-  var t = null;
-  try { t = localStorage.getItem('instrument-theme'); } catch (e) {}
-  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
-})();
-</script>
-<style>
-  /* no rail and no topbar here, so the card centres itself in the viewport */
-  .auth{min-height:100vh;display:grid;place-items:center;padding:24px}
-  .auth-card{width:min(400px,100%);padding:28px}
-  .auth-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-  .auth-brand{display:flex;align-items:center;gap:12px}
-  .auth-brand .logo{width:40px;height:40px;flex:0 0 40px;font-size:16px}
-  /* .wordmark is hidden until the rail opens; there is no rail here */
-  .auth-brand .wordmark{opacity:1;transform:none}
-  .auth-title{margin-top:24px;font-size:var(--fs-20);font-weight:700;letter-spacing:-.02em}
-  .auth-sub{margin-top:6px;font-size:var(--fs-13);color:var(--t3);line-height:1.5}
-  .auth-form{margin-top:24px;display:flex;flex-direction:column;gap:16px}
-  .auth-form .field + .field{margin-top:0}
-  .auth-form .input{height:38px}
-  .auth-err{padding:8px 10px;border-radius:var(--r-sm);background:var(--neg-bg);
-    border:1px solid var(--neg-line);color:var(--neg);font-size:var(--fs-12);line-height:1.45}
-  .auth-err p + p{margin-top:4px}
-  .auth-submit{width:100%;height:38px;margin-top:4px}
-</style>
-</head>
-<body>
-<main class="auth">
-  <section class="panel auth-card">
-    <div class="auth-head">
-      <div class="auth-brand">
-        <div class="logo" aria-hidden="true">I</div>
-        <span class="wordmark">Instrument</span>
-      </div>
-      <button class="btn btn-ghost btn-icon" id="theme" type="button" aria-label="Switch to light mode">
-        <svg class="i-sun" aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
-        <svg class="i-moon" aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24" style="display:none"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8Z"/></svg>
-      </button>
-    </div>
-
-    <h1 class="auth-title">Sign in</h1>
-    <p class="auth-sub">Operator access to the Instrument trading desk.</p>
-
+{% extends "registration/_auth_base.html" %}
+{% block auth_title %}Sign in{% endblock %}
+{% block auth_heading %}Sign in{% endblock %}
+{% block auth_body %}
     <form class="auth-form" method="post" action="{% url 'login' %}">
       {% csrf_token %}
       {% if form.non_field_errors %}
@@ -74,31 +22,5 @@
       <input type="hidden" name="next" value="{{ next }}">
       <button class="btn btn-primary auth-submit" type="submit">Sign in</button>
     </form>
-  </section>
-</main>
-<script>
-/* The shell's theme switch lives in v12.js, which this page does not load —
-   it expects the whole dashboard DOM.  Same key, same behaviour, 20 lines. */
-(function () {
-  var root = document.documentElement;
-  var btn = document.getElementById('theme');
-  if (!btn) return;
-  function paint() {
-    var light = root.getAttribute('data-theme') === 'light';
-    var sun = btn.querySelector('.i-sun');
-    var moon = btn.querySelector('.i-moon');
-    if (sun) sun.style.display = light ? 'none' : '';
-    if (moon) moon.style.display = light ? '' : 'none';
-    btn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
-  }
-  paint();
-  btn.addEventListener('click', function () {
-    var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-    root.setAttribute('data-theme', next);
-    try { localStorage.setItem('instrument-theme', next); } catch (e) {}
-    paint();
-  });
-})();
-</script>
-</body>
-</html>
+    <p class="auth-alt"><a href="{% url 'password_reset' %}">Forgot password?</a></p>
+{% endblock %}

@@ -129,7 +129,7 @@ class MobileAccountMenuMarkupTests(TestCase):
         self.assertIn('aria-controls="acct-pop"', self.body)
         self.assertIn('aria-label="Account menu, current:', self.body)
 
-    def test_menu_carries_all_four_destinations(self):
+    def test_menu_carries_all_five_destinations(self):
         pop = self.body.split('id="acct-pop"', 1)[1].split('<div class="shell">', 1)[0]
         self.assertIn('id="acct-switch"', pop)
         self.assertIn("Switch account", pop)
@@ -137,12 +137,14 @@ class MobileAccountMenuMarkupTests(TestCase):
         self.assertIn("Activity", pop)
         self.assertIn(f'href="{reverse("ui:settings")}"', pop)
         self.assertIn("Settings", pop)
+        self.assertIn(f'href="{reverse("password_change")}"', pop)
+        self.assertIn("Change password", pop)
         self.assertIn(f'action="{reverse("logout")}"', pop)
         self.assertIn("Log out", pop)
 
     def test_menu_is_a_menu(self):
         self.assertIn('id="acct-pop" role="menu" aria-labelledby="acct" hidden', self.body)
-        self.assertEqual(self.body.count('role="menuitem"'), 4)
+        self.assertEqual(self.body.count('role="menuitem"'), 5)
 
 
 class MobileAccountMenuScriptTests(TestCase):

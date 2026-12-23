@@ -7,7 +7,12 @@ from django.urls import path, include
 from django.views.generic.base import RedirectView
 from django.views.static import serve as static_serve
 
-from trading.auth_views import ThrottledLoginView
+from trading.auth_views import (
+    InstrumentPasswordChangeView,
+    InstrumentPasswordResetConfirmView,
+    ThrottledLoginView,
+    ThrottledPasswordResetView,
+)
 
 # Design previews for the v12 UI revamp.  These are standalone static pages
 # (own CSS/JS/fonts, no Django template tags), so they are served straight off
@@ -24,6 +29,45 @@ urlpatterns = [
         name='login',
     ),
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
+    # Self-service password reset (anonymous) and change (signed in).  The
+    # names are Django's defaults so the reset email's {% url %} and the
+    # views' default success_url resolve without extra wiring.
+    path(
+        'accounts/password-reset/',
+        ThrottledPasswordResetView.as_view(),
+        name='password_reset',
+    ),
+    path(
+        'accounts/password-reset/done/',
+        auth_views.PasswordResetDoneView.as_view(
+            template_name='registration/password_reset_done.html'
+        ),
+        name='password_reset_done',
+    ),
+    path(
+        'accounts/reset/<uidb64>/<token>/',
+        InstrumentPasswordResetConfirmView.as_view(),
+        name='password_reset_confirm',
+    ),
+    path(
+        'accounts/reset/done/',
+        auth_views.PasswordResetCompleteView.as_view(
+            template_name='registration/password_reset_complete.html'
+        ),
+        name='password_reset_complete',
+    ),
+    path(
+        'accounts/password-change/',
+        InstrumentPasswordChangeView.as_view(),
+        name='password_change',
+    ),
+    path(
+        'accounts/password-change/done/',
+        auth_views.PasswordChangeDoneView.as_view(
+            template_name='registration/password_change_done.html'
+        ),
+        name='password_change_done',
+    ),
     # Browsers ask for /favicon.ico by convention.  The file lives with the other
     # v12 assets so WhiteNoise serves it from the same static tree; without this
     # route the request fell through to the 404 handler on every cold load.

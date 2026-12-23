@@ -136,6 +136,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "trading.middleware.AdminLoginThrottleMiddleware",
+    "trading.middleware.PrivateSurfaceNoIndexMiddleware",
     "trading.middleware.AutoTradeBackgroundMiddleware",
 ]
 
@@ -151,6 +152,27 @@ LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 # Django's LogoutView renders the bare admin logged_out.html when this is unset.
 LOGOUT_REDIRECT_URL = "/accounts/login/"
+
+# Outbound email for the password-reset link.  Render's free tier blocks
+# outbound SMTP, so the default is the console backend: the message (with the
+# reset link) is written to the server log where the operator can read it.
+# Set EMAIL_HOST (plus EMAIL_PORT / EMAIL_HOST_USER / EMAIL_HOST_PASSWORD) to
+# send real mail instead.
+EMAIL_HOST = config("EMAIL_HOST", default="").strip()
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="").strip()
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="").strip()
+EMAIL_USE_TLS = _env_flag("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = _env_flag("EMAIL_USE_SSL", default=False)
+DEFAULT_FROM_EMAIL = config(
+    "DEFAULT_FROM_EMAIL", default="Instrument <noreply@instrument.local>"
+).strip()
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST
+    else "django.core.mail.backends.console.EmailBackend"
+)
 
 ROOT_URLCONF = "momentum_trader.urls"
 

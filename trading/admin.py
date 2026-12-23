@@ -1,6 +1,15 @@
 from django.contrib import admin
 from .models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent
 from .admin_guard import ProtectedLedgerAdmin
+from .auth_views import InstrumentAdminAuthenticationForm
+
+# The admin is an operator-only data surface, not a second product: brand it
+# like the rest of Instrument and reuse the v12 form so the sign-in card is
+# the same shell as /accounts/login/.
+admin.site.site_header = "Instrument admin"
+admin.site.site_title = "Instrument admin"
+admin.site.index_title = "Data administration"
+admin.site.login_form = InstrumentAdminAuthenticationForm
 
 
 @admin.register(Stock)
