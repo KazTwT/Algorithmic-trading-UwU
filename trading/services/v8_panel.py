@@ -67,6 +67,22 @@ def panel_last_session() -> Optional[date]:
 
     from trading.services.strategy_v8 import REFERENCE_TICKERS
 
+    # ``MAX(date)`` on its own is an index-only scan.  Adding the reference
+    # exclusion forces a join over every price row, which measured 823ms cold
+    # on the live Postgres against 14ms warm -- and this runs on /healthz.
+    # The reference names are refreshed alongside the panel, so the global max
+    # is the cross-section max in practice: confirm that with a one-date probe
+    # and only pay for the joined aggregate when a reference ticker really is
+    # ahead of the book.
+    newest = PriceData.objects.aggregate(last=Max("date"))["last"]
+    if newest is None:
+        return None
+    if (
+        PriceData.objects.filter(date=newest)
+        .exclude(stock__ticker__in=REFERENCE_TICKERS)
+        .exists()
+    ):
+        return newest
     return (
         PriceData.objects.exclude(stock__ticker__in=REFERENCE_TICKERS)
         .aggregate(last=Max("date"))["last"]

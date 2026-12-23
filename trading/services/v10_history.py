@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
-from django.db.models import Count, Max, Min, Q
+from django.db.models import Count, Max, Min
 
 from trading.models import PriceData, Stock
 from trading.services.market_calendar import (
@@ -142,13 +142,22 @@ def history_diagnostics(
     diagnostics: Dict[str, Dict[str, Any]] = {}
     expected = expected or expected_decision_session()
     window_start = expected - timedelta(days=DIAGNOSTIC_LOOKBACK_DAYS)
+    # One aggregate plus one window scan per ticker.  The readiness checks used
+    # to be eight separate round trips each (missing sessions, bad closes,
+    # unverified provenance, expected bar), which is ~2.5s on a remote Postgres
+    # where a round trip costs ~60ms -- and this runs on every /healthz probe.
+    scan_start = min(window_start, OVERNIGHT_ERA_START)
     for ticker in tickers:
         qs = PriceData.objects.filter(stock__ticker=ticker)
         agg = qs.aggregate(rows=Count("id"), first=Min("date"), last=Max("date"))
+        rows_count = int(agg["rows"] or 0)
         # Only rows the V10 ladder can read matter for readiness.  An ancient
         # raw-only bar outside the lookback window must not block trading.
-        recent = qs.filter(date__gte=window_start)
-        rows_count = int(agg["rows"] or 0)
+        window_rows = list(
+            qs.filter(date__gte=scan_start).values_list(
+                "date", "adjusted_close", "close", "session_kind", "close_minute_et"
+            )
+        )
         # A gap anywhere inside the stored indicator range is fatal to SMA200 /
         # vol20.  Check every session in [max(window_start, first_row), expected]
         # so a gap in the SMA200 tail (not just the last 60 sessions) is caught.
@@ -157,48 +166,58 @@ def history_diagnostics(
         if first_seen and first_seen > range_start:
             range_start = first_seen
         required_sessions = _required_sessions(range_start, expected)
-        required_set = set(required_sessions)
-        present = set(
-            qs.filter(date__in=required_set).values_list("date", flat=True)
-        )
+        present = {row[0] for row in window_rows if row[0] >= range_start}
         missing_sessions = sum(
             1 for day in required_sessions if day not in present
         )
+        recent = [row for row in window_rows if row[0] >= window_start]
+        overnight = [row for row in window_rows if row[0] >= OVERNIGHT_ERA_START]
         diagnostics[ticker] = {
             "rows": rows_count,
             "first": agg["first"].isoformat() if agg["first"] else None,
             "last": agg["last"].isoformat() if agg["last"] else None,
-            "expected_present": qs.filter(date=expected).exists(),
+            "expected_present": expected in present,
             "missing_sessions": missing_sessions,
             # A NULL or non-positive adjusted close is unusable: ``load_bars``
             # drops the row, which shifts the SMA200/vol20 window while the
             # date/row counts still look complete.  Both cases must force a
             # re-fetch, exactly like a raw-only row.
-            "missing_adjusted": recent.filter(
-                Q(adjusted_close__isnull=True) | Q(adjusted_close__lte=0)
-            ).count(),
+            "missing_adjusted": sum(
+                1
+                for row in recent
+                if row[1] is None or row[1] <= 0
+            ),
             # ``close`` is NOT NULL, so a null check is dead.  A stored close
             # of zero (or negative) is the real bad row: the V10 ladder would
             # read it as a valid session close.  Such a bar must be re-fetched.
-            "invalid_close": recent.filter(close__lte=0).count(),
+            "invalid_close": sum(1 for row in recent if row[2] <= 0),
             # Rows on/after the 23/5 launch that cannot prove an RTH close.
             # They are deliberately not auto-refetched: a legacy daily feed
             # cannot manufacture the missing provenance, so the engine must
             # fail closed until a session-aware feed supplies it.
-            "unverified_close": qs.filter(date__gte=OVERNIGHT_ERA_START)
-            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
-            .count(),
+            "unverified_close": sum(
+                1 for row in overnight if not _bar_is_verified(row)
+            ),
             # The subset inside the SMA200/vol20 window: the engine refuses a
             # plan when any of these bars is present but unverified, because
             # dropping it would shift the indicators.
-            "unverified_recent": recent.filter(date__gte=OVERNIGHT_ERA_START)
-            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
-            .count(),
-            "unverified_expected": qs.filter(date=expected)
-            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
-            .exists(),
+            "unverified_recent": sum(
+                1
+                for row in recent
+                if row[0] >= OVERNIGHT_ERA_START and not _bar_is_verified(row)
+            ),
+            "unverified_expected": any(
+                row[0] == expected and not _bar_is_verified(row)
+                for row in window_rows
+            ),
         }
     return diagnostics
+
+
+def _bar_is_verified(row) -> bool:
+    """True when a stored bar proves an RTH close (session kind + minute)."""
+
+    return row[3] == PriceData.SESSION_RTH and row[4] is not None
 
 
 def provider_daily_bar_fields(day: date) -> Dict[str, Any]:

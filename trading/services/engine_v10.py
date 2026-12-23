@@ -276,19 +276,26 @@ class V10Engine:
         from trading.services.overnight_policy import rth_close_problem
 
         cutoff = self._decision_cutoff()
+        tickers = list(self.tickers())
+        # One grouped aggregate plus one date-bounded scan instead of a
+        # ``order_by('-date').first()`` round trip per ticker: five tickers
+        # meant five queries on every desk render.
+        newest = dict(
+            PriceData.objects.filter(stock__ticker__in=tickers, date__lte=cutoff)
+            .values("stock__ticker")
+            .annotate(last=Max("date"))
+            .values_list("stock__ticker", "last")
+        )
+        if not newest:
+            return {}
         out: Dict[str, Dict[str, Any]] = {}
-        for ticker in self.tickers():
-            row = (
-                PriceData.objects.filter(
-                    stock__ticker=ticker, date__lte=cutoff
-                )
-                .order_by("-date")
-                .values_list("date", "session_kind", "close_minute_et")
-                .first()
-            )
-            if row is None:
+        for ticker, day, kind, minute in (
+            PriceData.objects.filter(
+                stock__ticker__in=list(newest), date__in=set(newest.values())
+            ).values_list("stock__ticker", "date", "session_kind", "close_minute_et")
+        ):
+            if newest.get(ticker) != day:
                 continue
-            day, kind, minute = row
             out[ticker] = {
                 "date": day.isoformat(),
                 "session_kind": kind,

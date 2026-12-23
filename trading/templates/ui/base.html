@@ -40,6 +40,14 @@
   } catch (e) {}
 })();
 </script>
+<!-- Inter is the only webfont and it is discovered inside v12.css, so on a slow
+     link the browser cannot start the fetch until the stylesheet has parsed and
+     the text sits in the fallback face for an extra round trip.  Preloading it
+     here starts both downloads together.  The href must be the exact URL the
+     stylesheet resolves (no ?v= token) or the browser fetches the 48KB file
+     twice, and ``crossorigin`` is required because fonts are fetched in CORS
+     mode. -->
+<link rel="preload" href="{% static 'ui/fonts/inter-var.woff2' %}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{% asset 'ui/v12.css' %}">
 </head>
 <body>
