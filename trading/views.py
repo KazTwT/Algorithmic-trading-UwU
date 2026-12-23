@@ -3346,7 +3346,7 @@ def toggle_stock_status(request, ticker):
         'success': True,
         'ticker': stock.ticker,
         'is_active': stock.is_active,
-        'message': f"{stock.ticker} is now {'Active' if stock.is_active else 'Paused'}."
+        'message': f"{stock.ticker} is now {'active' if stock.is_active else 'inactive'}."
     })
 
 

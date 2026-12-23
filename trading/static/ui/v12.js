@@ -508,21 +508,59 @@ window.fmtPct = function (v, dp) {
     });
   })();
 
-  /* ---- 4d. POST buttons ------------------------------------------------- */
+  /* ---- 4d. POST buttons -------------------------------------------------
+     A slow endpoint (price refresh, momentum recalc, a strategy cycle) can sit
+     on the network for a minute.  After 6s the label says what is still
+     happening (data-slow), and after 3 minutes the button gives up with a
+     message instead of spinning forever. */
+  var SLOW_AFTER = 6000;
+  var GIVE_UP_AFTER = 180000;
+
+  function slowLabel(el, msg) {
+    return setTimeout(function () { el.textContent = msg || 'Still working…'; }, SLOW_AFTER);
+  }
+
+  function postWithProgress(btn, url, body) {
+    var label = btn.innerHTML;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = 'Working…';
+    var slow = slowLabel(btn, btn.getAttribute('data-slow'));
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var giveUp = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error('No response after 3 minutes — the server may still be working. Reload the page to check.'));
+      }, GIVE_UP_AFTER);
+      post(url, body).then(function (data) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(slow); clearTimeout(giveUp);
+        resolve(data);
+      }, function (err) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(slow); clearTimeout(giveUp);
+        reject(err);
+      });
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      btn.innerHTML = label;
+      throw err;
+    });
+  }
+
   Array.prototype.forEach.call(document.querySelectorAll('[data-post]'), function (btn) {
     btn.addEventListener('click', function () {
       var ask = btn.getAttribute('data-confirm');
       if (ask && !window.confirm(ask)) return;
-      var label = btn.innerHTML;
-      btn.disabled = true;
-      btn.textContent = 'Working…';
-      post(btn.getAttribute('data-post'), btn.getAttribute('data-post-body') || '')
+      postWithProgress(btn, btn.getAttribute('data-post'), btn.getAttribute('data-post-body') || '')
         .then(function (data) {
           flash(data && data.message);
           location.reload();
         }).catch(function (err) {
-          btn.disabled = false;
-          btn.innerHTML = label;
           window.alert(err.message);
         });
     });
@@ -543,6 +581,7 @@ window.fmtPct = function (v, dp) {
       var label = btn ? btn.innerHTML : '';
       var status = form.querySelector('[data-post-status]');
       if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+      var slow = btn ? slowLabel(btn, btn.getAttribute('data-slow')) : null;
       if (status) { status.hidden = true; status.textContent = ''; }
       var body = new URLSearchParams();
       Array.prototype.forEach.call(form.elements, function (el) {
@@ -550,9 +589,11 @@ window.fmtPct = function (v, dp) {
         body.append(el.name, el.value);
       });
       post(form.action, body.toString()).then(function (data) {
+        if (slow) clearTimeout(slow);
         flash(data && data.message);
         location.reload();
       }).catch(function (err) {
+        if (slow) clearTimeout(slow);
         if (btn) { btn.disabled = false; btn.innerHTML = label; }
         if (status) { status.hidden = false; status.textContent = err.message; }
         else window.alert(err.message);

@@ -1656,6 +1656,9 @@ def signals(request):
     executed_more = max(0, executed_total - len(executed))
     pending_next = min(pending_limit + SIGNALS_PENDING_PAGE, SIGNALS_MAX_ROWS)
     executed_next = min(executed_limit + SIGNALS_EXECUTED_PAGE, SIGNALS_MAX_ROWS)
+    # The recalculate confirm names how many tickers the run will score, so the
+    # operator knows the size of the job before it starts.
+    active_stock_count = Stock.objects.filter(is_active=True).count()
     shell.update(
         {
             "pending": pending,
@@ -1679,6 +1682,7 @@ def signals(request):
                 f"?pending_limit={pending_limit}&executed_limit={executed_next}"
             ),
             "generate_confirm": generate_confirm,
+            "active_stock_count": active_stock_count,
         }
     )
     return render(request, "ui/signals.html", shell)
@@ -1783,6 +1787,9 @@ def universe(request):
             "active_count": counts["active"],
             "stale_count": counts["stale"],
             "inactive_count": counts["inactive"],
+            # refresh_all_stocks walks every is_active stock, stale or fresh, so
+            # the confirm counts that flag rather than the Active filter chip.
+            "enabled_count": sum(1 for r in rows if r["is_active"]),
             "add_url": reverse("trading:add_custom_stock"),
             "discover_url": reverse("trading:discover_market_momentum"),
             # slot_max_weight is stored as a fraction (0.04 = 4%); the card
