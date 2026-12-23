@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_not_required
+from django.templatetags.static import static
 from django.urls import path, include
 from django.views.generic.base import RedirectView
 from django.views.static import serve as static_serve
@@ -22,6 +24,17 @@ urlpatterns = [
         name='login',
     ),
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
+    # Browsers ask for /favicon.ico by convention.  The file lives with the other
+    # v12 assets so WhiteNoise serves it from the same static tree; without this
+    # route the request fell through to the 404 handler on every cold load.
+    # login_not_required: LoginRequiredMiddleware would otherwise answer the
+    # browser's anonymous icon request with a redirect to the login page.
+    path(
+        'favicon.ico',
+        login_not_required(
+            RedirectView.as_view(url=static('ui/favicon.ico'), permanent=False)
+        ),
+    ),
     # The Instrument v12 UI owns the site root.  It is included first so its
     # pages win over the pre-v12 routes in ``trading.urls`` (which now live
     # under /legacy/).  The /ui/ mount is kept so old bookmarks still resolve;
@@ -43,3 +56,7 @@ urlpatterns = [
     path('trading/', RedirectView.as_view(url='/', permanent=False)),
     path('trading/<path:subpath>', RedirectView.as_view(url='/%(subpath)s', permanent=False)),
 ]
+
+# The styled 404 renders without the shell's context, so it never runs the
+# market-status context processor (see trading.ui_views.not_found).
+handler404 = 'trading.ui_views.not_found'

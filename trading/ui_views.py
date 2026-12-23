@@ -24,11 +24,13 @@ import math
 import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from urllib.parse import quote
 
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_not_required, login_required
 from django.db.models import Count, Max, Sum
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -235,6 +237,39 @@ def _market_clock() -> dict:
 def clock(request):
     """JSON snapshot of the topbar clock, polled when the session flips."""
     return JsonResponse(_market_clock())
+
+
+@login_not_required
+@require_GET
+def robots_txt(request):
+    """Every page sits behind the login wall, so crawlers are told to stay out.
+
+    Without this ``/robots.txt`` fell through to the 404 handler and a crawler
+    got an HTML error page where it expected rules.  ``login_not_required`` is
+    what keeps LoginRequiredMiddleware from redirecting the crawler to the
+    login page instead.
+    """
+    return HttpResponse(
+        "User-agent: *\nDisallow: /\n",
+        content_type="text/plain; charset=utf-8",
+    )
+
+
+def not_found(request, exception=None):
+    """The styled 404, rendered without the shell's context.
+
+    Django's default handler renders ``404.html`` through ``RequestContext``,
+    which runs every context processor — ``market_status`` queries portfolios,
+    signals, positions and settings.  A 404 should not touch the database, and
+    a bot walking random paths should not be able to make it do so.  Rendering
+    without ``request`` keeps the processors out; the only thing the template
+    needs from the request is whether the visitor is signed in.
+    """
+    body = render_to_string(
+        "404.html",
+        {"request_path": quote(request.path), "user": request.user},
+    )
+    return HttpResponseNotFound(body)
 
 
 def _cycle_control(settings_obj, clock: dict) -> dict:
