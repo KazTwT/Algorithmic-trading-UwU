@@ -1720,15 +1720,29 @@ def switch_account(request, portfolio_id):
 @login_required
 @require_POST
 def rename_account(request, portfolio_id):
-    """Rename a book in place.  The name is the only thing that changes."""
+    """Edit a book's name and description in place.
+
+    A blank name keeps the current one (the form marks it required, but a
+    hand-rolled POST must not rename a book to "").  The description is only
+    touched when the field is present, so a caller that posts just ``name``
+    cannot wipe it; both are capped at the 200 characters the create form
+    allows.
+    """
     portfolio = require_owned(request, portfolio_id)
+    changed = []
     name = (request.POST.get("name") or "").strip()
-    if not name:
-        return redirect("ui:account", portfolio_id=portfolio.id)
-    if Portfolio.objects.filter(name=name).exclude(pk=portfolio.pk).exists():
-        name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
-    portfolio.name = name
-    portfolio.save(update_fields=["name"])
+    if name and name != portfolio.name:
+        if Portfolio.objects.filter(name=name).exclude(pk=portfolio.pk).exists():
+            name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
+        portfolio.name = name
+        changed.append("name")
+    if "description" in request.POST:
+        description = (request.POST.get("description") or "").strip()[:200]
+        if description != portfolio.description:
+            portfolio.description = description
+            changed.append("description")
+    if changed:
+        portfolio.save(update_fields=changed)
     return redirect("ui:account", portfolio_id=portfolio.id)
 
 
