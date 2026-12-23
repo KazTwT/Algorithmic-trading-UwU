@@ -265,9 +265,16 @@
      restarted at the top of the page.  Remember what opened the sheet and put
      focus back there on every close path. */
   let opener = null;
+  const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),' +
+    'select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  const focusables = m => Array.from(m.querySelectorAll(FOCUSABLE))
+    .filter(el => el.getClientRects().length > 0);
+  /* The page behind an open sheet must not scroll under it. */
+  const lockScroll = on => document.documentElement.classList.toggle('modal-open', on);
   const closeModal = m => {
     if (!m || m.hidden) return;
     m.hidden = true;
+    if (!document.querySelector('.modal:not([hidden])')) lockScroll(false);
     if (opener && document.contains(opener)) opener.focus();
     opener = null;
   };
@@ -280,8 +287,13 @@
     if (!opener || !src.closest('.modal')) opener = src;
     document.querySelectorAll('.modal:not([hidden])').forEach(x => { x.hidden = true; });
     m.hidden = false;
-    (m.querySelector('[data-close]') || m.querySelector('a,button')).focus();
+    lockScroll(true);
+    const first = m.querySelector('[data-close]') || focusables(m)[0];
+    if (first) first.focus();
   };
+  /* Page scripts (the delete sheet on Accounts) open through the same path so
+     they get the opener restore, the backdrop close and the Tab trap too. */
+  window.uiModal = { open: openModal, close: closeModal };
 
   /* Any [data-open] button reveals the modal it names, closing whatever was up. */
   document.addEventListener('click', e => {
@@ -289,9 +301,12 @@
     if (btn) openModal(document.getElementById(btn.dataset.open), btn);
   });
 
-  /* The rail's "Switch account" item opens the same sheet. */
+  /* The rail's "Switch account" item opens the same sheet.  The popover it
+     lives in closes on the way, so the visible menu button is the opener —
+     focus would land on a hidden item otherwise. */
   const sw = document.getElementById('acct-switch');
-  if (sw) sw.addEventListener('click', () => openModal(document.getElementById('acct-modal'), sw));
+  const acctBtn = document.getElementById('acct');
+  if (sw) sw.addEventListener('click', () => openModal(document.getElementById('acct-modal'), acctBtn));
 
   /* The kill-switch button opens its confirm sheet. */
   const halt = document.getElementById('halt');
@@ -303,8 +318,24 @@
     else if (e.target.closest('[data-close]')) closeModal(e.target.closest('.modal'));
   });
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
-    document.querySelectorAll('.modal:not([hidden])').forEach(closeModal);
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal:not([hidden])').forEach(closeModal);
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    /* Keep Tab inside the open sheet: without this it walks out to the page
+       behind the backdrop and the dialog is no longer modal. */
+    const m = document.querySelector('.modal:not([hidden])');
+    if (!m) return;
+    const items = focusables(m);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !m.contains(active))) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && (active === last || !m.contains(active))) {
+      e.preventDefault(); first.focus();
+    }
   });
 
   /* SnapTrade returns a JSON auth URL, so the broker form cannot be a plain POST. */

@@ -164,7 +164,9 @@ class MobileAccountMenuScriptTests(TestCase):
         self.assertIn("!pop.contains(e.target) && !btn.contains(e.target)", self.html)
 
     def test_switch_account_hands_off_to_the_accounts_modal(self):
+        # The popover shuts on the way to the sheet, so the visible #acct
+        # button is the opener that gets focus back on close.
         self.assertIn(
-            "openModal(document.getElementById('acct-modal'), sw)", self.html
+            "openModal(document.getElementById('acct-modal'), acctBtn)", self.html
         )
         self.assertIn("if (sw) sw.addEventListener('click', shut);", self.html)

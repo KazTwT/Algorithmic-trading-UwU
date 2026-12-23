@@ -128,8 +128,7 @@
         sub.textContent = `“${btn.dataset.name}” is deactivated and its broker link ` +
           'revoked. Positions are not sold — close them at the broker first if it ' +
           'still holds them.';
-        modal.hidden = false;
-        (modal.querySelector('[data-close]') || modal.querySelector('button')).focus();
+        window.uiModal.open(modal, btn);
       });
     })();
     </script>

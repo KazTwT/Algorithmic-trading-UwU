@@ -104,10 +104,13 @@ class AccountSwitcherModalTests(AccountAffordanceTestCase):
         self.assertIn("const src = from || document.activeElement;", self.html)
         self.assertIn("if (!opener || !src.closest('.modal')) opener = src;", self.html)
 
-    def test_switch_account_item_opens_the_modal_with_itself_as_opener(self):
+    def test_switch_account_item_opens_the_modal_with_the_menu_button_as_opener(self):
+        # The popover closes on the way to the sheet, so the visible #acct
+        # button is the opener — focus would land on a hidden item otherwise.
         self.assertIn(
-            "openModal(document.getElementById('acct-modal'), sw)", self.html
+            "openModal(document.getElementById('acct-modal'), acctBtn)", self.html
         )
+        self.assertIn("const acctBtn = document.getElementById('acct');", self.html)
 
 
 class AccountLiquidateAffordanceTests(AccountAffordanceTestCase):
