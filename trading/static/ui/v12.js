@@ -372,15 +372,48 @@ window.fmtPct = function (v, dp) {
       return s ? parseDate(s) : null;
     });
     var base = parseFloat(el.getAttribute('data-base'));
+    var svg = el.querySelector('svg');
     var chart = window.EquityChart({
       chart: el,
-      svg: el.querySelector('svg'),
+      svg: svg,
       tip: el.querySelector('.tip'),
       values: vals,
       dates: dates,
       base: isFinite(base) ? base : null
     });
     window.__redrawChart = chart.redraw;
+
+    /* Range tabs (1M/3M/6M/1Y/All) sit in the same panel as the chart and
+       slice the series by date — the same behaviour as the desk hero.  A
+       range wider than the data shows everything; a range narrower than two
+       points keeps the last two so the line still has something to draw. */
+    var panel = el.closest('.panel') || document;
+    var tabs = Array.prototype.slice.call(panel.querySelectorAll('.seg [data-range]'));
+    if (!tabs.length) return;
+    var DAYS = { '1M': 30, '3M': 91, '6M': 182, '1Y': 365 };
+    var slice = function (range) {
+      var days = DAYS[range];
+      var last = dates[dates.length - 1];
+      if (!days || !last) return { values: vals, dates: dates };
+      var cutoff = last.getTime() - days * 86400000;
+      var i = 0;
+      while (i < dates.length && dates[i] && dates[i].getTime() < cutoff) i++;
+      if (dates.length - i < 2) i = Math.max(0, dates.length - 2);
+      return { values: vals.slice(i), dates: dates.slice(i) };
+    };
+    tabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        tabs.forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        var s = slice(btn.getAttribute('data-range'));
+        chart.setData(s.values, s.dates);
+        if (svg) svg.setAttribute('aria-label',
+          'Equity, ' + btn.textContent.trim() + ', ' + s.values.length + ' sessions');
+      });
+    });
   });
 
   /* ---- 4b. tabs --------------------------------------------------------- */

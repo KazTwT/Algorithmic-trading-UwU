@@ -1,5 +1,5 @@
 {% extends "ui/base.html" %}
-{% load static et_time %}
+{% load static et_time ui_money %}
 
 {% block main %}
     <!-- ===== book header ===== -->
@@ -65,7 +65,7 @@
           </div>
           <div class="stat">
             <div class="stat-k">Holdings</div>
-            <div class="stat-v">${{ portfolio.total_holdings_value|floatformat:2 }}</div>
+            <div class="stat-v">{{ holdings_value }}</div>
             <div class="stat-d">{{ position_count }} position{{ position_count|pluralize }}</div>
           </div>
           <div class="stat">
@@ -99,21 +99,30 @@
         <div class="card-head">
           <div>
             <div class="card-title">Equity</div>
-            <div class="card-sub">Daily close, since the first snapshot</div>
+            <div class="card-sub">Daily close{% if equity_through %} · data through {{ equity_through }}{% endif %}</div>
           </div>
-          <span class="chip">{{ equity_values|length }} point{{ equity_values|length|pluralize }}</span>
+          <div class="btn-row">
+            <span class="chip">{{ equity_values|length }} point{{ equity_values|length|pluralize }}</span>
+            <div class="seg" role="tablist" aria-label="Chart range">
+              <button type="button" role="tab" aria-selected="false" data-range="1M"{% if equity_n < 2 %} disabled{% endif %}>1M</button>
+              <button type="button" role="tab" aria-selected="false" data-range="3M"{% if equity_n < 2 %} disabled{% endif %}>3M</button>
+              <button type="button" role="tab" aria-selected="false" data-range="6M"{% if equity_n < 2 %} disabled{% endif %}>6M</button>
+              <button type="button" role="tab" aria-selected="false" data-range="1Y"{% if equity_n < 2 %} disabled{% endif %}>1Y</button>
+              <button type="button" role="tab" aria-selected="true" class="on" data-range="all"{% if equity_n < 2 %} disabled{% endif %}>All</button>
+            </div>
+          </div>
         </div>
-        {% if equity_empty %}
+        {% if equity_n < 2 %}
           <div class="chart-empty">
             <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 4-7 5 5"/></svg>
-            <p>No snapshots yet. The curve appears after the first daily close.</p>
+            <p>{% if equity_n %}One snapshot so far. The curve appears after the next daily close.{% else %}No snapshots yet. The curve appears after the first daily close.{% endif %}</p>
           </div>
         {% else %}
           <div class="chart" data-chart
                data-values="{{ equity_values|join:',' }}"
                data-dates="{{ equity_dates|join:',' }}"
                data-base="{{ equity_base }}">
-            <svg class="chart-svg" aria-hidden="true"></svg>
+            <svg class="chart-svg" role="img" aria-label="Equity, last {{ equity_n }} sessions"></svg>
             <div class="tip"><span class="t"></span><b></b></div>
           </div>
         {% endif %}
@@ -132,7 +141,7 @@
         <div class="kvlist" style="margin-top:14px">
           <div class="kv-row"><span>Mode</span><b>{% if is_paper %}Paper{% else %}Live{% endif %}</b></div>
           <div class="kv-row"><span>Sync status</span><b>{{ portfolio.sync_status }}</b></div>
-          <div class="kv-row"><span>Last sync</span><b>{{ portfolio.last_synced_at|et:"d M H:i"|default:"never" }}</b></div>
+          <div class="kv-row"><span>Last sync</span><b>{{ portfolio.last_synced_at|et:"d M H:i"|default:"never" }}{% if last_sync_ago %} <span class="mute">· {{ last_sync_ago }}</span>{% endif %}</b></div>
           <div class="kv-row"><span>Buying power</span><b>{{ buying_power }}</b></div>
           <div class="kv-row"><span>Margin debit</span><b>{{ margin_debit }}</b></div>
           <div class="kv-row"><span>Open orders</span><b>{{ open_orders_count }}</b></div>
@@ -178,11 +187,11 @@
                   <td class="strong">{{ pos.stock.ticker }}</td>
                   <td class="mute">{{ pos.stock.name|truncatechars:28 }}</td>
                   <td class="num">{{ pos.quantity|floatformat:2 }}</td>
-                  <td class="num">{{ pos.average_cost|floatformat:2 }}</td>
-                  <td class="num">{{ pos.current_price|floatformat:2 }}</td>
-                  <td class="num">{{ pos.current_value|floatformat:2 }}</td>
+                  <td class="num">{{ pos.average_cost|money }}</td>
+                  <td class="num">{{ pos.current_price|money }}</td>
+                  <td class="num">{{ pos.current_value|money }}</td>
                   <td class="num {% if pos.unrealized_pnl >= 0 %}up{% else %}down{% endif %}">
-                    {{ pos.unrealized_pnl|floatformat:2 }}
+                    {{ pos.unrealized_pnl|money }}
                     <span class="pct">{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
                   </td>
                 </tr>
@@ -209,8 +218,8 @@
                   <td class="strong">{{ order.stock.ticker }}</td>
                   <td><span class="badge {% if order.trade_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ order.get_trade_type_display }}</span></td>
                   <td class="num">{{ order.quantity|floatformat:2 }}</td>
-                  <td class="num">{{ order.limit_price|default:order.price|default:"mkt" }}</td>
-                  <td class="num">{{ order.order_value|floatformat:2 }}</td>
+                  <td class="num">{% if order.limit_price %}{{ order.limit_price|money }}{% elif order.price %}{{ order.price|money }}{% else %}mkt{% endif %}</td>
+                  <td class="num">{{ order.order_value|money }}</td>
                   <td><span class="badge badge-dot">{{ order.get_status_display }}</span></td>
                   <td class="num">
                     <button type="button" class="btn btn-ghost btn-sm"
@@ -242,8 +251,8 @@
                   <td class="strong">{{ t.stock.ticker }}</td>
                   <td><span class="badge {% if t.trade_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ t.get_trade_type_display }}</span></td>
                   <td class="num">{{ t.quantity|floatformat:2 }}</td>
-                  <td class="num">{{ t.filled_price|default:t.price|floatformat:2 }}</td>
-                  <td class="num">{{ t.order_value|floatformat:2 }}</td>
+                  <td class="num">{{ t.filled_price|default:t.price|money }}</td>
+                  <td class="num">{{ t.order_value|money }}</td>
                   <td class="num">{{ t.slippage_bps|floatformat:1 }}bp</td>
                   <td class="mute">{{ t.source_label }}</td>
                 </tr>

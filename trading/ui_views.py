@@ -131,6 +131,29 @@ def qty(value) -> str:
     return f"{v:,.4f}".rstrip("0").rstrip(".")
 
 
+def _relative_time(dt, now=None) -> str:
+    """``2 days ago`` / ``in 3 hours`` / ``just now`` for a stored datetime.
+
+    The account page prints the absolute Eastern stamp next to this, so the
+    reader gets both the wall-clock time and how long ago it was without
+    doing the arithmetic.
+    """
+    if not dt:
+        return ""
+    now = now or timezone.now()
+    seconds = (now - dt).total_seconds()
+    future = seconds < 0
+    seconds = abs(seconds)
+    if seconds < 60:
+        return "just now"
+    for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        if seconds >= size:
+            n = int(seconds // size)
+            label = f"{n} {unit}{'' if n == 1 else 's'}"
+            return f"in {label}" if future else f"{label} ago"
+    return "just now"
+
+
 def initials(name: str) -> str:
     """``Core`` -> ``C``; ``Momentum Book`` -> ``MB`` (max 2 chars)."""
     parts = [p for p in (name or "").replace("-", " ").split() if p]
@@ -1421,6 +1444,15 @@ def account(request, portfolio_id: int):
     values, dates = _equity_series(portfolio)
     annualised, max_dd, perf_ok = _perf(values, dates)
 
+    # "data through 23 Dec 2026" — the newest point's Eastern calendar day.
+    through = dates[-1] if dates else None
+    if isinstance(through, datetime):
+        through = to_eastern_time(through).date()
+    equity_through = (
+        f"{through.day} {through.strftime('%b %Y')}" if through is not None else ""
+    )
+    last_sync_ago = _relative_time(portfolio.last_synced_at)
+
     # Deep link from the desk's "All orders" card: ?tab=orders opens that panel.
     tab = request.GET.get("tab", "holdings")
     if tab not in ("holdings", "orders", "trades"):
@@ -1437,6 +1469,7 @@ def account(request, portfolio_id: int):
         ),
         statusbar_right=(
             f"Last sync <b>{format_et(portfolio.last_synced_at, '%H:%M')}</b>"
+            f" · {last_sync_ago}"
             if portfolio.last_synced_at
             else "Never synced"
         ),
@@ -1452,6 +1485,10 @@ def account(request, portfolio_id: int):
             "equity_values": values,
             "equity_dates": _iso_dates(dates),
             "equity_empty": not values,
+            "equity_n": len(values),
+            "equity_through": equity_through,
+            "last_sync_ago": last_sync_ago,
+            "holdings_value": money(portfolio.total_holdings_value),
             "annualised": pct(annualised, signed=False) if perf_ok else "\u2014",
             "max_dd": pct(max_dd) if perf_ok else "\u2014",
             "perf_ok": perf_ok,
