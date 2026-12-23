@@ -826,6 +826,24 @@ def desk(request):
     settings_obj = ctx["system_settings"]
     regime = ctx["market_regime_data"]
 
+    # The regime snapshot is computed from the last completed session.  When
+    # that session is older than the one the engine expects, the numbers are
+    # still shown but labelled stale and the live-decision copy is toned down:
+    # the execution host will not trade until the missing session is ingested.
+    regime_stale = bool(regime.get("data_stale"))
+    regime_as_of_date = _parse_date(regime.get("as_of"))
+    regime_as_of_text = (
+        f"{regime_as_of_date.day} {regime_as_of_date.strftime('%b')}"
+        if regime_as_of_date is not None
+        else ""
+    )
+    regime_expected_date = _parse_date(regime.get("expected_session"))
+    regime_expected = (
+        f"{regime_expected_date.day} {regime_expected_date.strftime('%b')}"
+        if regime_expected_date is not None
+        else str(regime.get("expected_session") or "")
+    )
+
     values, dates = _equity_series(main_portfolio)
     base = float(main_portfolio.initial_cash) if main_portfolio else None
     annualised, max_dd, perf_ok = _perf(values, dates)
@@ -868,7 +886,11 @@ def desk(request):
             f"{'paper' if _is_paper(main_portfolio) else 'live'} · "
             f"{_strategy_label(settings_obj.strategy)}"
         ),
-        statusbar_right=f"Next evaluation <b>{shell_decision_time()}</b>",
+        statusbar_right=(
+            "Evaluation paused · <b>stale data</b>"
+            if regime_stale
+            else f"Next evaluation <b>{shell_decision_time()}</b>"
+        ),
     )
     # --- figures the KPI cards and the hero need as (number, unit) pairs ------
     annualised_text = pct(annualised, signed=False) if perf_ok else "\u2014"
@@ -1070,8 +1092,10 @@ def desk(request):
             "regime_steps": regime_steps,
             "regime_age_sessions": age_sessions,
             "regime_age_since": _day_month(age_since),
-            "regime_stale": bool(regime.get("data_stale")),
+            "regime_stale": regime_stale,
             "regime_as_of": regime.get("as_of"),
+            "regime_as_of_text": regime_as_of_text,
+            "regime_expected": regime_expected,
             "qqq_close": regime.get("qqq_close"),
             "qqq_sma200": regime.get("qqq_sma200"),
             "qqq_vol20": regime.get("qqq_vol20"),

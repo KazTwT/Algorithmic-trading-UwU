@@ -393,10 +393,17 @@ svg{display:block}
 /* ============ regime ============ */
 .regime{padding:24px;display:flex;flex-direction:column}
 .rg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rg-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .rg-now{display:flex;align-items:center;gap:9px;margin-top:14px}
 .rg-now .name{font-size:var(--fs-16);font-weight:600;letter-spacing:-.01em}
 .rg-now .age{font-size:var(--fs-13);color:var(--t3)}
 .rg-now .age b{color:var(--t2);font-weight:500}
+/* the regime snapshot is from the last completed session; when that is older
+   than the session the engine expects the numbers stay visible but labelled */
+.rg-stale{margin:12px 0 0;padding:9px 11px;border-radius:var(--r-sm);
+  background:var(--warn-bg);border:1px solid var(--warn-zone);color:var(--warn);
+  font-size:var(--fs-12);line-height:1.5}
+.rg-stale b{font-weight:700}
 
 /* state machine: nodes on a rail, current one lit */
 .machine{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin-top:20px;position:relative}

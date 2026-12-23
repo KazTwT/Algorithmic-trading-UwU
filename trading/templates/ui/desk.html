@@ -125,11 +125,15 @@
     <section class="panel regime deep span7">
       <div class="rg-head">
         <div class="lbl">Regime</div>
-        {% if is_v8 %}
-        <span class="chip">{% if v8.window_count %}{{ v8.window_count }} windows{% else %}vote pending{% endif %} · evaluated at the close</span>
-        {% else %}
-        <span class="chip">5 states · evaluated at the close</span>
-        {% endif %}
+        <div class="rg-meta">
+          {% if regime_stale %}<span class="badge badge-warn badge-dot" data-regime-stale>Stale data</span>{% endif %}
+          <span class="chip" data-regime-asof>{% if regime_as_of_text %}as of {{ regime_as_of_text }}{% else %}no completed session{% endif %}</span>
+          {% if is_v8 %}
+          <span class="chip">{% if v8.window_count %}{{ v8.window_count }} windows{% else %}vote pending{% endif %} · {% if regime_stale %}last completed session{% else %}evaluated at the close{% endif %}</span>
+          {% else %}
+          <span class="chip">5 states · {% if regime_stale %}last completed session{% else %}evaluated at the close{% endif %}</span>
+          {% endif %}
+        </div>
       </div>
 
       <div class="rg-now">
@@ -140,6 +144,10 @@
         <span class="age">{% if regime_age_sessions %}<b>{{ regime_age_sessions }} session{{ regime_age_sessions|pluralize }}</b> · since {{ regime_age_since }}{% else %}<b>—</b> · no completed session{% endif %}</span>
         {% endif %}
       </div>
+
+      {% if regime_stale %}
+      <p class="rg-stale" role="alert" data-regime-stale-note><b>Stale data.</b> Latest completed session {{ regime_as_of_text|default:"unknown" }}{% if regime_expected %}, expected {{ regime_expected }}{% endif %}. The engine will not trade until the missing session is ingested.</p>
+      {% endif %}
 
       {% if is_v8 %}
       {% if v8.windows %}
@@ -216,8 +224,13 @@
 
       <div class="next-up">
         <span class="lbl">Next</span>
+        {% if regime_stale %}
+        <span class="nx">Evaluation paused</span>
+        <span class="nv">stale data</span>
+        {% else %}
         <span class="nx">Evaluation at the close</span>
         <span class="nv">16:05 ET</span>
+        {% endif %}
       </div>
     </section>
 
