@@ -51,7 +51,7 @@
             <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>
             Pick random date
           </button>
-          <p class="note" id="sim-status" style="margin-top:10px" hidden></p>
+          <p class="note" id="sim-status" role="status" style="margin-top:10px" hidden></p>
         </form>
         <p class="note" style="margin-top:12px">Data through <b>{{ bounds.max|date:"d M Y" }}</b>
           (first stored bar {{ bounds.min|date:"d M Y" }}). A run reads the stored bars only.
@@ -65,7 +65,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">Result</div>
-            <div class="card-sub" id="sim-sub">Run a window to see its metrics</div>
+            <div class="card-sub" id="sim-sub" role="status">Run a window to see its metrics</div>
           </div>
           <span class="chip" id="sim-chip">—</span>
         </div>
@@ -102,7 +102,7 @@
           </div>
 
           <div class="chart" id="sim-chart" style="margin-top:16px">
-            <svg class="chart-svg" viewBox="0 0 720 220" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <svg class="chart-svg" viewBox="0 0 720 220" preserveAspectRatio="none" role="img" aria-label="Simulated equity curve"></svg>
             <div class="tip"><span class="t"></span><b></b></div>
           </div>
 

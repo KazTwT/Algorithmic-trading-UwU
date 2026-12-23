@@ -57,7 +57,9 @@
 </head>
 <body>
 
-<aside class="rail">
+<a class="skip-link" href="#main">Skip to content</a>
+
+<aside class="rail" aria-label="Sidebar">
   <div class="rail-inner">
     <div class="logo-row">
       <div class="logo" aria-hidden="true">I</div>
@@ -170,7 +172,7 @@
     {% endif %}
   </header>
 
-  <main class="grid">
+  <main class="grid" id="main" tabindex="-1">
 {% block main %}{% endblock %}
   </main>
 

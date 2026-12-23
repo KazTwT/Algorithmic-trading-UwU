@@ -417,13 +417,16 @@ window.fmtPct = function (v, dp) {
   });
 
   /* ---- 4b. tabs --------------------------------------------------------- */
-  Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (btn) {
-    btn.addEventListener('click', function () {
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('[data-tab]'));
+    if (!tabs.length) return;
+    function select(btn) {
       var name = btn.getAttribute('data-tab');
-      Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
+      tabs.forEach(function (b) {
         var on = b === btn;
         b.classList.toggle('on', on);
         b.setAttribute('aria-selected', on ? 'true' : 'false');
+        b.setAttribute('tabindex', on ? '0' : '-1');
       });
       Array.prototype.forEach.call(document.querySelectorAll('.tabpanel'), function (p) {
         p.classList.toggle('on', p.id === 'tab-' + name);
@@ -434,8 +437,23 @@ window.fmtPct = function (v, dp) {
         url.searchParams.set('tab', name);
         window.history.replaceState(null, '', url.pathname + url.search + url.hash);
       }
+    }
+    tabs.forEach(function (btn, i) {
+      btn.addEventListener('click', function () { select(btn); });
+      /* WAI-ARIA tabs: arrows move between tabs, Home/End jump to the ends */
+      btn.addEventListener('keydown', function (e) {
+        var next = null;
+        if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        else if (e.key === 'Home') next = tabs[0];
+        else if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (!next) return;
+        e.preventDefault();
+        next.focus();
+        select(next);
+      });
     });
-  });
+  })();
 
   /* ---- 4c. table filter + search ---------------------------------------- */
   (function () {
@@ -467,6 +485,7 @@ window.fmtPct = function (v, dp) {
           var td = document.createElement('td');
           td.colSpan = cols;
           td.className = 'tbl-empty';
+          td.setAttribute('role', 'status');
           td.textContent = 'No rows match that filter.';
           noMatch.appendChild(td);
         } else {
@@ -476,6 +495,7 @@ window.fmtPct = function (v, dp) {
           body.className = 'card-body';
           var msg = document.createElement('p');
           msg.className = 'tbl-empty';
+          msg.setAttribute('role', 'status');
           msg.textContent = 'No accounts match that filter.';
           body.appendChild(msg);
           noMatch.appendChild(body);
@@ -1179,6 +1199,9 @@ window.fmtPct = function (v, dp) {
             base: base
           });
         }
+        var simSvg = host.querySelector('svg');
+        if (simSvg) simSvg.setAttribute('aria-label',
+          'Simulated equity, ' + r.duration_days + ' sessions, final ' + money(r.final_equity));
       }
 
       if (empty) {

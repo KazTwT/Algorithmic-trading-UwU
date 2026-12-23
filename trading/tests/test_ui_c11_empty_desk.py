@@ -62,7 +62,7 @@ class EmptyDeskTests(AuthenticatedTestCase):
         html = self._desk()
         self.assertIn('rel="icon"', html)
         self.assertIn("instrument-theme", html)
-        self.assertIn('<aside class="rail">', html)
+        self.assertIn('<aside class="rail" aria-label="Sidebar">', html)
         self.assertIn('<footer class="statusbar">', html)
 
     def test_desk_with_a_book_keeps_the_dashboard(self):
