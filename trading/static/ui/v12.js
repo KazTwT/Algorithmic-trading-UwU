@@ -727,6 +727,13 @@ window.fmtPct = function (v, dp) {
             row.hidden = !match;
             if (match) hits++;
           });
+          /* the effective-limits summary is not a .row but is searchable too */
+          var extra = sec.querySelector('.eff-limits');
+          if (extra) {
+            var em = !term || extra.textContent.toLowerCase().indexOf(term) !== -1;
+            extra.hidden = !em;
+            if (em) hits++;
+          }
           if (term) {
             sec.classList.add('on');
             sec.hidden = hits === 0;
@@ -892,6 +899,39 @@ window.fmtPct = function (v, dp) {
       document.querySelectorAll('[data-cancel-settings]'),
       function (el) { el.addEventListener('click', revertPrefs); }
     );
+  })();
+
+  /* ---- 4g2. fields the current mode ignores ----------------------------- */
+  /* Overnight tolerances/spreads only mean something when overnight execution
+     is on, and max short exposure only when short selling is on.  The server
+     renders them disabled; this keeps that in step while the form is edited,
+     so a field that just became live is submittable and one that went dead is
+     not posted (the save view keeps the stored value for absent fields). */
+  (function () {
+    var form = document.querySelector('[data-save-settings]');
+    if (!form) return;
+    var mode = form.querySelector('[name="overnight_execution_mode"]');
+    var shortBtn = form.querySelector('[data-switch="short_selling_enabled"]');
+
+    function sync() {
+      var on = {
+        overnight: !mode || mode.value !== 'off',
+        short: !shortBtn || shortBtn.getAttribute('aria-checked') === 'true'
+      };
+      Array.prototype.forEach.call(form.querySelectorAll('[data-dep]'), function (row) {
+        var live = on[row.getAttribute('data-dep')] !== false;
+        row.classList.toggle('is-off', !live);
+        Array.prototype.forEach.call(row.querySelectorAll('input,select'), function (el) {
+          el.disabled = !live;
+        });
+      });
+    }
+
+    form.addEventListener('change', sync);
+    form.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('[data-switch]')) sync();
+    });
+    sync();
   })();
 
   /* ---- 4h. simulator ---------------------------------------------------- */

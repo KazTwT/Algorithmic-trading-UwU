@@ -173,6 +173,19 @@
                    value="{% if settings.kill_switch_active %}on{% endif %}">
           </div>
         </div>
+        <div class="eff-limits" id="effective-limits">
+          <div class="eff-head">Effective limits for {{ strategy_label }}</div>
+          <dl class="eff-list">
+            {% for lim in effective_limits %}
+            <div class="eff-row">
+              <dt>{{ lim.label }}</dt>
+              <dd><b>{{ lim.value }}</b><span>{{ lim.note }}</span></dd>
+            </div>
+            {% endfor %}
+          </dl>
+          <p class="eff-foot">Where a setting above is lower than the engine cap, the engine
+            cap wins — these are the limits that actually bind.</p>
+        </div>
       </section>
 
       <!-- ===== orders ===== -->
@@ -225,25 +238,29 @@
               <option value="guarded_entries" {% if settings.overnight_execution_mode == 'guarded_entries' %}selected{% endif %}>Guarded entries (buy only)</option>
             </select>
           </div>
-          <div class="row">
+          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
             <div class="row-main">
               <div class="row-t">Overnight entry tolerance</div>
               <div class="row-s">How far the overnight price may drift from the decision price
-                before the entry is abandoned.</div>
+                before the entry is abandoned.
+                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
             </div>
             <input class="input" type="number" step="0.05" min="0"
                    name="overnight_entry_tolerance_pct" value="{{ settings.overnight_entry_tolerance_pct }}"
-                   aria-label="Overnight entry tolerance percent">
+                   aria-label="Overnight entry tolerance percent"
+                   {% if not overnight_active %}disabled{% endif %}>
           </div>
-          <div class="row">
+          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
             <div class="row-main">
               <div class="row-t">Overnight exit tolerance</div>
               <div class="row-s">The same guard on the way out. Exits get a wider band because
-                getting out matters more than getting a price.</div>
+                getting out matters more than getting a price.
+                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
             </div>
             <input class="input" type="number" step="0.05" min="0"
                    name="overnight_exit_tolerance_pct" value="{{ settings.overnight_exit_tolerance_pct }}"
-                   aria-label="Overnight exit tolerance percent">
+                   aria-label="Overnight exit tolerance percent"
+                   {% if not overnight_active %}disabled{% endif %}>
           </div>
         </div>
       </section>
@@ -254,22 +271,26 @@
         <p class="ovl-sub">The overnight session is thin. These are the spread limits that decide
           whether a fill is worth taking there at all.</p>
         <div class="ovl-rows">
-          <div class="row">
+          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
             <div class="row-main">
               <div class="row-t">Max entry spread</div>
-              <div class="row-s">Skip an overnight entry when the quoted spread is wider than this.</div>
+              <div class="row-s">Skip an overnight entry when the quoted spread is wider than this.
+                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
             </div>
             <input class="input" type="number" step="1" min="0" name="overnight_max_spread_bps"
-                   value="{{ settings.overnight_max_spread_bps }}" aria-label="Max overnight entry spread in basis points">
+                   value="{{ settings.overnight_max_spread_bps }}" aria-label="Max overnight entry spread in basis points"
+                   {% if not overnight_active %}disabled{% endif %}>
           </div>
-          <div class="row">
+          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
             <div class="row-main">
               <div class="row-t">Max exit spread</div>
               <div class="row-s">A wider allowance on the way out — a bad exit is worse than a
-                bad entry.</div>
+                bad entry.
+                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
             </div>
             <input class="input" type="number" step="1" min="0" name="overnight_exit_max_spread_bps"
-                   value="{{ settings.overnight_exit_max_spread_bps }}" aria-label="Max overnight exit spread in basis points">
+                   value="{{ settings.overnight_exit_max_spread_bps }}" aria-label="Max overnight exit spread in basis points"
+                   {% if not overnight_active %}disabled{% endif %}>
           </div>
           <div class="row">
             <div class="row-main">
@@ -379,14 +400,16 @@
             <input type="hidden" name="short_selling_enabled"
                    value="{% if settings.short_selling_enabled %}on{% endif %}">
           </div>
-          <div class="row">
+          <div class="row{% if not short_active %} is-off{% endif %}" data-dep="short">
             <div class="row-main">
               <div class="row-t">Max short exposure</div>
-              <div class="row-s">Percent of the book that may be short at once.</div>
+              <div class="row-s">Percent of the book that may be short at once.
+                {% if not short_active %}<span class="row-off">Ignored while short selling is off.</span>{% endif %}</div>
             </div>
             <input class="input" type="number" step="0.5" min="0" max="100"
                    name="max_short_exposure_pct" value="{{ settings.max_short_exposure_pct }}"
-                   aria-label="Max short exposure percent">
+                   aria-label="Max short exposure percent"
+                   {% if not short_active %}disabled{% endif %}>
           </div>
         </div>
       </section>

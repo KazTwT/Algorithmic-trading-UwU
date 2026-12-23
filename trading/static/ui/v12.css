@@ -620,6 +620,25 @@ svg{display:block}
 /* a badge sitting in a row title: shrink it to the 13px line, never let it set the height */
 .row .row-t .badge{height:17px;padding:0 6px;margin-left:7px;font-size:var(--fs-11);letter-spacing:.04em;
   text-transform:uppercase;vertical-align:1px}
+/* a field the current mode ignores: visibly off, still readable, and the row
+   says why instead of leaving a dead input */
+.row.is-off .row-t{color:var(--t3)}
+.row.is-off .input,.row.is-off .select{opacity:.5;cursor:not-allowed}
+.row-off{display:none;color:var(--warn)}
+.row.is-off .row-off{display:inline}
+
+/* effective risk limits — what the gate enforces, not what the row says */
+.eff-limits{margin-top:14px;padding:12px 14px;border:1px solid var(--line);
+  border-radius:var(--r-sm);background:var(--panel-2)}
+.eff-head{font-size:var(--fs-11);font-weight:700;color:var(--t2);letter-spacing:.05em;
+  text-transform:uppercase}
+.eff-list{margin:8px 0 0;display:flex;flex-direction:column;gap:6px}
+.eff-row{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.eff-row dt{font-size:var(--fs-12);color:var(--t3);flex:0 0 150px}
+.eff-row dd{margin:0;flex:1;min-width:0;font-size:var(--fs-12);color:var(--t2);line-height:1.45}
+.eff-row dd b{color:var(--t1);font-weight:700;margin-right:6px}
+.eff-foot{margin-top:8px;font-size:var(--fs-11);color:var(--t3);line-height:1.45}
+@media (max-width:560px){.eff-row dt{flex:0 0 100%}}
 
 /* ============ portfolio card ============ */
 .pf-card{padding:20px 24px;display:flex;flex-direction:column;gap:0;position:relative;

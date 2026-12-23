@@ -2025,6 +2025,76 @@ def simulator_run(request, run_id: int):
 # ---------------------------------------------------------------------------
 
 
+def _effective_risk_limits(settings_obj) -> list[dict]:
+    """The limits the risk gate will actually enforce for the active strategy.
+
+    ``RiskGatekeeper`` never reads the settings row verbatim: V10.1 clamps the
+    margin ceiling to 1.00x, and V8 raises the margin ceiling and both per-name
+    caps to its own engine limits (3.50x gross, 3.50x / top_n per name) when
+    the stored settings are lower.  Settings shows the raw numbers, so this
+    spells out the numbers that actually bind.
+    """
+    strategy = str(getattr(settings_obj, "strategy", "") or "v10").strip().lower()
+    margin = _dec(getattr(settings_obj, "max_portfolio_margin_ratio", None), "1.00")
+    weight = _dec(getattr(settings_obj, "max_position_pct_portfolio", None), "30")
+    cap = _dec(getattr(settings_obj, "max_capital_per_stock", None), "0")
+
+    if strategy == "v8":
+        from trading.services.strategy_v8 import V8Config
+
+        cfg = V8Config()
+        ceiling = _dec(cfg.gross_ceiling, "3.50")
+        per_name = ceiling / Decimal(max(int(cfg.top_n or 1), 1))
+        gross = max(margin, ceiling)
+        name_pct = max(weight, per_name * Decimal("100"))
+        return [
+            {
+                "label": "Gross exposure ceiling",
+                "value": f"{gross:.2f}\u00d7",
+                "note": (
+                    f"V8 engine cap is {ceiling:.2f}\u00d7 \u2014 Max margin ratio "
+                    f"({margin:.2f}\u00d7) only raises it when set higher."
+                ),
+            },
+            {
+                "label": "Per-name weight",
+                "value": f"{name_pct:.1f}% of equity",
+                "note": (
+                    f"V8 engine cap is {per_name * 100:.1f}% "
+                    f"({ceiling:.2f}\u00d7 \u00f7 {cfg.top_n} names) \u2014 Max position weight "
+                    f"({weight:.1f}%) only raises it when set higher."
+                ),
+            },
+            {
+                "label": "Per-name dollar cap",
+                "value": f"{per_name * 100:.1f}% of equity",
+                "note": (
+                    f"V8 engine cap \u2014 Max capital per stock ({money(cap)}) only "
+                    "raises it when set higher."
+                ),
+            },
+        ]
+
+    gross = min(margin, Decimal("1.00"))
+    return [
+        {
+            "label": "Gross exposure ceiling",
+            "value": f"{gross:.2f}\u00d7",
+            "note": "V10.1 is a cash strategy \u2014 Max margin ratio is clamped to 1.00\u00d7.",
+        },
+        {
+            "label": "Per-name weight",
+            "value": f"{weight:.1f}% of equity",
+            "note": "From Max position weight. V10.1 rotation ETFs are exempt.",
+        },
+        {
+            "label": "Per-name dollar cap",
+            "value": money(cap),
+            "note": "From Max capital per stock. V10.1 rotation ETFs are exempt.",
+        },
+    ]
+
+
 @login_required
 def settings(request):
     settings_obj = SystemSettings.get_settings()
@@ -2046,6 +2116,9 @@ def settings(request):
             "settings": settings_obj,
             "execution_mode_label": mode_label,
             "strategy_label": _strategy_label(settings_obj.strategy),
+            "effective_limits": _effective_risk_limits(settings_obj),
+            "overnight_active": (settings_obj.overnight_execution_mode or "off") != "off",
+            "short_active": bool(settings_obj.short_selling_enabled),
         }
     )
     return render(request, "ui/settings.html", shell)
