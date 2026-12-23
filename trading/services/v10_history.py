@@ -139,25 +139,44 @@ def history_diagnostics(
     tickers: Iterable[str] = HISTORY_TICKERS,
     expected: Optional[date] = None,
 ) -> Dict[str, Dict[str, Any]]:
-    diagnostics: Dict[str, Dict[str, Any]] = {}
+    tickers = list(tickers)
     expected = expected or expected_decision_session()
     window_start = expected - timedelta(days=DIAGNOSTIC_LOOKBACK_DAYS)
-    # One aggregate plus one window scan per ticker.  The readiness checks used
-    # to be eight separate round trips each (missing sessions, bad closes,
-    # unverified provenance, expected bar), which is ~2.5s on a remote Postgres
-    # where a round trip costs ~60ms -- and this runs on every /healthz probe.
+    # Two queries for the whole basket, not two per ticker.  The readiness
+    # checks used to be eight round trips each (missing sessions, bad closes,
+    # unverified provenance, expected bar); a remote Postgres round trip costs
+    # ~60ms and this runs on every /healthz probe.
     scan_start = min(window_start, OVERNIGHT_ERA_START)
+    aggregates = {
+        row["stock__ticker"]: row
+        for row in PriceData.objects.filter(stock__ticker__in=tickers)
+        .values("stock__ticker")
+        .annotate(rows=Count("id"), first=Min("date"), last=Max("date"))
+    }
+    window_by_ticker: Dict[str, List[tuple]] = {ticker: [] for ticker in tickers}
+    for ticker, day, adjusted, close, kind, minute in (
+        PriceData.objects.filter(
+            stock__ticker__in=tickers, date__gte=scan_start
+        ).values_list(
+            "stock__ticker",
+            "date",
+            "adjusted_close",
+            "close",
+            "session_kind",
+            "close_minute_et",
+        )
+    ):
+        window_by_ticker.setdefault(ticker, []).append(
+            (day, adjusted, close, kind, minute)
+        )
+
+    diagnostics: Dict[str, Dict[str, Any]] = {}
     for ticker in tickers:
-        qs = PriceData.objects.filter(stock__ticker=ticker)
-        agg = qs.aggregate(rows=Count("id"), first=Min("date"), last=Max("date"))
+        agg = aggregates.get(ticker) or {"rows": 0, "first": None, "last": None}
         rows_count = int(agg["rows"] or 0)
         # Only rows the V10 ladder can read matter for readiness.  An ancient
         # raw-only bar outside the lookback window must not block trading.
-        window_rows = list(
-            qs.filter(date__gte=scan_start).values_list(
-                "date", "adjusted_close", "close", "session_kind", "close_minute_et"
-            )
-        )
+        window_rows = window_by_ticker.get(ticker) or []
         # A gap anywhere inside the stored indicator range is fatal to SMA200 /
         # vol20.  Check every session in [max(window_start, first_row), expected]
         # so a gap in the SMA200 tail (not just the last 60 sessions) is caught.
