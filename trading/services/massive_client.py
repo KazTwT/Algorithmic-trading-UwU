@@ -1,10 +1,13 @@
 from django.conf import settings
 from datetime import datetime, timedelta, timezone
-from typing import List, Dict, Optional
+from typing import TYPE_CHECKING, List, Dict, Optional
 import logging
 import threading
 import time
 from urllib3.exceptions import MaxRetryError
+
+if TYPE_CHECKING:  # typing only: pandas stays a lazy import at call time
+    import pandas as pd
 
 logger = logging.getLogger(__name__)
 
