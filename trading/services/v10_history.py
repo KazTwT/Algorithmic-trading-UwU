@@ -42,6 +42,34 @@ MIN_HISTORY_ROWS = 200
 DIAGNOSTIC_LOOKBACK_DAYS = 350
 REFRESH_LOOKBACK_DAYS = 350
 
+# The desk render asks for the V10 data fingerprint three times (the regime
+# card, the shell chrome and the replay cache key) and each call is a full
+# aggregate over the four rotation tickers.  Memoise it for the life of the
+# request, the same way SystemSettings.get_settings() does; the memo is only
+# armed by the request_started signal (trading.apps), so tests and background
+# threads keep the exact per-call semantics.
+_fingerprint_memo = threading.local()
+
+
+def v10_data_fingerprint() -> tuple[int, int, Optional[date]]:
+    """``(rows, max_id, last)`` over the V10 rotation tickers.
+
+    Used as the cache key for everything derived from the stored V10 series:
+    a new or corrected bar changes the fingerprint and invalidates the cached
+    replay.  Memoised per request so one page render pays for it once.
+    """
+    if getattr(_fingerprint_memo, "active", False):
+        memo = getattr(_fingerprint_memo, "value", None)
+        if memo is not None:
+            return memo
+    stats = PriceData.objects.filter(
+        stock__ticker__in=HISTORY_TICKERS
+    ).aggregate(rows=Count("id"), max_id=Max("id"), last=Max("date"))
+    value = (stats["rows"], stats["max_id"], stats["last"])
+    if getattr(_fingerprint_memo, "active", False):
+        _fingerprint_memo.value = value
+    return value
+
 
 def completed_sessions_only(
     bars: List[Any], now: Optional[datetime] = None

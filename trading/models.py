@@ -11,6 +11,11 @@ from decimal import Decimal
 # request (tests, management commands, the autotrader thread) never reads it.
 _settings_memo = threading.local()
 
+# Per-request memo for ``market_regime.get_display_regime()``.  It lives here
+# rather than in market_regime so the request_started handler can arm it
+# without importing numpy on every worker's first request.
+_display_regime_memo = threading.local()
+
 
 class Stock(models.Model):
     ticker = models.CharField(max_length=10, unique=True, db_index=True)
@@ -574,7 +579,7 @@ class SystemSettings(models.Model):
                 if getattr(_settings_memo, "active", False):
                     _settings_memo.value = cached
                 return cached
-        obj = cls.objects.first()
+        obj = cls.objects.select_related("target_portfolio").first()
         if not obj:
             obj, _ = cls.objects.get_or_create(id=1)
         cache.set("system_settings_singleton", obj, 15)

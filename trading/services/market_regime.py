@@ -12,7 +12,7 @@ from django.core.cache import cache
 from django.db.models import Count, Max
 from django.utils import timezone
 
-from trading.models import Stock, PriceData
+from trading.models import Stock, PriceData, _display_regime_memo
 
 logger = logging.getLogger(__name__)
 
@@ -733,22 +733,53 @@ def get_display_regime(
     If QQQ history is not available yet there is no V10.1 regime: report a
     neutral "Data pending" state rather than borrowing the legacy SPY macro
     payload (which would render a fabricated green "Bull Trend" badge).
+
+    The desk render asks for this twice -- once from the shared shell chrome
+    and once from the dashboard context -- and each call runs a fingerprint
+    aggregate over the stored series before it can even look in the cache, so
+    the payload is memoised for the life of the request.  The memo is armed by
+    the request_started signal (trading.apps); tests and background threads
+    keep the per-call semantics.
     """
+    key = (str(strategy or "").strip().lower(), calculation_date)
+    if key[0] == "v8":
+        # The V8 payload is always the latest panel; ``calculation_date`` only
+        # ever reached its cache key, so the dashboard (which passes the legacy
+        # momentum date) and the shell chrome (which passes None) were building
+        # two entries and computing the regime twice per render.
+        calculation_date = None
+        key = (key[0], None)
+    if getattr(_display_regime_memo, "active", False):
+        store = getattr(_display_regime_memo, "value", None)
+        if store is not None and key in store:
+            return dict(store[key])
+    payload = _get_display_regime_uncached(calculation_date, strategy)
+    if getattr(_display_regime_memo, "active", False):
+        store = getattr(_display_regime_memo, "value", None)
+        if store is None:
+            store = {}
+            _display_regime_memo.value = store
+        store[key] = payload
+    return dict(payload)
+
+
+def _get_display_regime_uncached(
+    calculation_date: Optional[date] = None, strategy: str = "v10"
+) -> Dict[str, Any]:
     if str(strategy or "").strip().lower() == "v8":
         return _v8_display_regime(calculation_date)
 
     from trading.services.market_calendar import expected_decision_session
+    from trading.services.v10_history import v10_data_fingerprint
 
     expected = expected_decision_session()
     # The replay is the most expensive part of a dashboard render.  Cache the
     # display payload and key it on the stored V10 data fingerprint so a new or
     # corrected bar yields a fresh replay instead of serving the old regime.
-    stats = PriceData.objects.filter(
-        stock__ticker__in=("QQQ", "TQQQ", "QLD", "BIL")
-    ).aggregate(rows=Count("id"), max_id=Max("id"), last=Max("date"))
+    rows, max_id, last = v10_data_fingerprint()
     cache_key = (
         f"display_regime_v10:{strategy}:{calculation_date}:{expected}:"
-        f"{stats['rows']}:{stats['max_id']}:{stats['last']}"
+        f"{rows}:{max_id}:{last}"
     )
     cached = cache.get(cache_key)
     if cached is not None:

@@ -584,10 +584,10 @@ def _v10_replay():
     """
     from django.core.cache import cache
 
-    stats = PriceData.objects.filter(
-        stock__ticker__in=("QQQ", "TQQQ", "QLD", "BIL")
-    ).aggregate(rows=Count("id"), max_id=Max("id"), last=Max("date"))
-    cache_key = f"ui_v10_replay:{stats['rows']}:{stats['max_id']}:{stats['last']}"
+    from trading.services.v10_history import v10_data_fingerprint
+
+    rows, max_id, last = v10_data_fingerprint()
+    cache_key = f"ui_v10_replay:{rows}:{max_id}:{last}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
