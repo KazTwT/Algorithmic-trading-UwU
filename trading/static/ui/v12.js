@@ -243,10 +243,11 @@ window.EquityChart = function (opts) {
   /* Swap the series in place (the range tabs on the desk hero use this) and
      redraw.  The resize observer and the mousemove handler read EQ/DATES from
      this closure, so they follow the new data without being re-bound. */
-  function setData(values, dates) {
+  function setData(values, dates, base) {
     if (!values || values.length < 2) return;
     EQ = values;
     DATES = dates || [];
+    if (base != null && isFinite(base)) BASE = base;
     draw();
   }
 
@@ -1014,13 +1015,23 @@ window.fmtPct = function (v, dp) {
       var curve = r.equity_curve || [];
       var host = document.getElementById('sim-chart');
       if (host && curve.length > 1) {
-        chart = window.EquityChart({
-          chart: host,
-          svg: host.querySelector('svg'),
-          values: curve.map(function (p) { return Number(p.equity); }),
-          dates: curve.map(function (p) { return parseDate(String(p.date)); }),
-          base: Number(r.initial_capital)
-        });
+        var vals = curve.map(function (p) { return Number(p.equity); });
+        var dates = curve.map(function (p) { return parseDate(String(p.date)); });
+        var base = Number(r.initial_capital);
+        /* one chart per host: a second EquityChart() call would stack another
+           mousemove handler and ResizeObserver on the same element */
+        if (chart) {
+          chart.setData(vals, dates, base);
+        } else {
+          chart = window.EquityChart({
+            chart: host,
+            svg: host.querySelector('svg'),
+            tip: host.querySelector('.tip'),
+            values: vals,
+            dates: dates,
+            base: base
+          });
+        }
       }
 
       if (empty) {
