@@ -82,9 +82,15 @@ class MobileOverflowCssTests(TestCase):
         self.assertIn("white-space:normal", block)
         self.assertIn("overflow-wrap:anywhere", block)
 
-    def test_activity_value_is_still_nowrap_on_desktop(self):
+    def test_activity_value_wraps_inside_a_capped_column(self):
+        # UI-C19: the detail is no longer cut at 38 chars, so the value column
+        # is capped at 34ch and wraps instead of pushing the panel sideways.
         desktop = self.css.split("@media (max-width:520px)", 1)[0]
-        self.assertIn("white-space:nowrap", _rule(desktop, ".fr .v"))
+        block = _rule(desktop, ".fr .v")
+        self.assertIn("white-space:normal", block)
+        self.assertIn("overflow-wrap:anywhere", block)
+        self.assertIn("text-align:right", block)
+        self.assertIn("minmax(0,34ch)", _rule(desktop, ".fr"))
 
     def test_portfolio_card_footer_wraps(self):
         self.assertIn("flex-wrap:wrap", _rule(self.css, ".pf-card .pf-foot"))

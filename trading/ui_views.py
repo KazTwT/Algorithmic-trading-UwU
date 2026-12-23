@@ -169,6 +169,67 @@ def initials(name: str) -> str:
     return (parts[0][:1] + parts[1][:1]).upper()
 
 
+# ---------------------------------------------------------------------------
+# activity feed wording
+# ---------------------------------------------------------------------------
+
+# The security audit writes ``<event>: key=value key=value`` into
+# AutomationLog.details (trading.auth_views._audit_security_event).  The desk
+# feed is read by a person, not grepped, so the event key becomes a label and
+# the counters become phrases.  The hashed address stays in the audit log.
+ACTIVITY_EVENT_LABELS = {
+    "login_lockout": "Login lockout",
+    "login_failed": "Failed sign-in",
+}
+ACTIVITY_DETAIL_SKIP = frozenset({"hashed_address"})
+ACTIVITY_DETAIL_MAX = 160
+
+
+def _humanize_activity_details(details: str) -> str:
+    """``login_lockout: hashed_address=ab12 account_attempts=5`` becomes
+    ``Login lockout \u00b7 5 account attempts``.
+
+    Only the ``event: key=value ...`` shape is rewritten; every other detail
+    line is free text (broker errors, cycle summaries) and passes through
+    untouched.
+    """
+    text = (details or "").strip()
+    if not text:
+        return ""
+    head, sep, rest = text.partition(": ")
+    if not sep or " " in head or "=" in head:
+        return text
+    label = ACTIVITY_EVENT_LABELS.get(head) or head.replace("_", " ").capitalize()
+    parts = [label]
+    for token in rest.split():
+        key, eq, value = token.partition("=")
+        if not eq or not key:
+            return text
+        if key in ACTIVITY_DETAIL_SKIP:
+            continue
+        words = key.replace("_", " ")
+        if words.endswith("attempts") and value.isdigit() and int(value) == 1:
+            words = words[:-1]
+        parts.append(f"{value} {words}")
+    return " \u00b7 ".join(parts)
+
+
+def _activity_event_and_detail(action: str, details: str) -> tuple[str, str]:
+    """Split one feed row into ``(event, detail)``.
+
+    AUTH_SECURITY rows carry ``<event>: key=value ...`` in ``details``; the
+    event key is the real headline, so it replaces the generic action label
+    ("Authentication Security Event") in the feed's event column.
+    """
+    text = (details or "").strip()
+    head, sep, _rest = text.partition(": ")
+    if sep and " " not in head and "=" not in head and head in ACTIVITY_EVENT_LABELS:
+        label = ACTIVITY_EVENT_LABELS[head]
+        full = _humanize_activity_details(text)
+        return label, full[len(label) :].lstrip(" \u00b7")
+    return action or "\u2014", _humanize_activity_details(text)
+
+
 def _strategy_label(strategy: str) -> str:
     return STRATEGY_LABELS.get((strategy or "").lower(), (strategy or "—").upper())
 
@@ -1064,11 +1125,16 @@ def desk(request):
     # --- activity feed -------------------------------------------------------
     activity = []
     for index, event in enumerate(ctx["activity_timeline"][:5]):
+        event_name, detail = _activity_event_and_detail(
+            event.get("action") or "", event.get("details") or ""
+        )
+        if len(detail) > ACTIVITY_DETAIL_MAX:
+            detail = detail[: ACTIVITY_DETAIL_MAX - 1].rstrip() + "\u2026"
         activity.append(
             {
                 "d": _day_month(event.get("timestamp")),
-                "e": event.get("action") or "\u2014",
-                "v": (event.get("details") or "")[:38],
+                "e": event_name,
+                "v": detail,
                 "hot": index == 0,
             }
         )

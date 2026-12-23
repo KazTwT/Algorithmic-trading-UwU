@@ -71,26 +71,37 @@
          aria-label="Overview"{% if page == 'desk' %} aria-current="page"{% endif %}>
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span>
         <span class="txt">Overview</span>
+        <span class="txt-s" aria-hidden="true">Home</span>
+      </a>
+      <a class="nav-item nav-extra{% if page == 'accounts' %} on{% endif %}" href="{% url 'ui:accounts' %}"
+         aria-label="Accounts"{% if page == 'accounts' %} aria-current="page"{% endif %}>
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6.5" rx="2"/><rect x="3" y="13.5" width="18" height="6.5" rx="2"/></svg></span>
+        <span class="txt">Accounts</span>
+        <span class="txt-s" aria-hidden="true">Books</span>
       </a>
       <a class="nav-item{% if page == 'signals' %} on{% endif %}" href="{% url 'ui:signals' %}"
          aria-label="Signals"{% if page == 'signals' %} aria-current="page"{% endif %}>
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg></span>
         <span class="txt">Signals</span>
+        <span class="txt-s" aria-hidden="true">Signals</span>
       </a>
       <a class="nav-item{% if page == 'universe' %} on{% endif %}" href="{% url 'ui:universe' %}"
          aria-label="Universe"{% if page == 'universe' %} aria-current="page"{% endif %}>
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z"/></svg></span>
         <span class="txt">Universe</span>
+        <span class="txt-s" aria-hidden="true">Universe</span>
       </a>
       <a class="nav-item{% if page == 'how' %} on{% endif %}" href="{% url 'ui:how' %}"
          aria-label="How it works"{% if page == 'how' %} aria-current="page"{% endif %}>
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 1 1 3.6 2.4c-.8.35-1.1.95-1.1 1.7v.3"/><circle cx="12" cy="17.2" r=".95" fill="currentColor" stroke="none"/></svg></span>
         <span class="txt">How it works</span>
+        <span class="txt-s" aria-hidden="true">How</span>
       </a>
       <a class="nav-item{% if page == 'simulator' %} on{% endif %}" href="{% url 'ui:simulator' %}"
          aria-label="Simulator" data-dev-only{% if page == 'simulator' %} aria-current="page"{% endif %}>
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M9 19V5"/><path d="M14 19v-6"/><path d="M19 19V8"/><path d="M2 19h20"/></svg></span>
         <span class="txt">Simulator <em class="dev-tag">dev</em></span>
+        <span class="txt-s" aria-hidden="true">Sim</span>
       </a>
     </nav>
 

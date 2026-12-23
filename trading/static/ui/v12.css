@@ -199,6 +199,8 @@ main:focus{outline:none}
   transition:opacity 100ms ease,transform 100ms ease}
 .rail:hover .txt,.rail:focus-within .txt,.rail.open .txt{opacity:1;transform:none;
   transition:opacity 120ms ease 80ms,transform 120ms ease 80ms}
+/* short phone labels for the rail discs; the long .txt is hidden there */
+.rail .txt-s{display:none}
 .wordmark{opacity:0;transform:translateX(-6px);
   transition:opacity 100ms ease,transform 100ms ease}
 .rail:hover .wordmark,.rail:focus-within .wordmark,.rail.open .wordmark{opacity:1;transform:none;
@@ -500,7 +502,7 @@ html[data-theme="light"] .gtick span{color:var(--t2)}
 .act{padding:24px;display:flex;flex-direction:column}
 .feed{list-style:none;margin-top:16px;position:relative;flex:1;display:flex;flex-direction:column}
 .feed::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:1px;background:var(--line)}
-.fr{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;
+.fr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,34ch);gap:0 12px;align-items:baseline;
   padding:0 0 16px 22px;position:relative;flex:1;align-content:start}
 .fr:last-child{padding-bottom:0}
 .fr::before{content:"";position:absolute;left:2px;top:5px;width:7px;height:7px;border-radius:50%;
@@ -511,7 +513,8 @@ html[data-theme="light"] .gtick span{color:var(--t2)}
 .fr.hot .d{color:var(--pos)}
 .fr .e{font-size:var(--fs-13);color:var(--t2)}
 .fr.hot .e{color:var(--t1);font-weight:500}
-.fr .v{font-size:var(--fs-13);font-weight:700;color:var(--t1);text-align:right;white-space:nowrap}
+.fr .v{font-size:var(--fs-13);font-weight:700;color:var(--t1);text-align:right;
+  white-space:normal;overflow-wrap:anywhere}
 
 .next-up{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:16px;
   border-top:1px solid var(--line);font-size:var(--fs-13)}
@@ -1082,7 +1085,9 @@ html[data-ovl="on"] body{overflow:hidden}
      the rail foot. */
   .rail-foot{display:flex;flex-direction:row;padding-left:0}
   .nav{flex-direction:row;margin:0;gap:2px;padding-left:0}
-  .nav-item{width:48px;padding:0 4px}
+  /* a 9px caption under each disc: an unlabelled row of glyphs is a guessing
+     game.  The long .txt stays hidden — only the short .txt-s shows here. */
+  .nav-item{width:48px;padding:0 4px;flex-direction:column;justify-content:center;gap:1px;height:56px}
   .nav-item.acct{width:48px;height:48px;padding:0 4px}
   .acct-cv{display:none}
   /* 40px discs so six items (five nav + account, dev on) fit a 320px bar; the
@@ -1090,6 +1095,11 @@ html[data-ovl="on"] body{overflow:hidden}
   .ico{width:40px;height:40px;flex:0 0 40px}
   .ico svg{width:20px;height:20px}
   .rail .txt{display:none}
+  .rail .txt-s{display:block;font-size:9px;line-height:1;font-weight:600;letter-spacing:.01em;
+    max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Accounts lives in the desktop rail only: a seventh disc would push the bar
+     past 320px.  The phone reaches /accounts/ from the desk and the switcher. */
+  .nav-extra{display:none}
   /* the popover opens above the bar, full width, instead of beside the rail */
   .acct-pop{left:8px;right:8px;width:auto;bottom:72px}
   .shell{margin-left:0;padding-bottom:108px}
@@ -1170,3 +1180,23 @@ html[data-ovl="on"] body{overflow:hidden}
 .btn-row{display:flex;align-items:center;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .field-k{font-size:var(--fs-12);font-weight:600;color:var(--t2)}
 .field + .field{margin-top:12px}
+
+/* --- breadcrumb (account detail) ----------------------------------------- */
+.crumbs{display:flex;align-items:center;gap:8px;margin-bottom:14px;
+  font-size:var(--fs-12);color:var(--t3);min-width:0}
+.crumbs a{display:inline-flex;align-items:center;gap:4px;color:var(--t2);
+  text-decoration:none;border-radius:var(--r-xs)}
+.crumbs a:hover{color:var(--t1);text-decoration:underline}
+.crumbs a:focus-visible{outline:2px solid var(--t1);outline-offset:2px}
+.crumbs a svg{stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;
+  stroke-linejoin:round}
+.crumbs .sep{color:var(--t3)}
+.crumbs [aria-current]{color:var(--t1);font-weight:600;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* --- panel-head link (activity -> full audit log) ------------------------ */
+.rg-tools{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.link-sm{font-size:var(--fs-12);font-weight:600;color:var(--t2);text-decoration:none;
+  border-radius:var(--r-xs)}
+.link-sm:hover{color:var(--t1);text-decoration:underline}
+.link-sm:focus-visible{outline:2px solid var(--t1);outline-offset:2px}

@@ -231,7 +231,10 @@
     <section class="panel act span5">
       <div class="rg-head">
         <div class="lbl">Activity</div>
-        <span class="chip">{{ activity|length }} event{{ activity|length|pluralize }} · since {{ equity_since }}</span>
+        <span class="rg-tools">
+          <span class="chip">{{ activity|length }} event{{ activity|length|pluralize }} · since {{ equity_since }}</span>
+          <a class="link-sm" href="{% url 'ui:activity' %}">Full audit log →</a>
+        </span>
       </div>
 
       <ul class="feed">
