@@ -441,6 +441,10 @@ svg{display:block}
 .gtick{position:absolute;top:-4px;width:1px;height:16px;background:var(--line-2)}
 .gtick span{position:absolute;top:19px;left:50%;transform:translateX(-50%);font-size:var(--fs-11);
   color:var(--t3);white-space:nowrap}
+/* The tick label hangs below the 1px tick line, but contrast checkers resolve
+   its background from the .gtick parent (--line-2), where light --t3 is only
+   3.62:1 at 11px.  --t2 clears AA against both the line and the panel. */
+html[data-theme="light"] .gtick span{color:var(--t2)}
 
 .gnote{font-size:var(--fs-13);line-height:1.55;color:var(--t2);margin-top:30px}
 .gnote b{color:var(--t1);font-weight:700}
