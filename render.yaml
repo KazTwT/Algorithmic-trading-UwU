@@ -5,7 +5,10 @@ services:
     plan: starter
     buildCommand: "bash build.sh"
     startCommand: "bash render_start.sh"
-    healthCheckPath: /healthz
+    # /healthz/ returns 503 when the database is down or the daemon heartbeat
+    # is stale while auto-trading is enabled, so Render restarts a wedged
+    # instance instead of routing traffic to it.
+    healthCheckPath: /healthz/
     autoDeploy: true
     envVars:
       - key: PYTHON_VERSION

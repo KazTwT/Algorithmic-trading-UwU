@@ -137,7 +137,8 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "trading.middleware.AdminLoginThrottleMiddleware",
     "trading.middleware.PrivateSurfaceNoIndexMiddleware",
-    "trading.middleware.AutoTradeBackgroundMiddleware",
+    # No autotrader middleware: the web process never runs trading cycles.
+    # The daemon is its own OS process (run_autotrader --standalone).
 ]
 
 try:

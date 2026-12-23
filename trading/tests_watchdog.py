@@ -6,7 +6,7 @@ from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
-from django.test import TransactionTestCase, Client
+from django.test import SimpleTestCase, TransactionTestCase, Client
 from django.urls import reverse
 from django.utils import timezone
 
@@ -27,59 +27,26 @@ from trading.services.watchdog import (
 from trading.services.autotrader import AutoTraderService
 
 
-class AutoTradeSupervisorTests(TransactionTestCase):
-    """The web process must keep the autotrader loop alive without a standalone daemon."""
+class WebProcessDoesNotTradeTests(SimpleTestCase):
+    """The web process must never run the autotrader loop itself.
 
-    def setUp(self):
-        from trading import middleware
-        middleware._supervisor_started = False
+    The daemon is a separate OS process (``run_autotrader --standalone``);
+    gunicorn only serves HTTP.
+    """
 
-    def tearDown(self):
-        from trading import middleware
-        middleware._supervisor_started = False
+    def test_autotrade_middleware_is_not_installed(self):
+        from django.conf import settings
 
-    def test_supervisor_thread_starts_only_once(self):
-        from trading import middleware
+        self.assertNotIn(
+            "trading.middleware.AutoTradeBackgroundMiddleware",
+            settings.MIDDLEWARE,
+        )
 
-        with patch("trading.middleware.threading.Thread") as thread_cls:
-            self.assertTrue(middleware._start_autotrader_supervisor())
-            self.assertTrue(middleware._start_autotrader_supervisor())
-
-        self.assertEqual(thread_cls.call_count, 1)
-        self.assertEqual(thread_cls.return_value.start.call_count, 1)
-
-    def test_supervisor_runs_rapid_fire_under_the_os_lock(self):
-        """The supervisor must hold the single-instance lock while it runs the loop."""
+    def test_middleware_module_has_no_in_process_supervisor(self):
         from trading import middleware
 
-        calls = []
-
-        class FakeLock:
-            def acquire(self):
-                calls.append("acquire")
-                return True
-
-            def release(self):
-                calls.append("release")
-
-        class FakeService:
-            def run_rapid_fire(self, **kwargs):
-                calls.append(("run", kwargs))
-                raise SystemExit(0)
-
-        with patch("trading.middleware.threading.Thread") as thread_cls, \
-             patch("trading.management.commands.run_autotrader.SingleInstanceLock", FakeLock), \
-             patch("trading.services.market_regime.ensure_benchmark_history", return_value=0), \
-             patch("trading.services.autotrader.AutoTraderService", FakeService):
-            self.assertTrue(middleware._start_autotrader_supervisor())
-            target = thread_cls.call_args.kwargs["target"]
-            with self.assertRaises(SystemExit):
-                target()
-
-        self.assertEqual(calls[0], "acquire")
-        self.assertEqual(calls[1][0], "run")
-        self.assertEqual(calls[2], "release")
-        self.assertIn("poll_interval", calls[1][1])
+        self.assertFalse(hasattr(middleware, "_start_autotrader_supervisor"))
+        self.assertFalse(hasattr(middleware, "AutoTradeBackgroundMiddleware"))
 
 
 class WatchdogAndHealthcheckTestCase(TransactionTestCase):

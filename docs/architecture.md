@@ -220,10 +220,12 @@ Local Windows:
 Render:
 
 - `build.sh` installs dependencies and collects static files.
-- `render_start.sh` applies migrations, starts the daemon, then runs Gunicorn.
+- `render_start.sh` applies migrations, starts the daemon as a separate OS
+  process, then runs Gunicorn; the web process never runs trading cycles.
 - Set `SQLITE_PATH=/var/data/db.sqlite3` when using a persistent disk, or set
   `DATABASE_URL` for PostgreSQL.
-- Health probes: `/health/`, `/healthz/`, `/api/health/`.
+- Health probes: `/health/`, `/healthz/`, `/api/health/`; the Render health
+  check path is `/healthz/`.
 
 ## 9. Extension rules
 

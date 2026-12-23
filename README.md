@@ -286,7 +286,10 @@ template/CSS contracts.
 ## Deployment notes
 
 - `build.sh` installs dependencies and collects static files for WhiteNoise.
-- `render_start.sh` starts Gunicorn and the background daemon on Render.
+- `render_start.sh` starts the autotrader daemon as its own OS process (restarted
+  if it exits) and then runs Gunicorn; the web process never runs trading cycles.
+- Render health check path: `/healthz/` (503 when the database is down or the
+  daemon heartbeat is stale while auto-trading is enabled).
 - On Render, attach a persistent disk at `/var/data` or set `SQLITE_PATH`;
   otherwise SQLite data is lost on redeploy.
 - `DATABASE_URL` is optional. When configured it is authoritative: an

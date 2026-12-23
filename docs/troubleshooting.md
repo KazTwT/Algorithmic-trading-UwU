@@ -29,6 +29,15 @@ from the shell. `broker_sync` in the full payload shows `fresh`, `status`,
 that could not take the cross-process audit lock. `/api/watchdog/status/` is
 operator telemetry and requires login.
 
+## Web process vs daemon
+
+The web process never runs trading cycles. `manage.py` (the Render start command)
+spawns `run_autotrader --standalone` as a child OS process and restarts it after a
+non-zero exit; `render_start.sh` runs the same loop in the background before
+Gunicorn. If the daemon is down, `/healthz/` returns 503 while auto-trading is
+enabled — check `logs/autotrader.log` and the `RenderAutoTraderSupervisor` lines
+in the web log. The Render health check path is `/healthz/`.
+
 ## Daemon will not start: single-instance lock
 
 The command holds an OS-level lock under the system temp directory
@@ -41,7 +50,7 @@ second process exits with:
 
 Check for another `run_autotrader` process first. The OS releases the lock when
 the last process holding the file description exits. A forked worker can keep
-that description open after the daemon thread dies, so `run_autotrader` reclaims
+that description open after the daemon exits, so `run_autotrader` reclaims
 the lock itself when the watchdog heartbeat is stale (nothing is pulsing) and
 logs `stale lock reclaimed`. Do **not** delete the lock file while a pulsing
 daemon is alive: removing a locked file can let two POSIX processes lock

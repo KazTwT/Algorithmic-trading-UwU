@@ -75,7 +75,17 @@ if [ -f logs/autotrader.log ] && [ "$(wc -c < logs/autotrader.log)" -gt 52428800
     mv logs/autotrader.log "logs/autotrader.log.$(date +%Y%m%d%H%M%S)"
     ls -1t logs/autotrader.log.* 2>/dev/null | tail -n +4 | xargs -r rm -f
 fi
-nohup env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --standalone > logs/autotrader.log 2>&1 &
+# The daemon is its own OS process, never a thread inside gunicorn.  The loop
+# restarts it if it exits (a previous instance may still hold the singleton
+# lock during a deploy, in which case the child exits 1 and retries).
+(
+    set +e
+    while true; do
+        env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --standalone >> logs/autotrader.log 2>&1
+        echo "[Render] autotrader exited ($?); restarting in 10s" >> logs/autotrader.log
+        sleep 10
+    done
+) &
 
 echo "Binding Gunicorn web server to port ${PORT:-8000} with high concurrency..."
 exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 4 --timeout 60 --keep-alive 5

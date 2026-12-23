@@ -1,8 +1,39 @@
 #!/usr/bin/env python
 """Django's command-line utility for administrative tasks."""
 import os
+import subprocess
 import sys
 import threading
+import time
+
+
+def _daemon_argv():
+    """argv for the autotrader child: the same command, forced standalone."""
+    argv = list(sys.argv)
+    if "--standalone" not in argv:
+        argv.append("--standalone")
+    return [sys.executable, os.path.abspath(argv[0]), *argv[1:]]
+
+
+def _supervise_autotrader(argv):
+    """Run the autotrader as its own OS process and restart it if it exits.
+
+    The web process must never execute trading cycles itself: a daemon crash
+    used to take gunicorn down with it, and a gunicorn restart killed the
+    daemon.  The child holds the OS single-instance lock; while a previous
+    instance still owns it the child exits 1 and this loop retries until the
+    lock is released.
+    """
+    env = dict(os.environ)
+    env["AUTOTRADER_STANDALONE"] = "1"
+    while True:
+        proc = subprocess.Popen(argv, env=env)
+        code = proc.wait()
+        if code == 0:
+            print("[AutoTrader Daemon] exited cleanly; supervisor stopping.")
+            return
+        print(f"[AutoTrader Daemon] exited with code {code}; restarting in 10s.")
+        time.sleep(10)
 
 
 def main():
@@ -17,12 +48,12 @@ def main():
             "forget to activate a virtual environment?"
         ) from exc
 
-    # If running on Render (PORT is set) and run_autotrader was commanded without standalone flag:
+    # Render web start: PORT is set and run_autotrader was commanded without
+    # --standalone.  Serve HTTP with gunicorn and run the daemon as a separate
+    # OS process (see _supervise_autotrader).
     port = os.environ.get("PORT")
     is_standalone = bool(os.environ.get("AUTOTRADER_STANDALONE")) or ("--standalone" in sys.argv)
     if port and "run_autotrader" in sys.argv and not is_standalone:
-        # Keep the autotrader argv before sys.argv is replaced for gunicorn.
-        autotrader_argv = list(sys.argv)
         print(f"[Render Production] PORT={port} detected. Synchronously pre-warming application...")
         import django
         django.setup()
@@ -81,40 +112,14 @@ def main():
         except Exception as e:
             print(f"[Render Static Warning] {e}")
 
-        # Spawn autotrader in a daemon thread after warmup with a short startup buffer
-        def run_autotrader_worker():
-            import time
-            time.sleep(2.5)
-            # A zero-downtime deploy boots this instance while the previous one
-            # still holds the autotrader singleton lock, so the first attempt
-            # always loses the race.  Retry for a bounded window instead of
-            # leaving the service with no daemon at all once the old instance
-            # is torn down.
-            for attempt in range(12):
-                try:
-                    execute_from_command_line(autotrader_argv)
-                    return
-                except SystemExit as exc:
-                    code = getattr(exc, "code", 1)
-                    if code in (0, None):
-                        return
-                    if attempt == 11:
-                        print(
-                            "[AutoTrader Daemon Error] singleton lock was never "
-                            "released by the previous instance."
-                        )
-                        return
-                    print(
-                        "[AutoTrader Daemon] previous instance still holds the "
-                        f"singleton lock; retry {attempt + 1}/11 in 10s."
-                    )
-                    time.sleep(10)
-                except Exception as e:
-                    print(f"[AutoTrader Daemon Error] {e}")
-                    return
-
-        t = threading.Thread(target=run_autotrader_worker, daemon=True, name="RenderAutoTraderWorker")
-        t.start()
+        # Run the autotrader as a separate OS process (never a thread inside
+        # the web process) and keep it alive with a supervisor thread.
+        threading.Thread(
+            target=_supervise_autotrader,
+            args=(_daemon_argv(),),
+            daemon=True,
+            name="RenderAutoTraderSupervisor",
+        ).start()
 
         # Bind web server to $PORT so Render port scan succeeds and UI is live!
         print(f"[Render Production] Binding web server to 0.0.0.0:{port}...")

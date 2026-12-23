@@ -41,6 +41,9 @@ class DeployManifestTests(SimpleTestCase):
         self.assertIn("buildCommand:", manifest)
         self.assertIn('buildCommand: "bash build.sh"', manifest)
         self.assertIn('startCommand: "bash render_start.sh"', manifest)
+        # The probe must hit the trailing-slash URL directly (no 301 hop) and
+        # return 503 when the daemon heartbeat is stale.
+        self.assertIn("healthCheckPath: /healthz/", manifest)
         self.assertIn("mountPath: /var/data", manifest)
         self.assertIn("generateValue: true", manifest)
         self.assertIn("fromDatabase:", manifest)
@@ -121,6 +124,16 @@ class DeployManifestTests(SimpleTestCase):
                 self.assertIn(gate, workflow)
         # #201: a fixed-seed shuffle catches order dependence before merge.
         self.assertIn("--shuffle=1729", workflow)
+
+    def test_render_web_process_runs_the_daemon_as_a_child_process(self):
+        root = Path(settings.BASE_DIR)
+        source = (root / "manage.py").read_text(encoding="utf-8")
+
+        # The daemon must be its own OS process: a thread inside gunicorn dies
+        # with the web worker and takes the HTTP server down when it crashes.
+        self.assertIn("subprocess.Popen", source)
+        self.assertNotIn("RenderAutoTraderWorker", source)
+        self.assertIn('env["AUTOTRADER_STANDALONE"] = "1"', source)
 
     def test_render_start_runs_the_daemon_with_the_market_hours_gate(self):
         root = Path(settings.BASE_DIR)
