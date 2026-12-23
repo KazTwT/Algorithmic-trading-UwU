@@ -130,6 +130,12 @@
           </div>
           <span class="chip">{{ run_count }} total</span>
         </div>
+        <div class="toolbar" style="margin:14px 0 0">
+          <span class="note">One row per saved run · per-run trade logs stay on each row's CSV</span>
+          <div class="spacer"></div>
+          <a class="btn btn-ghost btn-sm" href="{% url 'ui:simulator_export' %}"
+             title="Download every saved run as one CSV">Export CSV</a>
+        </div>
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
             <thead><tr>

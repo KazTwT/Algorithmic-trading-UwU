@@ -16,8 +16,28 @@ urlpatterns = [
     path("", ui_views.desk, name="desk"),
     path("desk/", ui_views.desk, name="desk_direct"),
     path("accounts/", ui_views.accounts, name="accounts"),
+    path(
+        "accounts/export/runs.csv",
+        ui_views.accounts_export_runs,
+        name="accounts_export_runs",
+    ),
     path("accounts/create/", ui_views.create_account, name="create_account"),
     path("accounts/<int:portfolio_id>/", ui_views.account, name="account"),
+    path(
+        "accounts/<int:portfolio_id>/export/holdings.csv",
+        ui_views.account_export_holdings,
+        name="account_export_holdings",
+    ),
+    path(
+        "accounts/<int:portfolio_id>/export/orders.csv",
+        ui_views.account_export_orders,
+        name="account_export_orders",
+    ),
+    path(
+        "accounts/<int:portfolio_id>/export/fills.csv",
+        ui_views.account_export_fills,
+        name="account_export_fills",
+    ),
     path(
         "accounts/<int:portfolio_id>/switch/",
         ui_views.switch_account,
@@ -52,6 +72,9 @@ urlpatterns = [
         ui_views.simulator_run_export,
         name="simulator_run_export",
     ),
+    path("simulator/export.csv", ui_views.simulator_export, name="simulator_export"),
+    path("activity/", ui_views.activity, name="activity"),
+    path("activity/export.csv", ui_views.activity_export, name="activity_export"),
     path("settings/", ui_views.settings, name="settings"),
     path("prefs/", ui_views.prefs, name="prefs"),
     path("clock/", ui_views.clock, name="clock"),

@@ -21,12 +21,15 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 import uuid
 from datetime import date, datetime, time, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from django.contrib.auth.decorators import login_not_required, login_required
+from django.core.paginator import Paginator
 from django.db.models import Count, Max, Sum
 from django.http import Http404, HttpResponse, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -59,7 +62,7 @@ from trading.services.active_account import (
     require_owned,
     set_active_account,
 )
-from trading.services.market_calendar import format_et, to_eastern_time
+from trading.services.market_calendar import EASTERN_TZ, format_et, to_eastern_time
 
 # ---------------------------------------------------------------------------
 # formatting helpers
@@ -1270,6 +1273,128 @@ def _switched_flash(request) -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# CSV exports (UI-C13)
+# ---------------------------------------------------------------------------
+#
+# Every export is a plain GET that returns ``text/csv`` as an attachment.  The
+# filename carries the book and the date window, and the same window is echoed
+# in the ``X-Export-Range`` response header, so a downloaded file still says
+# which slice of history it holds once it is out of the browser.
+
+
+def _csv_slug(text: str) -> str:
+    """A filename-safe slug: ``Book A`` -> ``book-a``."""
+    slug = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return slug[:40] or "book"
+
+
+def _today_et() -> date:
+    """Today's US Eastern calendar day (the day the operator is reading)."""
+    return to_eastern_time(timezone.now()).date()
+
+
+def _et_day_start(day: date) -> datetime:
+    """The UTC instant at which ``day`` starts in US Eastern time."""
+    return datetime.combine(day, time.min, tzinfo=EASTERN_TZ).astimezone(dt_timezone.utc)
+
+
+def _export_window(request):
+    """``?from=``/``?to=`` as Eastern calendar days; either end may be None."""
+    start = _parse_date(request.GET.get("from"))
+    end = _parse_date(request.GET.get("to"))
+    if start and end and start > end:
+        start, end = end, start
+    return start, end
+
+
+def _window_filter(qs, field: str, start, end):
+    """Restrict ``qs`` to the Eastern-day window, inclusive of both ends."""
+    if start:
+        qs = qs.filter(**{f"{field}__gte": _et_day_start(start)})
+    if end:
+        qs = qs.filter(**{f"{field}__lt": _et_day_start(end + timedelta(days=1))})
+    return qs
+
+
+def _window_label(start, end) -> str:
+    """``2026-01-01..2026-12-24`` for the X-Export-Range header."""
+    if start and end:
+        return f"{start.isoformat()}..{end.isoformat()}"
+    if start:
+        return f"{start.isoformat()}.."
+    if end:
+        return f"..{end.isoformat()}"
+    return "all"
+
+
+def _window_suffix(start, end) -> str:
+    """The window as a filename suffix (empty when the export is unbounded)."""
+    if start and end:
+        return f"-{start.isoformat()}_{end.isoformat()}"
+    if start:
+        return f"-from-{start.isoformat()}"
+    if end:
+        return f"-to-{end.isoformat()}"
+    return ""
+
+
+def _csv_response(filename: str, header, rows, *, window: str = "") -> HttpResponse:
+    """A ``text/csv`` attachment: one header row, then ``rows``."""
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    if window:
+        response["X-Export-Range"] = window
+    writer = csv.writer(response)
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow(row)
+    return response
+
+
+#: The actions the accounts page's run history lists.
+RUN_HISTORY_ACTIONS = ("CYCLE_RUN", "STRATEGY_V5", "BROKER_SYNC")
+
+#: Columns shared by the run-history and activity exports.
+LOG_CSV_COLUMNS = (
+    "timestamp_et",
+    "action",
+    "action_label",
+    "status",
+    "signals",
+    "trades",
+    "total_value",
+    "details",
+)
+
+
+def _log_csv_row(log) -> list:
+    return [
+        format_et(log.timestamp, "%Y-%m-%d %H:%M:%S"),
+        log.action,
+        log.get_action_display(),
+        log.status,
+        log.signals_count,
+        log.trades_count,
+        log.total_value,
+        log.redacted_details,
+    ]
+
+
+@login_required
+def accounts_export_runs(request):
+    """The accounts page's run history as CSV, honouring a ?from/?to window."""
+    start, end = _export_window(request)
+    qs = AutomationLog.objects.filter(action__in=RUN_HISTORY_ACTIONS)
+    qs = _window_filter(qs, "timestamp", start, end).order_by("-timestamp", "-id")
+    return _csv_response(
+        f"run-history{_window_suffix(start, end)}.csv",
+        LOG_CSV_COLUMNS,
+        (_log_csv_row(log) for log in qs.iterator()),
+        window=_window_label(start, end),
+    )
+
+
 @login_required
 def accounts(request):
     """Every book, side by side, plus the recent cycle history."""
@@ -1473,11 +1598,20 @@ def account(request, portfolio_id: int):
         .select_related("stock")
         .order_by("-created_at")[:20]
     )
-    recent_trades = list(
-        portfolio.trades.filter(quantity__gt=0)
-        .select_related("stock")
-        .order_by("-created_at")[:20]
-    )
+    # The Fills tab takes an optional ?from/?to window (Eastern calendar days).
+    # The CSV export applies the same window, so what is on screen is what the
+    # download holds.
+    fills_from, fills_to = _export_window(request)
+    fills_qs = portfolio.trades.filter(quantity__gt=0).select_related("stock")
+    fills_qs = _window_filter(fills_qs, "created_at", fills_from, fills_to)
+    fills_total = fills_qs.count()
+    recent_trades = list(fills_qs.order_by("-created_at")[:20])
+    fills_params = {}
+    if fills_from:
+        fills_params["from"] = fills_from.isoformat()
+    if fills_to:
+        fills_params["to"] = fills_to.isoformat()
+    fills_query = urlencode(fills_params)
 
     equity = _dec(portfolio.total_value)
     initial = _dec(portfolio.initial_cash)
@@ -1545,6 +1679,11 @@ def account(request, portfolio_id: int):
             "open_orders": open_orders,
             "open_orders_count": len(open_orders),
             "recent_trades": recent_trades,
+            "fills_total": fills_total,
+            "fills_from": fills_from.isoformat() if fills_from else "",
+            "fills_to": fills_to.isoformat() if fills_to else "",
+            "fills_windowed": bool(fills_from or fills_to),
+            "fills_query": fills_query,
             "is_paper": _is_paper(portfolio),
             "is_target": portfolio.id == settings_obj.target_portfolio_id,
             "tab": tab,
@@ -1566,6 +1705,146 @@ def account(request, portfolio_id: int):
         }
     )
     return render(request, "ui/account.html", shell)
+
+
+# ---------------------------------------------------------------------------
+# /accounts/<id>/export/*.csv — the three tables on the account page
+# ---------------------------------------------------------------------------
+
+
+@login_required
+def account_export_holdings(request, portfolio_id: int):
+    """The book's open positions as CSV (a snapshot, dated today in ET)."""
+    portfolio = require_owned(request, portfolio_id)
+    positions = (
+        portfolio.positions.exclude(quantity=0)
+        .select_related("stock")
+        .order_by("-current_value")
+    )
+    rows = (
+        [
+            pos.stock.ticker,
+            pos.stock.name,
+            pos.quantity,
+            pos.average_cost,
+            pos.current_price if pos.current_price is not None else "",
+            pos.current_value,
+            pos.unrealized_pnl,
+            pos.unrealized_pnl_percent,
+        ]
+        for pos in positions
+    )
+    today = _today_et().isoformat()
+    return _csv_response(
+        f"holdings-{_csv_slug(portfolio.name)}-{today}.csv",
+        (
+            "ticker",
+            "name",
+            "shares",
+            "avg_cost",
+            "last_price",
+            "market_value",
+            "unrealized_pnl",
+            "unrealized_pnl_pct",
+        ),
+        rows,
+        window=today,
+    )
+
+
+@login_required
+def account_export_orders(request, portfolio_id: int):
+    """Every working order in the book as CSV (not just the 20 on screen)."""
+    portfolio = require_owned(request, portfolio_id)
+    from trading.services.order_router import OPEN_ORDER_STATUSES
+
+    orders = (
+        portfolio.trades.filter(status__in=OPEN_ORDER_STATUSES)
+        .select_related("stock")
+        .order_by("-created_at")
+    )
+    rows = (
+        [
+            format_et(order.created_at, "%Y-%m-%d %H:%M:%S"),
+            order.stock.ticker,
+            order.trade_type,
+            order.order_type,
+            order.quantity,
+            order.limit_price if order.limit_price is not None else "",
+            order.stop_price if order.stop_price is not None else "",
+            order.order_value if order.order_value is not None else "",
+            order.time_in_force,
+            order.status,
+            order.source,
+        ]
+        for order in orders
+    )
+    today = _today_et().isoformat()
+    return _csv_response(
+        f"open-orders-{_csv_slug(portfolio.name)}-{today}.csv",
+        (
+            "placed_at_et",
+            "ticker",
+            "side",
+            "order_type",
+            "quantity",
+            "limit_price",
+            "stop_price",
+            "order_value",
+            "time_in_force",
+            "status",
+            "source",
+        ),
+        rows,
+        window=today,
+    )
+
+
+@login_required
+def account_export_fills(request, portfolio_id: int):
+    """Every fill in the book as CSV, optionally bounded by ?from/?to."""
+    portfolio = require_owned(request, portfolio_id)
+    start, end = _export_window(request)
+    trades = portfolio.trades.filter(quantity__gt=0).select_related("stock")
+    trades = _window_filter(trades, "created_at", start, end).order_by("-created_at")
+    rows = (
+        [
+            format_et(t.filled_at or t.created_at, "%Y-%m-%d %H:%M:%S"),
+            t.stock.ticker,
+            t.trade_type,
+            t.order_type,
+            t.quantity,
+            t.filled_quantity,
+            t.price if t.price is not None else "",
+            t.filled_price if t.filled_price is not None else "",
+            t.order_value if t.order_value is not None else "",
+            t.commission,
+            t.slippage_bps if t.slippage_bps is not None else "",
+            t.status,
+            t.source,
+        ]
+        for t in trades
+    )
+    return _csv_response(
+        f"fills-{_csv_slug(portfolio.name)}{_window_suffix(start, end)}.csv",
+        (
+            "filled_at_et",
+            "ticker",
+            "side",
+            "order_type",
+            "quantity",
+            "filled_quantity",
+            "price",
+            "filled_price",
+            "order_value",
+            "commission",
+            "slippage_bps",
+            "status",
+            "source",
+        ),
+        rows,
+        window=_window_label(start, end),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2243,6 +2522,58 @@ def simulator_run_export(request, run_id: int):
     return response
 
 
+@login_required
+def simulator_export(request):
+    """Every saved simulation run as one CSV row (the per-run trade log is
+    ``simulator_run_export``)."""
+    runs = SimulationRun.objects.order_by("-created_at")
+    rows = (
+        [
+            run.id,
+            run.name,
+            run.strategy,
+            run.start_date.isoformat() if run.start_date else "",
+            run.end_date.isoformat() if run.end_date else "",
+            run.duration_days,
+            run.initial_capital,
+            run.final_equity,
+            run.total_return_pct,
+            run.benchmark_return_pct,
+            run.win_rate_pct,
+            run.total_trades,
+            run.winning_trades,
+            run.losing_trades,
+            run.max_drawdown_pct,
+            format_et(run.created_at, "%Y-%m-%d %H:%M:%S"),
+        ]
+        for run in runs
+    )
+    today = _today_et().isoformat()
+    return _csv_response(
+        f"simulator-runs-{today}.csv",
+        (
+            "run_id",
+            "name",
+            "strategy",
+            "start_date",
+            "end_date",
+            "duration_days",
+            "initial_capital",
+            "final_equity",
+            "total_return_pct",
+            "benchmark_return_pct",
+            "win_rate_pct",
+            "total_trades",
+            "winning_trades",
+            "losing_trades",
+            "max_drawdown_pct",
+            "created_at_et",
+        ),
+        rows,
+        window=today,
+    )
+
+
 # ---------------------------------------------------------------------------
 # /settings/
 # ---------------------------------------------------------------------------
@@ -2345,3 +2676,159 @@ def settings(request):
         }
     )
     return render(request, "ui/settings.html", shell)
+
+
+# ---------------------------------------------------------------------------
+# /activity/ — the full audit trail (UI-C13)
+# ---------------------------------------------------------------------------
+
+#: Rows per page on /activity/.
+ACTIVITY_PAGE_SIZE = 50
+
+#: The statuses AutomationLog rows actually carry.
+ACTIVITY_STATUSES = ("SUCCESS", "WARNING", "ERROR", "INFO")
+
+#: Named action groups the page can filter to.  ``runs`` is what the accounts
+#: page's run-history card lists, so its "Full history" link lands on the same
+#: rows instead of the whole log.
+ACTIVITY_GROUPS = {"runs": RUN_HISTORY_ACTIONS}
+
+
+def _activity_filters(request) -> dict:
+    """The /activity/ filter set, sanitised: junk falls back to "all"."""
+    action = (request.GET.get("action") or "").strip()
+    if action not in dict(AutomationLog.ACTION_CHOICES):
+        action = ""
+    status = (request.GET.get("status") or "").strip().upper()
+    if status not in ACTIVITY_STATUSES:
+        status = ""
+    group = (request.GET.get("group") or "").strip()
+    if group not in ACTIVITY_GROUPS:
+        group = ""
+    start, end = _export_window(request)
+    q = (request.GET.get("q") or "").strip()[:100]
+    return {
+        "action": action,
+        "status": status,
+        "group": group,
+        "from": start,
+        "to": end,
+        "q": q,
+    }
+
+
+def _activity_queryset(filters: dict):
+    qs = AutomationLog.objects.all()
+    if filters["action"]:
+        qs = qs.filter(action=filters["action"])
+    if filters["group"]:
+        qs = qs.filter(action__in=ACTIVITY_GROUPS[filters["group"]])
+    if filters["status"]:
+        qs = qs.filter(status=filters["status"])
+    qs = _window_filter(qs, "timestamp", filters["from"], filters["to"])
+    if filters["q"]:
+        qs = qs.filter(details__icontains=filters["q"])
+    return qs.order_by("-timestamp", "-id")
+
+
+@login_required
+def activity(request):
+    """The full audit trail: every AutomationLog row, filterable and paged."""
+    filters = _activity_filters(request)
+    qs = _activity_queryset(filters)
+    paginator = Paginator(qs, ACTIVITY_PAGE_SIZE)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    rows = [
+        {
+            "id": log.id,
+            "when": format_et(log.timestamp, "%d %b %Y %H:%M"),
+            "action": log.get_action_display(),
+            "action_key": log.action,
+            "status": log.status.title(),
+            "status_key": log.status,
+            "details": log.redacted_details,
+            "signals": log.signals_count,
+            "trades": log.trades_count,
+            "total_value": money(log.total_value),
+        }
+        for log in page_obj.object_list
+    ]
+
+    # The pager and the CSV link both carry the filters, minus the page number
+    # and minus the empty form fields (a bare ?action=KILL_SWITCH reads better
+    # than ?action=KILL_SWITCH&status=&from=&to=&q=).
+    params = request.GET.copy()
+    params.pop("page", None)
+    query_base = urlencode(
+        {key: value for key, value in params.items() if value}
+    )
+    export_url = reverse("ui:activity_export") + (f"?{query_base}" if query_base else "")
+
+    filtered = any(
+        (
+            filters["action"],
+            filters["status"],
+            filters["group"],
+            filters["from"],
+            filters["to"],
+            filters["q"],
+        )
+    )
+    total = paginator.count
+
+    shell = _shell(
+        request,
+        page="activity",
+        title="Activity",
+        chip=f"{total} event{'s' if total != 1 else ''}",
+        statusbar_left=(
+            f"<b>{total}</b> event{'s' if total != 1 else ''}"
+            + (" · filtered" if filtered else "")
+        ),
+        statusbar_right=(
+            f"Showing <b>{page_obj.start_index()}\u2013{page_obj.end_index()}</b>"
+            if total
+            else "No events"
+        ),
+    )
+    shell.update(
+        {
+            "rows": rows,
+            "total": total,
+            "page_obj": page_obj,
+            "page_start": page_obj.start_index(),
+            "page_end": page_obj.end_index(),
+            "page_size": ACTIVITY_PAGE_SIZE,
+            "query_base": query_base,
+            "filters": filters,
+            "action_choices": AutomationLog.ACTION_CHOICES,
+            "status_choices": ACTIVITY_STATUSES,
+            "from_value": filters["from"].isoformat() if filters["from"] else "",
+            "to_value": filters["to"].isoformat() if filters["to"] else "",
+            "filtered": filtered,
+            "export_url": export_url,
+        }
+    )
+    return render(request, "ui/activity.html", shell)
+
+
+@login_required
+def activity_export(request):
+    """The audit log as CSV, with the page's filters applied."""
+    filters = _activity_filters(request)
+    qs = _activity_queryset(filters)
+    parts = ["activity"]
+    if filters["group"]:
+        parts.append(filters["group"])
+    if filters["action"]:
+        parts.append(filters["action"].lower())
+    if filters["status"]:
+        parts.append(filters["status"].lower())
+    filename = "-".join(parts) + _window_suffix(filters["from"], filters["to"]) + ".csv"
+    return _csv_response(
+        filename,
+        LOG_CSV_COLUMNS,
+        (_log_csv_row(log) for log in qs.iterator()),
+        window=_window_label(filters["from"], filters["to"]),
+    )

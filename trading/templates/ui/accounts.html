@@ -143,6 +143,14 @@
           </div>
           <span class="chip">{{ runs|length }} event{{ runs|length|pluralize }}</span>
         </div>
+        <div class="toolbar" style="margin:14px 0 0">
+          <span class="note">Newest 20 · full log lives on the Activity page</span>
+          <div class="spacer"></div>
+          <a class="btn btn-ghost btn-sm" href="{% url 'ui:activity' %}?group=runs"
+             title="Every run, filterable and paged">Full history</a>
+          <a class="btn btn-ghost btn-sm" href="{% url 'ui:accounts_export_runs' %}"
+             title="Download the run history as CSV">Export CSV</a>
+        </div>
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
             <thead><tr>

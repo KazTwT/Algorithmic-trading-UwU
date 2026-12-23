@@ -168,12 +168,19 @@
           </button>
           <button type="button" class="tab{% if tab == 'trades' %} on{% endif %}" role="tab" data-tab="trades"
                   aria-selected="{% if tab == 'trades' %}true{% else %}false{% endif %}">
-            Fills <span class="tab-n">{{ recent_trades|length }}</span>
+            Fills <span class="tab-n">{{ fills_total }}</span>
           </button>
         </div>
 
         <!-- holdings -->
         <div class="tabpanel{% if tab == 'holdings' %} on{% endif %}" id="tab-holdings" role="tabpanel">
+          <div class="toolbar" style="margin:14px 0 12px">
+            <span class="note">{{ position_count }} open position{{ position_count|pluralize }} · snapshot as of today</span>
+            <div class="spacer"></div>
+            <a class="btn btn-ghost btn-sm"
+               href="{% url 'ui:account_export_holdings' portfolio.id %}"
+               title="Download these holdings as CSV">Export CSV</a>
+          </div>
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr>
@@ -205,6 +212,13 @@
 
         <!-- open orders -->
         <div class="tabpanel{% if tab == 'orders' %} on{% endif %}" id="tab-orders" role="tabpanel">
+          <div class="toolbar" style="margin:14px 0 12px">
+            <span class="note">{{ open_orders_count }} working order{{ open_orders_count|pluralize }}</span>
+            <div class="spacer"></div>
+            <a class="btn btn-ghost btn-sm"
+               href="{% url 'ui:account_export_orders' portfolio.id %}"
+               title="Download every working order as CSV">Export CSV</a>
+          </div>
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr>
@@ -237,6 +251,25 @@
 
         <!-- fills -->
         <div class="tabpanel{% if tab == 'trades' %} on{% endif %}" id="tab-trades" role="tabpanel">
+          <form class="toolbar" method="get" action="{% url 'ui:account' portfolio.id %}"
+                style="margin:14px 0 12px;align-items:flex-end">
+            <input type="hidden" name="tab" value="trades">
+            <label class="field" style="width:150px">
+              <span class="field-k">From (ET)</span>
+              <input class="input" type="date" name="from" value="{{ fills_from }}">
+            </label>
+            <label class="field" style="width:150px">
+              <span class="field-k">To (ET)</span>
+              <input class="input" type="date" name="to" value="{{ fills_to }}">
+            </label>
+            <button type="submit" class="btn btn-ghost btn-sm">Apply window</button>
+            {% if fills_windowed %}<a class="btn btn-ghost btn-sm" href="{% url 'ui:account' portfolio.id %}?tab=trades">Clear</a>{% endif %}
+            <div class="spacer"></div>
+            <span class="note">{{ fills_total }} fill{{ fills_total|pluralize }}{% if fills_windowed %} in this window{% endif %}</span>
+            <a class="btn btn-ghost btn-sm"
+               href="{% url 'ui:account_export_fills' portfolio.id %}{% if fills_query %}?{{ fills_query }}{% endif %}"
+               title="Download these fills as CSV">Export CSV</a>
+          </form>
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr>

@@ -1,0 +1,115 @@
+{% extends "ui/base.html" %}
+{% load static et_time %}
+
+{% block main %}
+    <!-- ===== filters =====
+         A plain GET form: the filter set lives in the URL, so a filtered view
+         can be bookmarked, shared and handed to the CSV export unchanged. -->
+    <section class="panel span12">
+      <div class="card-body">
+        <form class="toolbar" method="get" action="{% url 'ui:activity' %}"
+              style="margin-bottom:0;align-items:flex-end">
+          <label class="field" style="width:190px">
+            <span class="field-k">Action</span>
+            <select class="select" name="action">
+              <option value="">All actions</option>
+              {% for key, label in action_choices %}
+              <option value="{{ key }}"{% if filters.action == key %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field" style="width:130px">
+            <span class="field-k">Status</span>
+            <select class="select" name="status">
+              <option value="">Any status</option>
+              {% for s in status_choices %}
+              <option value="{{ s }}"{% if filters.status == s %} selected{% endif %}>{{ s|title }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field" style="width:150px">
+            <span class="field-k">From (ET)</span>
+            <input class="input" type="date" name="from" value="{{ from_value }}">
+          </label>
+          <label class="field" style="width:150px">
+            <span class="field-k">To (ET)</span>
+            <input class="input" type="date" name="to" value="{{ to_value }}">
+          </label>
+          <label class="field" style="flex:1;min-width:180px">
+            <span class="field-k">Search details</span>
+            <input class="input" type="search" name="q" value="{{ filters.q }}"
+                   placeholder="e.g. hashed_address">
+          </label>
+          {% if filters.group %}<input type="hidden" name="group" value="{{ filters.group }}">{% endif %}
+          <button type="submit" class="btn btn-primary">Filter</button>
+          {% if filtered %}<a class="btn btn-ghost" href="{% url 'ui:activity' %}">Clear</a>{% endif %}
+        </form>
+        <p class="card-sub" style="margin-top:12px">Every automation cycle, signal run,
+          order, risk rejection, kill-switch and security event, newest first. Dates are
+          US Eastern calendar days; the CSV export applies the same filters.</p>
+      </div>
+    </section>
+
+    <!-- ===== the log ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Audit log</div>
+            <div class="card-sub">
+              {% if filtered %}Filtered view{% else %}Full history{% endif %}
+            </div>
+          </div>
+          <div class="btn-row">
+            <span class="chip">{{ total }} event{{ total|pluralize }}</span>
+            <a class="btn btn-ghost btn-sm" href="{{ export_url }}"
+               title="Download these rows as CSV">CSV</a>
+          </div>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>When</th><th>Action</th><th>Status</th>
+              <th class="num">Signals</th><th class="num">Trades</th>
+              <th class="num">Value</th><th>Details</th>
+            </tr></thead>
+            <tbody>
+              {% for row in rows %}
+              <tr>
+                <td style="white-space:nowrap">{{ row.when }}</td>
+                <td class="strong">{{ row.action }}</td>
+                <td><span class="badge {% if row.status_key == 'SUCCESS' %}badge-pos{% elif row.status_key == 'ERROR' %}badge-neg{% elif row.status_key == 'WARNING' %}badge-warn{% endif %} badge-dot">{{ row.status }}</span></td>
+                <td class="num">{{ row.signals }}</td>
+                <td class="num">{{ row.trades }}</td>
+                <td class="num">{{ row.total_value }}</td>
+                <td class="mute" style="white-space:pre-wrap;word-break:break-word">{{ row.details|default:"—" }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="7" class="tbl-empty">{% if filtered %}No events match these filters.{% else %}No activity recorded yet.{% endif %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        {% if page_obj.paginator.num_pages > 1 %}
+        <div class="toolbar" style="margin:14px 0 0">
+          <span class="note">Showing {{ page_start }}–{{ page_end }} of {{ total }}</span>
+          <div class="spacer"></div>
+          <div class="btn-row">
+            {% if page_obj.has_previous %}
+            <a class="btn btn-ghost btn-sm" href="?{% if query_base %}{{ query_base }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">‹ Prev</a>
+            {% else %}
+            <span class="btn btn-ghost btn-sm" aria-disabled="true" style="opacity:.45">‹ Prev</span>
+            {% endif %}
+            <span class="chip">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+            <a class="btn btn-ghost btn-sm" href="?{% if query_base %}{{ query_base }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next ›</a>
+            {% else %}
+            <span class="btn btn-ghost btn-sm" aria-disabled="true" style="opacity:.45">Next ›</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+{% endblock %}
