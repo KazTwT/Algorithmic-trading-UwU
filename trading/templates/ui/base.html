@@ -352,7 +352,14 @@
         body: new FormData(bf),
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       });
-      const data = await res.json();
+      /* A 500 from the proxy is an HTML page, not JSON — parsing it as JSON
+         would surface "Unexpected token '<'" instead of the real failure. */
+      const text = await res.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { data = null; }
+      if (!data || typeof data !== 'object') {
+        throw new Error('Broker connection endpoint returned HTTP ' + res.status);
+      }
       if (data.success && data.auth_url) { window.location.href = data.auth_url; return; }
       throw new Error(data.error || 'Could not start the brokerage connection.');
     } catch (ex) {
