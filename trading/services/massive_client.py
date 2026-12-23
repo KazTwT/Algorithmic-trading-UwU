@@ -1,13 +1,10 @@
 from django.conf import settings
-from massive import RESTClient
-import pandas as pd
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional
 import logging
 import threading
 import time
 from urllib3.exceptions import MaxRetryError
-from massive.exceptions import BadResponse
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +32,16 @@ class MassiveAPIClient:
         # startup for a deployment that never configured the paid provider.
         # Never fall back to a committed key; simply leave the Polygon client
         # unbound when no key is configured.
-        self.client = RESTClient(self.api_key) if self.api_key else None
+        #
+        # The SDK import is deferred: ``massive`` costs ~0.4s to import and the
+        # desk page builds a MomentumCalculator (which builds this client) on
+        # every cold start, while the key is usually unset.
+        if self.api_key:
+            from massive import RESTClient
+
+            self.client = RESTClient(self.api_key)
+        else:
+            self.client = None
         self.requests_per_minute = requests_per_minute
         self._cache = {}  # Simple in-memory cache
         self.request_times = []
@@ -487,8 +493,10 @@ class MassiveAPIClient:
             # Fallback to the old method if grouped daily fails
             return self._fetch_bulk_momentum_data_fallback(tickers, calculation_date)
 
-    def _find_closest_price(self, df: pd.DataFrame, target_date: datetime) -> Optional[float]:
+    def _find_closest_price(self, df: "pd.DataFrame", target_date: datetime) -> Optional[float]:
         """Find the closest closing price to a target date within a 10-day tolerance."""
+        import pandas as pd
+
         if df.empty or "date" not in df.columns or "close" not in df.columns:
             return None
         target = pd.to_datetime(target_date)
@@ -563,6 +571,8 @@ class MassiveAPIClient:
                 continue
 
             # Convert to DataFrame for easier date filtering
+            import pandas as pd
+
             df = pd.DataFrame(data)
             if df.empty:
                 momentum_data[ticker] = {"price_12m": None, "price_1m": None}
@@ -703,6 +713,8 @@ class MassiveAPIClient:
         import concurrent.futures
 
         def _fetch_one(tk):
+            from massive.exceptions import BadResponse
+
             try:
                 data = self.fetch_stock_data(
                     ticker=tk,

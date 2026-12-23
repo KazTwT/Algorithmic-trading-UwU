@@ -3,7 +3,6 @@ from django.utils import timezone
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import List, Dict, Optional, Tuple
-import pandas as pd
 import numpy as np
 import logging
 import time
