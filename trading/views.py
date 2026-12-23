@@ -4709,19 +4709,26 @@ def health_check(request):
     3. Active portfolio status and buying power
     4. Automation engine settings
     Returns HTTP 200 (or HTTP 503 if database fails or ?strict=true and daemon is dead).
+
+    Anonymous probes get the liveness-only payload (status, timestamp, database
+    connected/schema_ok); an authenticated operator gets the full diagnostics.
     """
-    from trading.services.watchdog import check_system_health
+    from trading.services.watchdog import check_system_health, public_health_payload
     strict = request.GET.get("strict", "").lower() in ("true", "1", "yes")
     health = check_system_health(strict=strict)
     http_status = health.pop("http_status", 200)
+    if not request.user.is_authenticated:
+        health = public_health_payload(health)
     return JsonResponse(health, status=http_status)
 
 
-@login_not_required
 def api_watchdog_status(request):
     """
-    Telemetry endpoint returning granular watchdog state:
+    Operator telemetry endpoint returning granular watchdog state:
     heartbeat age, PID, loop iteration count, recent errors, and process stage.
+
+    Requires an authenticated operator (LoginRequiredMiddleware); the public
+    liveness probe is /healthz/.
     """
     import math
 

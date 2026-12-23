@@ -5,6 +5,7 @@ import threading
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
+from django.contrib.auth import get_user_model
 from django.test import TransactionTestCase, Client
 from django.urls import reverse
 from django.utils import timezone
@@ -85,6 +86,12 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
     def setUp(self):
         reset_watchdog_state()
         self.client = Client()
+        # UI-C9: the full health payload and /api/watchdog/status/ are operator
+        # views; anonymous probes get the liveness-only payload.
+        operator = get_user_model().objects.create_user(
+            username="watchdog-operator", password=None
+        )
+        self.client.force_login(operator)
         self.settings = SystemSettings.get_settings()
         self.settings.auto_trading_enabled = True
         self.settings.execution_mode = "paper"

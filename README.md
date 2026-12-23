@@ -148,7 +148,9 @@ On macOS/Linux, use `python3 -m venv .venv` and `.venv/bin/python` in place of
 the Windows paths.
 
 Open <http://127.0.0.1:8000/> for the dashboard. The health probe is available
-at `/health/` and `/healthz/`.
+at `/health/` and `/healthz/`; anonymous probes get the liveness-only payload
+(`status`, `timestamp`, `database.connected`, `database.schema_ok`) and the
+full diagnostics require an authenticated operator session.
 
 On Render there is no interactive shell for `createsuperuser`. Set
 `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, and

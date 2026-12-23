@@ -20,9 +20,14 @@ at `1` behind the Render HTTPS proxy).
 
 `/healthz` returns 503 when the database is down, the autotrader heartbeat is
 stale/dead while auto-trading is enabled, or broker-mode sync is stale/partial.
-`broker_sync` in the payload shows `fresh`, `status`, `age_seconds`, and
-`stale_after_seconds`; `audit_lock_degraded` counts writes that could not take
-the cross-process audit lock.
+Anonymous probes get the liveness-only payload (`status`, `timestamp`,
+`database.connected`, `database.schema_ok`); the full diagnostics payload
+(`broker_sync`, `audit_lock_degraded`, data readiness, position count) needs an
+authenticated operator session, or run `python manage.py system_health --pretty`
+from the shell. `broker_sync` in the full payload shows `fresh`, `status`,
+`age_seconds`, and `stale_after_seconds`; `audit_lock_degraded` counts writes
+that could not take the cross-process audit lock. `/api/watchdog/status/` is
+operator telemetry and requires login.
 
 ## Daemon will not start: single-instance lock
 

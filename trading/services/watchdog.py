@@ -285,6 +285,27 @@ def public_watchdog_status(status: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {key: status[key] for key in _PUBLIC_WATCHDOG_FIELDS if key in status}
 
 
+def public_health_payload(health: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Liveness-only view of the health payload for anonymous probes.
+
+    The full payload names the database vendor, query latency, sync ages, data
+    provenance and position counts — operator detail.  Anonymous callers get
+    the verdict and the database liveness booleans; an authenticated operator
+    still gets the full payload from the same URL.
+    """
+    if not health:
+        return {}
+    payload: Dict[str, Any] = {
+        key: health[key] for key in ("status", "timestamp") if key in health
+    }
+    database = health.get("database") or {}
+    payload["database"] = {
+        "connected": bool(database.get("connected")),
+        "schema_ok": bool(database.get("schema_ok")),
+    }
+    return payload
+
+
 def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]:
     """
     Queries current watchdog status across process boundaries.
