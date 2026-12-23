@@ -245,6 +245,11 @@ class BackupIfDueTests(BackupTestCase):
 
 
 class BackupThreadTests(TestCase):
+    def setUp(self):
+        # A leaked worker from another test would be returned by
+        # start_backup_thread() instead of a fresh, patched one.
+        backup.stop_backup_thread()
+
     def test_thread_starts_once_and_stops(self):
         called = threading.Event()
         with patch.object(

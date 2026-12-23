@@ -253,6 +253,10 @@ class RunAutotraderCutoffCommandTests(TestCase):
                 "trading.management.commands.run_autotrader.record_watchdog_stop",
                 return_value=None,
             ),
+            patch(
+                "trading.services.backup.start_backup_thread",
+                return_value=None,
+            ),
         ):
             lock_cls.return_value.acquire.return_value = True
             with self.assertRaises(CommandError) as ctx:
