@@ -1706,6 +1706,11 @@ def universe(request):
             "inactive_count": counts["inactive"],
             "add_url": reverse("trading:add_custom_stock"),
             "discover_url": reverse("trading:discover_market_momentum"),
+            # slot_max_weight is stored as a fraction (0.04 = 4%); the card
+            # printed it raw, so the page read "Slot weight 0.0400%".
+            "slot_max_weight_pct": (
+                settings_obj.slot_max_weight or Decimal("0.04")
+            ) * 100,
             # The discover panel pre-unticks names already tracked.
             "tracked_tickers": [r["ticker"] for r in rows],
         }

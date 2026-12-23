@@ -154,7 +154,7 @@
           <div class="kv-row"><span>History for the signal</span><b>60 sessions</b></div>
           <div class="kv-row"><span>History for the beta</span><b>85 sessions</b></div>
           <div class="kv-row"><span>Ranking cut</span><b>top 4</b></div>
-          <div class="kv-row"><span>Slot weight</span><b>{{ settings.slot_max_weight|default:"25" }}%</b></div>
+          <div class="kv-row"><span>Slot weight</span><b>{{ slot_max_weight_pct|floatformat:2 }}%</b></div>
         </div>
         <p class="note" style="margin-top:12px">A ticker with a gap in the middle of its history
           is rejected outright rather than interpolated — a fabricated bar would silently
