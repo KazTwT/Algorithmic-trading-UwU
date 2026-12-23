@@ -1404,3 +1404,107 @@ window.fmtPct = function (v, dp) {
     refresh();
   });
 })();
+
+/* ---------- 9. live updates -------------------------------------------------
+   The page is rendered once.  Fills, open orders, pending signals, the activity
+   feed and the topbar status pill would otherwise stay frozen until a manual
+   reload, so poll /ui/live/ and raise a non-intrusive toast when the snapshot's
+   fingerprint moves.  Nothing reloads itself: a half-typed form or an open
+   modal must survive, so the toast offers a Reload button and the operator
+   decides.  The poll pauses while the tab is hidden and gives up after two
+   failed requests, leaving the page on manual refresh with a visible notice. */
+(function () {
+  var box = document.querySelector('[data-live-url]');
+  if (!box || !window.fetch) return;
+  var url = box.getAttribute('data-live-url');
+  var interval = parseInt(box.getAttribute('data-live-interval'), 10) || 30000;
+  var msgEl = box.querySelector('[data-live-msg]');
+  var reloadBtn = box.querySelector('[data-live-reload]');
+  var dismissBtn = box.querySelector('[data-live-dismiss]');
+  var statusEl = document.querySelector('.topbar .status');
+  var timer = null;
+  var failures = 0;
+  var paused = false;
+  var seen = null;   /* fingerprint of the last snapshot we accepted */
+  var snap = null;   /* that snapshot, for the diff wording */
+
+  function show(text, tone) {
+    if (!msgEl) return;
+    msgEl.textContent = text;
+    box.setAttribute('data-live-tone', tone || 'new');
+    box.hidden = false;
+  }
+
+  function hide() { box.hidden = true; }
+
+  function describe(prev, next) {
+    if (next.last_fill && (!prev.last_fill || prev.last_fill.id !== next.last_fill.id)) {
+      return 'New fill \u00b7 ' + next.last_fill.text;
+    }
+    if (next.activity && (!prev.activity || prev.activity.id !== next.activity.id)) {
+      return 'New activity \u00b7 ' + next.activity.event;
+    }
+    if (prev.open_orders !== next.open_orders) {
+      return 'Open orders ' + prev.open_orders + ' \u2192 ' + next.open_orders;
+    }
+    if (prev.pending_signals !== next.pending_signals) {
+      return 'Pending signals ' + next.pending_signals;
+    }
+    return 'New trading activity';
+  }
+
+  function applyStatus(status) {
+    if (!statusEl || !status || !status.label) return;
+    statusEl.className = 'status status-' + (status.tone || 'ok');
+    var label = statusEl.querySelector('[data-status-label]');
+    if (label) label.textContent = status.label;
+  }
+
+  function start() {
+    if (timer) return;
+    timer = setInterval(poll, interval);
+  }
+
+  function stop(text) {
+    paused = true;
+    if (timer) { clearInterval(timer); timer = null; }
+    if (text) show(text, 'paused');
+  }
+
+  function poll() {
+    if (document.hidden) return;
+    fetch(url, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      credentials: 'same-origin'
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (data) {
+      if (!data || !data.fingerprint) throw new Error('bad payload');
+      failures = 0;
+      if (paused) { paused = false; hide(); start(); }
+      applyStatus(data.status);
+      if (seen === null) { seen = data.fingerprint; snap = data; return; }
+      if (data.fingerprint === seen) return;
+      show(describe(snap || data, data), 'new');
+      seen = data.fingerprint;
+      snap = data;
+    }).catch(function () {
+      failures += 1;
+      if (failures >= 2) stop('Live updates paused \u2014 reload to refresh');
+    });
+  }
+
+  if (reloadBtn) reloadBtn.addEventListener('click', function () { location.reload(); });
+  if (dismissBtn) dismissBtn.addEventListener('click', hide);
+
+  /* A hidden tab costs nothing: the interval keeps ticking but poll() returns
+     before it touches the network.  Coming back asks once, immediately. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    poll();
+  });
+
+  poll();
+  start();
+})();

@@ -327,6 +327,93 @@ def clock(request):
     return JsonResponse(_market_clock())
 
 
+def _live_snapshot(request) -> dict:
+    """The small snapshot ``v12.js`` polls so an open page notices new events.
+
+    A page is rendered once.  Fills, open orders, pending signals, the activity
+    feed and the topbar status pill would otherwise stay frozen until a manual
+    reload.  This is the cheapest read that answers "did anything change?":
+    one row per source, a ticker join at most, and a ``fingerprint`` the client
+    compares instead of diffing the payload.  Read-only — a poll must never
+    write, and it is scoped to the account the page is showing.
+    """
+    from trading.services.order_router import OPEN_ORDER_STATUSES
+
+    portfolio = get_active_account(request)
+    settings_obj = SystemSettings.get_settings()
+    status = _heartbeat_status(settings_obj)
+
+    last_fill = None
+    open_orders = 0
+    if portfolio is not None:
+        fill = (
+            Trade.objects.filter(portfolio=portfolio, status="FILLED")
+            .select_related("stock")
+            .order_by("-created_at", "-id")
+            .first()
+        )
+        if fill is not None:
+            price = fill.filled_price or fill.price
+            last_fill = {
+                "id": fill.id,
+                "ticker": fill.stock.ticker,
+                "side": fill.trade_type,
+                "text": (
+                    f"{fill.trade_type.title()} {qty(fill.quantity)} "
+                    f"{fill.stock.ticker} @ {money(price)}"
+                ),
+                "at": fill.created_at.isoformat(),
+            }
+        open_orders = Trade.objects.filter(
+            portfolio=portfolio, status__in=OPEN_ORDER_STATUSES
+        ).count()
+
+    pending_signals = TradingSignal.objects.filter(is_executed=False).count()
+
+    log = AutomationLog.objects.order_by("-timestamp", "-id").first()
+    activity = None
+    if log is not None:
+        detail = _humanize_activity_details(log.details)
+        if len(detail) > ACTIVITY_DETAIL_MAX:
+            detail = detail[: ACTIVITY_DETAIL_MAX - 1].rstrip() + "\u2026"
+        activity = {
+            "id": log.id,
+            "event": log.get_action_display(),
+            "detail": detail,
+            "status": log.status,
+            "at": log.timestamp.isoformat(),
+        }
+
+    fingerprint = "|".join(
+        (
+            str(last_fill["id"]) if last_fill else "-",
+            str(open_orders),
+            str(pending_signals),
+            str(activity["id"]) if activity else "-",
+            status["label"],
+        )
+    )
+    return {
+        "fingerprint": fingerprint,
+        "as_of": timezone.now().isoformat(),
+        "account": (
+            {"id": portfolio.id, "name": portfolio.name} if portfolio else None
+        ),
+        "last_fill": last_fill,
+        "open_orders": open_orders,
+        "pending_signals": pending_signals,
+        "activity": activity,
+        "status": status,
+    }
+
+
+@login_required
+@require_GET
+def live(request):
+    """JSON snapshot polled by ``v12.js`` for fills, orders, signals, activity."""
+    return JsonResponse(_live_snapshot(request))
+
+
 @login_not_required
 @require_GET
 def robots_txt(request):

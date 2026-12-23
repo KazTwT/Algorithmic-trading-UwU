@@ -166,7 +166,7 @@
       <span class="muted"><span data-clock-next-label>{{ clock.next_label }}</span> <b data-clock-next>{{ clock.next_time }} ET</b><span data-clock-countdown>{% if clock.countdown != '—' %} · {{ clock.countdown }}{% endif %}</span></span>
     </div>
 
-    <div class="status status-{{ status.tone }}"><span class="pulse"></span>{{ status.label }}</div>
+    <div class="status status-{{ status.tone }}"><span class="pulse"></span><span data-status-label>{{ status.label }}</span></div>
 
     <button class="btn btn-ghost theme-btn" id="theme" type="button" aria-label="Switch theme">
       <svg class="i-sun" aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
@@ -294,6 +294,21 @@
     </div>
     <div class="m-foot"><button type="button" class="btn btn-ghost" data-close>Cancel</button></div>
   </div>
+</div>
+
+<!-- Live updates: v12.js polls /ui/live/ and raises this toast when a fill,
+     order, signal or activity row lands.  It sits outside every form and
+     modal, never reloads on its own, and stays under the modal layer so an
+     open sheet is never covered. -->
+<div class="live-toast" id="live-toast" hidden
+     data-live-url="{% url 'ui:live' %}"
+     data-live-interval="30000">
+  <span class="live-dot" aria-hidden="true"></span>
+  <span class="live-msg" data-live-msg role="status" aria-live="polite"></span>
+  <button class="btn btn-ghost live-act" type="button" data-live-reload>Reload</button>
+  <button class="live-x" type="button" data-live-dismiss aria-label="Dismiss live update">
+    <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+  </button>
 </div>
 
 <script src="{% asset 'ui/v12.js' %}"></script>

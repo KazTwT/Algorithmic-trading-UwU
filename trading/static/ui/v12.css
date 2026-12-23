@@ -1200,3 +1200,29 @@ html[data-ovl="on"] body{overflow:hidden}
   border-radius:var(--r-xs)}
 .link-sm:hover{color:var(--t1);text-decoration:underline}
 .link-sm:focus-visible{outline:2px solid var(--t1);outline-offset:2px}
+
+/* --- live update toast (UI-C20) ------------------------------------------ */
+/* v12.js polls /ui/live/ and raises this when a fill, order, signal or
+   activity row lands.  Fixed above the statusbar and below the modal layer
+   (z-index 60) so an open sheet is never covered, and it never reloads the
+   page on its own — the Reload button is the only thing that navigates. */
+.live-toast{position:fixed;right:20px;bottom:48px;z-index:50;
+  display:flex;align-items:center;gap:10px;
+  max-width:min(420px,calc(100vw - 32px));padding:9px 10px 9px 12px;
+  background:var(--panel-2);border:1px solid var(--line-2);border-radius:var(--r);
+  box-shadow:var(--shadow);font-size:var(--fs-12);color:var(--t1)}
+.live-toast[hidden]{display:none}
+.live-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:var(--accent)}
+.live-toast[data-live-tone="paused"] .live-dot{background:var(--warn)}
+.live-msg{min-width:0;flex:1;line-height:1.4;overflow-wrap:anywhere}
+.live-act{height:26px;padding:0 9px;font-size:var(--fs-11);flex:0 0 auto}
+.live-x{width:26px;height:26px;flex:0 0 26px;border-radius:var(--r-sm);
+  display:grid;place-items:center;color:var(--t3);border:1px solid transparent}
+.live-x:hover{background:var(--panel-3);border-color:var(--line);color:var(--t1)}
+.live-x svg{width:12px;height:12px;stroke:currentColor;stroke-width:2;fill:none;
+  stroke-linecap:round}
+.live-x:focus-visible,.live-act:focus-visible{outline:2px solid var(--t1);outline-offset:2px}
+@media (max-width:520px){
+  /* the phone bar is 64px tall and the statusbar sits on top of it */
+  .live-toast{left:8px;right:8px;bottom:112px;max-width:none}
+}
