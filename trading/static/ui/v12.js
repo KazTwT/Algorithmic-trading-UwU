@@ -1114,3 +1114,110 @@ window.fmtPct = function (v, dp) {
     });
   })();
 })();
+
+/* ---------- 8. topbar market clock -----------------------------------------
+   The server renders the session state once. A page left open across 09:30 or
+   16:00 ET would keep showing it, so tick the ET wall clock and the countdown
+   locally and re-ask /ui/clock/ whenever the session boundary is crossed (or
+   the tab wakes up). Holidays and 13:00 early closes stay the server's call:
+   the client only decides *when* to ask, never what the answer is. */
+(function () {
+  var box = document.querySelector('[data-clock]');
+  if (!box) return;
+  var url = box.getAttribute('data-clock-url');
+  var stateEl = box.querySelector('[data-clock-state]');
+  var timeEl = box.querySelector('[data-clock-time]');
+  var cdEl = box.querySelector('[data-clock-countdown]');
+  var decEl = box.querySelector('[data-clock-decision]');
+  var dot = box.querySelector('.dot');
+  var state = box.getAttribute('data-clock-session') || '';
+  var openMinute = parseInt(box.getAttribute('data-open-minute'), 10) || 570;
+  var closeMinute = parseInt(box.getAttribute('data-close-minute'), 10) || 960;
+
+  var fmt = null;
+  try {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short'
+    });
+  } catch (e) { fmt = null; }
+  /* No Intl timezone data: leave the server snapshot alone rather than show
+     the browser's local clock labelled ET. */
+  if (!fmt || !fmt.formatToParts) return;
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function etNow() {
+    var parts = fmt.formatToParts(new Date());
+    var out = {};
+    for (var i = 0; i < parts.length; i++) out[parts[i].type] = parts[i].value;
+    var h = parseInt(out.hour, 10) % 24;
+    var m = parseInt(out.minute, 10);
+    return {
+      minute: h * 60 + m,
+      weekday: out.weekday !== 'Sat' && out.weekday !== 'Sun',
+      text: pad(h) + ':' + pad(m)
+    };
+  }
+
+  /* What the wall clock alone implies. Holidays are the server's call, so a
+     mismatch only triggers a refresh — it never rewrites the state itself. */
+  function localState(t) {
+    if (!t.weekday) return 'Closed';
+    if (t.minute < openMinute) return 'Pre-market';
+    if (t.minute < closeMinute) return 'Open';
+    return 'After hours';
+  }
+
+  function countdownText(t) {
+    var left;
+    if (state === 'Open') left = closeMinute - t.minute;
+    else if (state === 'Pre-market') left = openMinute - t.minute;
+    else return '';
+    if (left <= 0) return '';
+    return ' \u00b7 ' + Math.floor(left / 60) + 'h ' + pad(left % 60) + 'm';
+  }
+
+  function paint(t) {
+    if (timeEl) timeEl.textContent = t.text + ' ET';
+    if (cdEl) cdEl.textContent = countdownText(t);
+  }
+
+  function apply(data) {
+    if (!data || !data.state) return;
+    state = data.state;
+    box.setAttribute('data-clock-session', state);
+    if (typeof data.close_minute === 'number') closeMinute = data.close_minute;
+    if (stateEl) stateEl.textContent = state;
+    if (decEl && data.decision) decEl.textContent = data.decision + ' ET';
+    if (dot) dot.classList.toggle('off', !data.is_open);
+  }
+
+  function refresh() {
+    if (!url || !window.fetch) return;
+    fetch(url, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      credentials: 'same-origin'
+    }).then(function (res) {
+      return res.ok ? res.json() : null;
+    }).then(function (data) {
+      if (!data) return;
+      apply(data);
+      paint(etNow());
+    }).catch(function () {});
+  }
+
+  var last = localState(etNow());
+  setInterval(function () {
+    var t = etNow();
+    paint(t);
+    var now = localState(t);
+    if (now !== last) { last = now; refresh(); }
+  }, 15000);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    last = localState(etNow());
+    refresh();
+  });
+})();

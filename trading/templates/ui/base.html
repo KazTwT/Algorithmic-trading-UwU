@@ -124,11 +124,14 @@
     </div>
     <div class="spacer"></div>
 
-    <div class="clock">
+    <div class="clock" data-clock data-clock-url="{% url 'ui:clock' %}"
+         data-clock-session="{{ clock.state }}"
+         data-open-minute="{{ clock.open_minute }}"
+         data-close-minute="{{ clock.close_minute }}">
       <span class="dot{% if not clock.is_open %} off{% endif %}"></span>
-      <span>{{ clock.state }} <b>{{ clock.time }} ET</b></span>
+      <span><span data-clock-state>{{ clock.state }}</span> <b data-clock-time>{{ clock.time }} ET</b></span>
       <span class="sep"></span>
-      <span class="muted">Decision <b>{{ clock.decision }} ET</b>{% if clock.countdown != '—' %} · {{ clock.countdown }}{% endif %}</span>
+      <span class="muted">Decision <b data-clock-decision>{{ clock.decision }} ET</b><span data-clock-countdown>{% if clock.countdown != '—' %} · {{ clock.countdown }}{% endif %}</span></span>
     </div>
 
     <div class="status status-{{ status.tone }}"><span class="pulse"></span>{{ status.label }}</div>

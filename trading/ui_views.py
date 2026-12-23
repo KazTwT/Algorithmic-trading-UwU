@@ -30,7 +30,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from portfolio.models import (
     EquitySnapshot,
@@ -156,7 +156,16 @@ NAV_KEYS = ("desk", "signals", "universe", "how", "simulator")
 
 
 def _market_clock() -> dict:
-    """The topbar clock: session state, ET time, and the next decision."""
+    """The topbar clock: session state, ET time, and the next decision.
+
+    This is a snapshot taken at render time.  ``v12.js`` ticks the ET wall
+    clock and the countdown locally and re-asks ``/ui/clock/`` whenever the
+    session boundary is crossed, so a page left open across 09:30 or 16:00 ET
+    does not keep showing the state it was rendered with.  ``open_minute`` and
+    ``close_minute`` are the ET minutes the client needs for that countdown;
+    the close is 13:00 on early-close days, which is why it is sent rather
+    than assumed.
+    """
     from trading.services.market_calendar import (
         get_eastern_time,
         get_market_close_minute,
@@ -167,6 +176,7 @@ def _market_clock() -> dict:
     now_et = get_eastern_time()
     open_now = is_market_open(now_et)
     minute = now_et.hour * 60 + now_et.minute
+    open_minute = 9 * 60 + 30
     close_minute = get_market_close_minute(now_et.date(), "regular")
     weekday = now_et.weekday() < 5 and not is_market_holiday(now_et.date())
 
@@ -174,9 +184,9 @@ def _market_clock() -> dict:
         state = "Open"
         remaining = close_minute - minute
         countdown = f"{remaining // 60}h {remaining % 60:02d}m"
-    elif weekday and minute < 9 * 60 + 30:
+    elif weekday and minute < open_minute:
         state = "Pre-market"
-        remaining = (9 * 60 + 30) - minute
+        remaining = open_minute - minute
         countdown = f"{remaining // 60}h {remaining % 60:02d}m"
     elif weekday:
         state = "After hours"
@@ -188,10 +198,19 @@ def _market_clock() -> dict:
     return {
         "state": state,
         "time": now_et.strftime("%H:%M"),
-        "decision": "16:00",
+        "decision": f"{close_minute // 60:02d}:{close_minute % 60:02d}",
         "countdown": countdown,
         "is_open": open_now,
+        "open_minute": open_minute,
+        "close_minute": close_minute,
     }
+
+
+@login_required
+@require_GET
+def clock(request):
+    """JSON snapshot of the topbar clock, polled when the session flips."""
+    return JsonResponse(_market_clock())
 
 
 def _cycle_control(settings_obj, clock: dict) -> dict:

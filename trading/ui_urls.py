@@ -44,4 +44,5 @@ urlpatterns = [
     ),
     path("settings/", ui_views.settings, name="settings"),
     path("prefs/", ui_views.prefs, name="prefs"),
+    path("clock/", ui_views.clock, name="clock"),
 ]
