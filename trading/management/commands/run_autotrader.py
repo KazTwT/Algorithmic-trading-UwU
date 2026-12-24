@@ -85,9 +85,12 @@ def start_render_keep_alive(port: int = 8000, interval_seconds: int = 240):
             while not _KEEP_ALIVE_STOP_EVENT.is_set():
                 try:
                     render_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
-                    targets = [f"http://127.0.0.1:{port}/api/health/"]
+                    # /api/ping/ is DB-free on purpose: a keep-alive that runs a
+                    # SELECT 1 every 240s keeps a scale-to-zero Postgres awake
+                    # around the clock and burns its monthly compute allowance.
+                    targets = [f"http://127.0.0.1:{port}/api/ping/"]
                     if render_url:
-                        targets.append(f"{render_url}/api/health/")
+                        targets.append(f"{render_url}/api/ping/")
                     for url in targets:
                         try:
                             req = urllib.request.Request(url, headers={"User-Agent": "AutoTrader24_7KeepAlive/1.0"})

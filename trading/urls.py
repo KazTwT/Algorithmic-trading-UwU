@@ -87,6 +87,8 @@ urlpatterns = [
     path('api/simulator/run/', views.api_run_simulation, name='api_run_simulation'),
 
     # Production Healthcheck Probes & Watchdog Telemetry
+    path('ping/', views.ping, name='ping'),
+    path('api/ping/', views.ping, name='api_ping'),
     path('health/', views.health_check, name='health_check'),
     path('healthz/', views.health_check, name='healthz'),
     path('api/health/', views.health_check, name='api_health'),

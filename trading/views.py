@@ -4641,6 +4641,19 @@ def api_notification_stats(request):
 
 
 @login_not_required
+def ping(request):
+    """
+    Liveness probe: proves the process is serving HTTP, nothing more.
+
+    Deliberately touches no database, cache, or model. Render's health check and
+    the in-process keep-alive pinger both hit this, so a database outage must not
+    make the container look dead -- that turns a recoverable DB problem into a
+    restart loop. Use /api/health/ for readiness (it does check the database).
+    """
+    return JsonResponse({"status": "ok"})
+
+
+@login_not_required
 def health_check(request):
     """
     Production healthcheck probe endpoint for Render, load balancers, and monitoring probes.
