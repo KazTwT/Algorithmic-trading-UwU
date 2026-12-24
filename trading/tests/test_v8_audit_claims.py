@@ -364,3 +364,31 @@ class ForwardTestPreRegistrationTests(SimpleTestCase):
         text = self._doc()
         self.assertIn("Pre-registered **2026-12-24**", text)
         self.assertIn("No evaluation before the interim date", text)
+
+    def test_baselines_match_the_sweep_artifact(self):
+        path = RESULTS / "audit_sweep.json"
+        if not path.exists():
+            self.skipTest("results/audit_sweep.json is not on this host")
+        art = json.loads(path.read_text(encoding="utf-8"))
+        by_name = {c["name"]: c for c in art["candidates"]}
+        text = self._doc()
+        r7 = by_name["rebal 7"]
+        self.assertAlmostEqual(r7["cagr"], 58.40, places=2)
+        self.assertAlmostEqual(r7["sharpe"], 1.5924, places=4)
+        self.assertAlmostEqual(r7["maxdd"], -25.40, places=2)
+        self.assertAlmostEqual(r7["surv"], 90.0, places=1)
+        self.assertAlmostEqual(r7["boot"]["dsharpe"], 0.1065, places=4)
+        self.assertAlmostEqual(r7["boot"]["p5"], -0.1725, places=4)
+        self.assertAlmostEqual(r7["boot"]["p_gt0"], 0.7325, places=4)
+        self.assertIn("58.40% / 1.592 / \u221225.40% / 90.0%", text)
+        self.assertIn("dSharpe +0.1065, p5 \u22120.1725, P(>0) 0.7325", text)
+        for name, sharpe in (
+            ("tstat 40d", 0.8935),
+            ("tstat 60d (incumbent)", 1.4859),
+            ("tstat 90d", 0.7547),
+            ("tstat 120d", 0.599),
+        ):
+            self.assertAlmostEqual(by_name[name]["sharpe"], sharpe, places=4)
+        self.assertIn(
+            "40d \u2192 0.893, 60d \u2192 1.486, 90d \u2192 0.755, 120d \u2192 0.599", text
+        )
