@@ -458,6 +458,7 @@
     <!-- Master Settings Form -->
     <form id="settingsForm" method="post" action="{% url 'trading:save_settings' %}" onsubmit="handleSettingsSubmit(event)">
         {% csrf_token %}
+        <input type="hidden" name="full_form" value="1">
 
         <!-- Strategy Selection: V10.1 (leveraged-ETF rotation) or V8 (cross-sectional momentum) -->
         <input type="hidden" name="strategy" id="strategy" value="{{ settings.strategy|default:'v10' }}">

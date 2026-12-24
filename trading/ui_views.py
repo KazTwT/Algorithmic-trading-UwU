@@ -39,6 +39,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from portfolio.models import (
+    MAX_PAPER_CASH,
     EquitySnapshot,
     PerformanceMetric,
     Portfolio,
@@ -87,15 +88,20 @@ REGIME_LABELS = {
 
 
 def _dec(value, default="0") -> Decimal:
-    """Coerce anything numeric-ish to Decimal without raising."""
+    """Coerce anything numeric-ish to Decimal without raising.
+
+    ``Decimal`` accepts ``NaN`` and ``Infinity``; those are not numbers a
+    template or a money column can use, so they fall back to ``default``.
+    """
     if value is None:
         return Decimal(default)
     if isinstance(value, Decimal):
-        return value
+        return value if value.is_finite() else Decimal(default)
     try:
-        return Decimal(str(value))
+        parsed = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         return Decimal(default)
+    return parsed if parsed.is_finite() else Decimal(default)
 
 
 def _num(value):
@@ -1584,8 +1590,9 @@ def create_account(request):
         name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
 
     cash = _dec(request.POST.get("initial_cash") or "100000")
-    if cash <= 0:
+    if cash <= 0 or cash > MAX_PAPER_CASH:
         cash = Decimal("100000.00")
+    cash = cash.quantize(Decimal("0.01"))
 
     portfolio = Portfolio.objects.create(
         name=name,
@@ -2316,6 +2323,14 @@ def how(request):
 
     portfolio_name = (getattr(main_portfolio, "name", "") or "Core").strip()
     next_eval = shell_decision_time()
+    # The signal is the completed session's close, but the order is a MARKET
+    # order sent by the daemon's next cycle while the regular session is open:
+    # ``AutoTraderService.should_run`` gates on ``market_hours_only`` and
+    # ``execution_interval_minutes``, and ``OrderRouterService.rebalance``
+    # submits ``order_type="MARKET"``.  The page must not promise a next-open
+    # limit fill that the execution path never places.
+    fill_interval = max(1, int(settings_obj.execution_interval_minutes or 15))
+    fill_when = _cycle_control(settings_obj, _market_clock())["next_text"]
     top_qty = qty(top.quantity) if top is not None else None
     top_ticker = top.stock.ticker if top is not None else None
     top_weight_text = f"{top_weight:.1f}%" if top_weight is not None else None
@@ -2365,7 +2380,7 @@ def how(request):
                 "n": 4,
                 "title": "Fill",
                 "question": "When it actually happens.",
-                "value": next_eval,
+                "value": fill_when,
             },
         ]
     else:
@@ -2392,7 +2407,7 @@ def how(request):
                 "n": 4,
                 "title": "Fill",
                 "question": "When it actually happens.",
-                "value": next_eval,
+                "value": fill_when,
             },
         ]
 
@@ -2473,6 +2488,8 @@ def how(request):
             "gross": gross,
             "gross_text": gross_text,
             "next_eval": next_eval,
+            "fill_interval": fill_interval,
+            "fill_when": fill_when,
             "flow": flow,
             "is_v8": is_v8,
             "v8": v8,

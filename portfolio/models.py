@@ -10,6 +10,13 @@ from django.db import models
 from django.utils import timezone
 
 
+#: Ceiling for a new paper book's starting cash.  ``initial_cash`` is
+#: ``max_digits=15``; a larger value overflows the column and raises
+#: ``InvalidOperation`` the next time the book is read, bricking every page
+#: that touches it.  Anything past this is a typo or a probe.
+MAX_PAPER_CASH = Decimal("100000000")
+
+
 class Portfolio(models.Model):
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)

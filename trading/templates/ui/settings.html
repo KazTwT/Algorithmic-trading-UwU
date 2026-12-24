@@ -37,6 +37,7 @@
     <form class="ovl-body" id="settings-form" data-save-settings
           action="{% url 'trading:save_settings' %}" method="post">
       {% csrf_token %}
+      <input type="hidden" name="full_form" value="1">
 
       <!-- ===== trading ===== -->
       <section class="ovl-sec on" id="sec-trading" data-sec>
@@ -170,6 +171,8 @@
                     aria-checked="{{ settings.kill_switch_active|yesno:'true,false' }}"
                     data-switch="kill_switch_active" aria-label="Kill switch"></button>
             <input type="hidden" name="kill_switch_active"
+                   value="{% if settings.kill_switch_active %}on{% endif %}">
+            <input type="hidden" name="kill_switch_rendered"
                    value="{% if settings.kill_switch_active %}on{% endif %}">
           </div>
         </div>

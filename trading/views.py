@@ -22,7 +22,7 @@ from trading.services.numeric import (
 )
 from trading.services.price_cache import invalidate_latest_close_cache
 from trading.services.v10_history import provider_daily_bar_fields
-from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
+from portfolio.models import MAX_PAPER_CASH, Portfolio, Position, Trade, PerformanceMetric
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,21 @@ def _staff_only(request):
         {"success": False, "error": "Staff privileges are required for global risk controls."},
         status=403,
     )
+
+
+def _clamp_to_field(field_name: str, value: Decimal) -> Decimal:
+    """Clamp ``value`` into ``SystemSettings.<field_name>``'s column envelope.
+
+    A finite number that overflows ``max_digits`` saves fine on SQLite and then
+    raises ``InvalidOperation`` the next time the row is read, which bricks
+    every page that touches the settings object.  Clamping to the column's own
+    ceiling keeps the stored value readable whatever the form posts.
+    """
+
+    field = SystemSettings._meta.get_field(field_name)
+    places = Decimal(1).scaleb(-field.decimal_places)
+    ceiling = Decimal(10) ** (field.max_digits - field.decimal_places) - places
+    return max(-ceiling, min(ceiling, value)).quantize(places)
 
 
 def get_latest_close_prices(stock_ids):
@@ -1024,8 +1039,9 @@ def create_portfolio(request):
         cash_val = parse_positive_finite_decimal(
             request.POST.get('initial_cash') or request.POST.get('account_cash')
         )
-        if cash_val is None:
+        if cash_val is None or cash_val > MAX_PAPER_CASH:
             cash_val = Decimal('100000.00')
+        cash_val = cash_val.quantize(Decimal('0.01'))
             
         if not name:
             messages.error(request, 'Portfolio name is required.')
@@ -3770,7 +3786,9 @@ def save_settings(request):
         """Keep the stored value when a form field is not a finite number."""
 
         parsed = parse_finite_decimal(request.POST.get(field))
-        return parsed if parsed is not None else current
+        if parsed is None:
+            return current
+        return _clamp_to_field(field, parsed)
 
     try:
         if "max_capital_per_stock" in request.POST:
@@ -3863,7 +3881,13 @@ def save_settings(request):
             )
 
         if "rapid_fire_interval_seconds" in request.POST:
-            s.rapid_fire_interval_seconds = max(1, min(3600, int(request.POST.get("rapid_fire_interval_seconds", "3"))))
+            try:
+                rf_seconds = int(
+                    float(str(request.POST.get("rapid_fire_interval_seconds", "3")).strip())
+                )
+            except (TypeError, ValueError, OverflowError):
+                rf_seconds = s.rapid_fire_interval_seconds
+            s.rapid_fire_interval_seconds = max(1, min(3600, rf_seconds))
         if "rapid_fire_mode" in request.POST:
             chosen_stream = str(request.POST.get("rapid_fire_mode", "hybrid")).strip().lower()
             s.rapid_fire_mode = (
@@ -3894,11 +3918,12 @@ def save_settings(request):
         def _parse_bool(val):
             return str(val).lower() in ("true", "1", "on", "yes")
 
-        is_full_form = (
-            "strategy" in request.POST
-            or "max_capital_per_stock" in request.POST
-            or "slot_mode" in request.POST
-        )
+        # Only the whole settings form (both templates post this marker) may
+        # rewrite the four switches that are absent from a partial POST: an
+        # unchecked checkbox is not submitted, so a partial update that merely
+        # mentions ``strategy`` used to silently turn auto-trading, market-hours
+        # and low-bandwidth off.
+        is_full_form = request.POST.get("full_form") == "1"
 
         if "developer_mode" in request.POST:
             s.developer_mode = _parse_bool(request.POST.get("developer_mode"))
@@ -3910,6 +3935,12 @@ def save_settings(request):
 
         if "kill_switch_active" in request.POST:
             should_kill = _parse_bool(request.POST.get("kill_switch_active"))
+            rendered = request.POST.get("kill_switch_rendered")
+            if rendered is not None and should_kill == _parse_bool(rendered):
+                # The switch was not touched on this page.  A settings page
+                # rendered before the kill switch engaged posts the old "off"
+                # back; that stale value must not clear a live kill switch.
+                should_kill = s.kill_switch_active
             from trading.services.risk_manager import get_risk_manager
             if should_kill and not s.kill_switch_active:
                 get_risk_manager().trigger_kill_switch("Activated via Settings Form", anomaly_type="OPERATOR_OVERRIDE")
