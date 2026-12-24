@@ -2064,6 +2064,12 @@ def signals(request):
 # /universe/
 # ---------------------------------------------------------------------------
 
+#: Rows per page on /universe/.  The page used to render every ticker at once
+#: (551 rows, 882 KB of HTML, 1,692 buttons), so the filter chips and the
+#: search box moved server-side and the table is paged like /activity/.
+UNIVERSE_PAGE_SIZE = 100
+UNIVERSE_STATES = ("all", "active", "stale", "inactive")
+
 
 @login_required
 def universe(request):
@@ -2140,6 +2146,42 @@ def universe(request):
     for r in rows:
         counts[r["state"]] += 1
 
+    # The chips and the search box are links/GET params now: a chip's count is
+    # the number of rows that filter returns, and the table only renders one
+    # page of them.  ``rows`` stays the full list so the counts, the status bar
+    # and the discover panel's tracked-ticker list still cover the universe.
+    state = request.GET.get("state", "all")
+    if state not in UNIVERSE_STATES:
+        state = "all"
+    q = (request.GET.get("q") or "").strip()
+    needle = q.lower()
+    filtered = [
+        r
+        for r in rows
+        if (state == "all" or r["state"] == state)
+        and (not needle or needle in r["data_name"])
+    ]
+    paginator = Paginator(filtered, UNIVERSE_PAGE_SIZE)
+    page_obj = paginator.get_page(request.GET.get("page"))
+
+    def _state_url(value: str) -> str:
+        params = {}
+        if value != "all":
+            params["state"] = value
+        if q:
+            params["q"] = q
+        return "?" + urlencode(params) if params else "?"
+
+    # The pager carries the filters, minus the page number and minus the empty
+    # fields (a bare ?state=active reads better than ?state=active&q=).
+    query_base = urlencode(
+        {
+            key: value
+            for key, value in (("state", state if state != "all" else ""), ("q", q))
+            if value
+        }
+    )
+
     shell = _shell(
         request,
         page="universe",
@@ -2154,11 +2196,33 @@ def universe(request):
     )
     shell.update(
         {
-            "rows": rows,
+            "rows": page_obj.object_list,
             "row_count": len(rows),
             "active_count": counts["active"],
             "stale_count": counts["stale"],
             "inactive_count": counts["inactive"],
+            "state": state,
+            "q": q,
+            "state_chips": [
+                {
+                    "value": value,
+                    "label": label,
+                    "count": count,
+                    "url": _state_url(value),
+                }
+                for value, label, count in (
+                    ("all", "All", len(rows)),
+                    ("active", "Active", counts["active"]),
+                    ("stale", "Stale", counts["stale"]),
+                    ("inactive", "Inactive", counts["inactive"]),
+                )
+            ],
+            "page_obj": page_obj,
+            "page_start": page_obj.start_index(),
+            "page_end": page_obj.end_index(),
+            "total": len(filtered),
+            "query_base": query_base,
+            "filtered": bool(state != "all" or q),
             # refresh_all_stocks walks every is_active stock, stale or fresh, so
             # the confirm counts that flag rather than the Active filter chip.
             "enabled_count": sum(1 for r in rows if r["is_active"]),

@@ -6,16 +6,17 @@
     <section class="panel span12">
       <div class="card-body">
         <div class="toolbar">
-          <div class="search">
+          <form class="search" method="get" action="">
             <svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-            <input class="input" type="search" placeholder="Search ticker, name or sector"
-                   aria-label="Search the universe" data-filter="universe">
-          </div>
-          <div class="seg" role="group" aria-label="Filter tickers" data-filter-group="universe">
-            <button type="button" class="on" data-filter-value="all">All {{ row_count }}</button>
-            <button type="button" data-filter-value="active">Active {{ active_count }}</button>
-            <button type="button" data-filter-value="stale">Stale {{ stale_count }}</button>
-            <button type="button" data-filter-value="inactive">Inactive {{ inactive_count }}</button>
+            <input class="input" type="search" name="q" value="{{ q }}"
+                   placeholder="Search ticker, name or sector"
+                   aria-label="Search the universe">
+            {% if state != "all" %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+          </form>
+          <div class="seg" role="group" aria-label="Filter tickers">
+            {% for c in state_chips %}
+            <a class="{% if state == c.value %}on{% endif %}" href="{{ c.url }}"{% if state == c.value %} aria-current="true"{% endif %} data-filter-value="{{ c.value }}">{{ c.label }} {{ c.count }}</a>
+            {% endfor %}
           </div>
           <div class="spacer"></div>
           <button type="button" class="btn btn-ghost"
@@ -102,8 +103,7 @@
             </tr></thead>
             <tbody>
               {% for r in rows %}
-              <tr data-card data-name="{{ r.data_name }}"
-                  data-state="{{ r.state }}">
+              <tr data-state="{{ r.state }}">
                 <td class="strong">{{ r.ticker }}</td>
                 <td class="mute">{{ r.name_short }}</td>
                 <td class="mute">{{ r.sector }}</td>
@@ -135,11 +135,35 @@
                 </td>
               </tr>
               {% empty %}
-              <tr><td colspan="7" class="tbl-empty">No tickers tracked yet.</td></tr>
+              <tr><td colspan="7" class="tbl-empty">{% if filtered %}No tickers match this filter.{% else %}No tickers tracked yet.{% endif %}</td></tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
+
+        {% if total %}
+          {% if filtered or page_obj.paginator.num_pages > 1 %}
+          <div class="toolbar" style="margin:14px 0 0">
+            <span class="note">Showing {{ page_start }}–{{ page_end }} of {{ total }}</span>
+            <div class="spacer"></div>
+            {% if page_obj.paginator.num_pages > 1 %}
+            <div class="btn-row">
+              {% if page_obj.has_previous %}
+              <a class="btn btn-ghost btn-sm" href="?{% if query_base %}{{ query_base }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">‹ Prev</a>
+              {% else %}
+              <span class="btn btn-ghost btn-sm" aria-disabled="true" style="opacity:.45">‹ Prev</span>
+              {% endif %}
+              <span class="chip">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+              {% if page_obj.has_next %}
+              <a class="btn btn-ghost btn-sm" href="?{% if query_base %}{{ query_base }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next ›</a>
+              {% else %}
+              <span class="btn btn-ghost btn-sm" aria-disabled="true" style="opacity:.45">Next ›</span>
+              {% endif %}
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
+        {% endif %}
       </div>
     </section>
 
