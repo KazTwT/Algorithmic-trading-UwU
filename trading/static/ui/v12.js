@@ -1095,9 +1095,36 @@ window.fmtPct = function (v, dp) {
     var sub = document.getElementById('sim-sub');
     var chip = document.getElementById('sim-chip');
     var submit = form.querySelector('button[type="submit"]');
+    var strategy = document.getElementById('sim-strategy');
+    var dateInput = form.querySelector('input[name="start_date"]');
+    var note = document.getElementById('sim-note');
     var chart = null;
     var emptyText = empty && empty.querySelector('p')
       ? empty.querySelector('p').textContent : '';
+
+    /* V8 replays the research panel and V10.1 the stored QQQ bars, so the
+       endpoint, the date bounds and the note all follow the picker. */
+    function applyStrategy() {
+      if (!strategy) return;
+      var opt = strategy.options[strategy.selectedIndex];
+      if (!opt) return;
+      var action = opt.getAttribute('data-action');
+      if (action) form.action = action;
+      var lo = opt.getAttribute('data-min');
+      var hi = opt.getAttribute('data-max');
+      if (dateInput) {
+        if (lo) dateInput.min = lo;
+        if (hi) dateInput.max = hi;
+        if (lo && dateInput.value && dateInput.value < lo) dateInput.value = lo;
+        if (hi && dateInput.value && dateInput.value > hi) dateInput.value = hi;
+      }
+      var text = opt.getAttribute('data-note');
+      if (note && text) note.textContent = text;
+    }
+    if (strategy) {
+      strategy.addEventListener('change', applyStrategy);
+      applyStrategy();
+    }
 
     /* A failed run must not leave the previous run's numbers on screen: the
        error text sits next to a result that no longer matches the form. */
@@ -1117,48 +1144,91 @@ window.fmtPct = function (v, dp) {
     function set(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
 
     function render(r) {
+      var isV8 = r.strategy === 'v8';
+      var info = r.info || {};
       set('r-equity', money(r.final_equity));
       set('r-return', pct(r.total_return_pct) + ' · ' + money(r.total_return_usd));
       /* a stored run keeps no Sharpe/Sortino, so print a dash instead of 0.00 */
       set('r-cagr', r.cagr_pct == null ? '—' : pct(r.cagr_pct));
       set('r-alpha', 'alpha ' + pct(r.alpha_pct) + ' vs SPY');
       set('r-sharpe', r.sharpe == null ? '—' : Number(r.sharpe).toFixed(2));
-      set('r-sortino', 'sortino ' + (r.sortino_ratio == null ? '—' : Number(r.sortino_ratio).toFixed(2)));
+      set('r-sortino', isV8
+        ? ('vol ' + (r.vol_pct == null ? '—' : Number(r.vol_pct).toFixed(2) + '%'))
+        : ('sortino ' + (r.sortino_ratio == null ? '—' : Number(r.sortino_ratio).toFixed(2))));
       set('r-dd', pct(-Math.abs(r.max_drawdown_pct)));
-      set('r-winrate', 'win rate ' + Number(r.win_rate_pct).toFixed(1) + '%');
+      set('r-winrate', isV8
+        ? ('avg gross ' + Number(info.avg_gross || 0).toFixed(2) + 'x')
+        : ('win rate ' + Number(r.win_rate_pct).toFixed(1) + '%'));
       if (sub) {
         sub.textContent = (r.name ? r.name + ' · ' : '') +
           r.duration_days + ' sessions · ' + r.end_date;
       }
-      if (chip) chip.textContent = r.total_trades + ' trade' + (r.total_trades === 1 ? '' : 's');
+      if (chip) {
+        chip.textContent = isV8
+          ? r.total_trades + ' rebalance' + (r.total_trades === 1 ? '' : 's')
+          : r.total_trades + ' trade' + (r.total_trades === 1 ? '' : 's');
+      }
+
+      var headV10 = document.getElementById('r-head-v10');
+      var headV8 = document.getElementById('r-head-v8');
+      if (headV10) headV10.hidden = isV8;
+      if (headV8) headV8.hidden = !isV8;
 
       var rows = document.getElementById('r-trades');
       if (rows) {
         rows.innerHTML = '';
-        (r.trade_log || []).slice(0, 60).forEach(function (t) {
-          var tr = document.createElement('tr');
-          var cells = [
-            t.exit_date, t.ticker, t.shares,
-            Number(t.buy_price).toFixed(2), Number(t.sell_price).toFixed(2),
-            money(t.pnl), pct(t.pnl_pct), t.reason
-          ];
-          cells.forEach(function (v, i) {
-            var td = document.createElement('td');
-            td.textContent = v == null ? '' : v;
-            if (i >= 2 && i <= 6) td.className = 'num';
-            if (i === 5) td.className = 'num ' + (t.pnl >= 0 ? 'up' : 'down');
-            tr.appendChild(td);
+        if (isV8) {
+          (r.trade_log || []).slice(0, 80).forEach(function (t) {
+            var tr = document.createElement('tr');
+            var cells = [
+              t.date, t.ticker,
+              Number(t.weight_pct).toFixed(1) + '%',
+              t.price == null ? '—' : Number(t.price).toFixed(2),
+              Number(t.gross_pct).toFixed(0) + '%'
+            ];
+            cells.forEach(function (v, i) {
+              var td = document.createElement('td');
+              td.textContent = v == null ? '' : v;
+              if (i >= 2) td.className = 'num';
+              tr.appendChild(td);
+            });
+            rows.appendChild(tr);
           });
-          rows.appendChild(tr);
-        });
-        if (!rows.children.length) {
-          var tr = document.createElement('tr');
-          var td = document.createElement('td');
-          td.colSpan = 8;
-          td.className = 'tbl-empty';
-          td.textContent = 'No closed trades in this window.';
-          tr.appendChild(td);
-          rows.appendChild(tr);
+          if (!rows.children.length) {
+            var tr8 = document.createElement('tr');
+            var td8 = document.createElement('td');
+            td8.colSpan = 5;
+            td8.className = 'tbl-empty';
+            td8.textContent = 'No rebalances in this window.';
+            tr8.appendChild(td8);
+            rows.appendChild(tr8);
+          }
+        } else {
+          (r.trade_log || []).slice(0, 60).forEach(function (t) {
+            var tr = document.createElement('tr');
+            var cells = [
+              t.exit_date, t.ticker, t.shares,
+              Number(t.buy_price).toFixed(2), Number(t.sell_price).toFixed(2),
+              money(t.pnl), pct(t.pnl_pct), t.reason
+            ];
+            cells.forEach(function (v, i) {
+              var td = document.createElement('td');
+              td.textContent = v == null ? '' : v;
+              if (i >= 2 && i <= 6) td.className = 'num';
+              if (i === 5) td.className = 'num ' + (t.pnl >= 0 ? 'up' : 'down');
+              tr.appendChild(td);
+            });
+            rows.appendChild(tr);
+          });
+          if (!rows.children.length) {
+            var tr = document.createElement('tr');
+            var td = document.createElement('td');
+            td.colSpan = 8;
+            td.className = 'tbl-empty';
+            td.textContent = 'No closed trades in this window.';
+            tr.appendChild(td);
+            rows.appendChild(tr);
+          }
         }
       }
 
@@ -1224,7 +1294,8 @@ window.fmtPct = function (v, dp) {
         var label = rand.innerHTML;
         rand.disabled = true;
         fetch(rand.getAttribute('data-random-date') + '?duration=' +
-              encodeURIComponent(form.duration_days.value || '60'), {
+              encodeURIComponent(form.duration_days.value || '60') +
+              '&strategy=' + encodeURIComponent(strategy ? strategy.value : 'v10'), {
           headers: { 'X-Requested-With': 'XMLHttpRequest' },
           credentials: 'same-origin'
         }).then(function (res) {

@@ -8,6 +8,7 @@ V10.1.  Both now derive from ``SystemSettings.strategy``.
 from __future__ import annotations
 
 import re
+from unittest import mock
 
 from django.urls import reverse
 
@@ -49,19 +50,31 @@ class BrandingLabelTests(TestCase):
 
     # --- simulator intro -------------------------------------------------
 
-    def test_simulator_is_labelled_a_v10_simulator(self):
+    def _simulator(self, staged: bool) -> str:
+        from datetime import date
+
+        from trading.services import v8_simulator
+
+        bounds = {"min": date(2017, 3, 13), "max": date(2026, 12, 18)}
+        with mock.patch.object(
+            v8_simulator, "panel_available", return_value=staged
+        ), mock.patch.object(v8_simulator, "bounds", return_value=bounds):
+            return self._get("ui:simulator")
+
+    def test_simulator_chip_names_both_engines_when_the_panel_is_staged(self):
         self._set_strategy("v8")
-        html = self._get("ui:simulator")
-        self.assertIn("V10.1 simulator", html)
+        html = self._simulator(staged=True)
+        self.assertEqual(self._chip(html), "V10.1 + V8 simulator · replay")
+        self.assertIn("V8 — cross-sectional momentum (live book)", html)
+
+    def test_simulator_chip_is_v10_only_without_the_panel(self):
+        self._set_strategy("v8")
+        html = self._simulator(staged=False)
         self.assertEqual(self._chip(html), "V10.1 simulator · replay")
+        self.assertIn("V8 replay needs the research panel", html)
+        self.assertNotIn('value="v8"', html)
 
-    def test_simulator_says_v8_replay_is_not_available_when_live_is_v8(self):
-        self._set_strategy("v8")
-        html = self._get("ui:simulator")
-        self.assertIn("V8 replay is not available here", html)
-
-    def test_simulator_does_not_mention_v8_when_strategy_is_v10(self):
+    def test_simulator_offers_the_v8_option_only_when_the_panel_is_staged(self):
         self._set_strategy("v10")
-        html = self._get("ui:simulator")
-        self.assertNotIn("V8 replay is not available", html)
-        self.assertIn("V10.1 simulator", html)
+        self.assertIn('value="v8"', self._simulator(staged=True))
+        self.assertNotIn('value="v8"', self._simulator(staged=False))

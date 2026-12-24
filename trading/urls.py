@@ -85,6 +85,7 @@ urlpatterns = [
     # Time Machine / Testing Simulator
     path('api/simulator/random-date/', views.api_random_simulation_date, name='api_random_simulation_date'),
     path('api/simulator/run/', views.api_run_simulation, name='api_run_simulation'),
+    path('api/simulator/run-v8/', views.api_run_v8_simulation, name='api_run_v8_simulation'),
 
     # Production Healthcheck Probes & Watchdog Telemetry
     path('ping/', views.ping, name='ping'),

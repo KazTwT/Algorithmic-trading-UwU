@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 import logging
@@ -693,6 +694,15 @@ class AutomationLog(models.Model):
 class SimulationRun(models.Model):
     """Saved historical simulation runs for strategy accuracy testing."""
     KEEP_LATEST = 10
+    # The operator who saved this run.  Null = a legacy run saved before owners
+    # existed; it stays visible to every operator so nothing vanishes.
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="simulation_runs",
+    )
     name = models.CharField(max_length=120)
     strategy = models.CharField(max_length=50)
     start_date = models.DateField(db_index=True)
@@ -718,23 +728,35 @@ class SimulationRun(models.Model):
         return f"Sim {self.name}: {self.total_return_pct:+,.2f}% ({self.start_date} to {self.end_date})"
 
     @classmethod
-    def prune_old_runs(cls, keep: int = KEEP_LATEST) -> int:
-        """Delete older runs (and their full JSON payloads) beyond the cap."""
+    def visible_to(cls, user):
+        """Runs this operator may see: legacy (owner=None) or their own."""
+        if user is None or not getattr(user, "is_authenticated", False):
+            return cls.objects.none()
+        return cls.objects.filter(models.Q(owner__isnull=True) | models.Q(owner=user))
+
+    @classmethod
+    def prune_old_runs(cls, keep: int = KEEP_LATEST, owner_id=None) -> int:
+        """Delete older runs (and their full JSON payloads) beyond the cap.
+
+        The cap is per owner: one operator's simulations must never evict
+        another's.  ``owner_id=None`` prunes the legacy (unowned) bucket.
+        """
         keep = max(1, int(keep))
+        scoped = cls.objects.filter(owner_id=owner_id)
         keep_ids = list(
-            cls.objects.order_by("-created_at", "-id")
+            scoped.order_by("-created_at", "-id")
             .values_list("id", flat=True)[:keep]
         )
         if not keep_ids:
             return 0
-        deleted, _ = cls.objects.exclude(id__in=keep_ids).delete()
+        deleted, _ = scoped.exclude(id__in=keep_ids).delete()
         return deleted
 
     def save(self, *args, **kwargs):
         adding = self._state.adding
         super().save(*args, **kwargs)
         if adding:
-            type(self).prune_old_runs()
+            type(self).prune_old_runs(owner_id=self.owner_id)
 
 
 class StrategyHeartbeat(models.Model):

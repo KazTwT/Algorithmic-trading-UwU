@@ -13,6 +13,7 @@ import json
 from datetime import date
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from trading.models import PriceData, SimulationRun, Stock
@@ -200,3 +201,39 @@ class SimulatorRerunPrefillTests(TestCase):
             reverse("ui:simulator"), {"start": "1990-01-01"}
         ).content.decode("utf-8")
         self.assertNotEqual(self._form_value(html, "start_date"), "1990-01-01")
+
+
+class SavedRunOwnershipTests(TestCase):
+    """A saved run is visible only to the operator who saved it."""
+
+    def setUp(self):
+        self.run = _run(owner=self.operator)
+        self.other = get_user_model().objects.create_user(
+            "other-operator", password=None
+        )
+        self.client.force_login(self.other)
+
+    def test_another_operator_cannot_open_the_run(self):
+        response = self.client.get(reverse("ui:simulator_run", args=[self.run.id]))
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_another_operator_cannot_delete_the_run(self):
+        response = self.client.post(
+            reverse("ui:simulator_run_delete", args=[self.run.id])
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(SimulationRun.objects.filter(pk=self.run.id).exists())
+
+    def test_another_operator_cannot_export_the_run(self):
+        response = self.client.get(
+            reverse("ui:simulator_run_export", args=[self.run.id])
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_the_saved_runs_table_hides_another_operators_run(self):
+        html = self.client.get(reverse("ui:simulator")).content.decode("utf-8")
+
+        self.assertNotIn("Sim 1", html)

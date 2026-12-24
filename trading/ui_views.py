@@ -2519,17 +2519,28 @@ def how(request):
 @login_required
 def simulator(request):
     settings_obj = SystemSettings.get_settings()
-    runs = list(SimulationRun.objects.order_by("-created_at")[:25])
-    # The simulator only replays V10.1; say so instead of implying it follows
-    # whichever engine the live book is on.
+    runs = list(SimulationRun.visible_to(request.user).order_by("-created_at")[:25])
+    # The simulator replays V10.1 from the stored QQQ bars and, when the
+    # research panel is staged, V8 from the CSV panel.  Say which engines are
+    # actually available instead of implying it follows the live book.
     is_v8 = (settings_obj.strategy or "").lower() == "v8"
+    from .services import v8_simulator
+
+    v8_available = v8_simulator.panel_available()
+    v8_bounds = None
+    if v8_available:
+        try:
+            v8_bounds = v8_simulator.bounds()
+        except ValueError:
+            v8_available = False
+    engines = "V10.1 + V8" if v8_available else "V10.1"
     shell = _shell(
         request,
         page="simulator",
         title="Simulator",
-        chip="V10.1 simulator · replay",
+        chip=f"{engines} simulator · replay",
         statusbar_left=f"<b>{len(runs)}</b> saved run{'s' if len(runs) != 1 else ''}",
-        statusbar_right="V10.1 replay · stored price history",
+        statusbar_right=f"{engines} replay · stored price history",
     )
     shell.update(
         {
@@ -2570,6 +2581,11 @@ def simulator(request):
     shell["default_days"] = default_days
     shell["default_capital"] = default_capital
     shell["bounds"] = bounds
+    # V8 replays the research CSV panel, not the DB price table, so its window
+    # bounds come from the panel's own dates.  The panel is ~10 s to read, so
+    # only the date columns are scanned (cached) and only when it is staged.
+    shell["v8_available"] = v8_available
+    shell["v8_bounds"] = v8_bounds
     return render(request, "ui/simulator.html", shell)
 
 
@@ -2599,6 +2615,7 @@ def _saved_run_payload(run) -> dict:
     return {
         "simulation_id": run.id,
         "name": run.name,
+        "strategy": run.strategy,
         "initial_capital": initial,
         "final_equity": final,
         "total_return_pct": total_return,
@@ -2623,7 +2640,7 @@ def _saved_run_payload(run) -> dict:
 @login_required
 def simulator_run(request, run_id: int):
     """One saved simulation in the shape the simulator result panel renders."""
-    run = get_object_or_404(SimulationRun, pk=run_id)
+    run = get_object_or_404(SimulationRun.visible_to(request.user), pk=run_id)
     return JsonResponse({"success": True, "result": _saved_run_payload(run)})
 
 
@@ -2631,7 +2648,7 @@ def simulator_run(request, run_id: int):
 @require_POST
 def simulator_run_delete(request, run_id: int):
     """Delete one saved simulation run (the saved-runs table's Delete button)."""
-    run = get_object_or_404(SimulationRun, pk=run_id)
+    run = get_object_or_404(SimulationRun.visible_to(request.user), pk=run_id)
     name = run.name
     run.delete()
     return JsonResponse({"success": True, "message": f"Deleted {name}."})
@@ -2654,7 +2671,7 @@ SIM_TRADE_CSV_COLUMNS = (
 @login_required
 def simulator_run_export(request, run_id: int):
     """Download a saved run's trade log as CSV."""
-    run = get_object_or_404(SimulationRun, pk=run_id)
+    run = get_object_or_404(SimulationRun.visible_to(request.user), pk=run_id)
     payload = _saved_run_payload(run)
     rows = (
         [
@@ -2677,7 +2694,7 @@ def simulator_run_export(request, run_id: int):
 def simulator_export(request):
     """Every saved simulation run as one CSV row (the per-run trade log is
     ``simulator_run_export``)."""
-    runs = SimulationRun.objects.order_by("-created_at")
+    runs = SimulationRun.visible_to(request.user).order_by("-created_at")
     rows = (
         [
             run.id,

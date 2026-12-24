@@ -4257,7 +4257,7 @@ def simulator_view(request):
     bounds_context = dict(bounds)
     bounds_context["min_date"] = bounds["min"]
     bounds_context["max_date"] = bounds["max"]
-    recent_simulations = SimulationRun.objects.order_by("-created_at")[:10]
+    recent_simulations = SimulationRun.visible_to(request.user).order_by("-created_at")[:10]
     system_settings = SystemSettings.get_settings()
 
     context = {
@@ -4269,7 +4269,7 @@ def simulator_view(request):
 
 
 def api_random_simulation_date(request):
-    """Random start date with enough warmup behind it for a V10.1 decision."""
+    """Random start date with enough warmup behind it for a decision."""
     import random
     from datetime import timedelta
 
@@ -4283,6 +4283,31 @@ def api_random_simulation_date(request):
             "success": False,
             "error": "Simulation duration must be between 1 and 3650 days.",
         }, status=400)
+
+    if (request.GET.get("strategy") or "").strip().lower() == "v8":
+        from trading.services import v8_simulator
+
+        if not v8_simulator.panel_available():
+            return JsonResponse({
+                "success": False,
+                "error": "The V8 research panel is not staged on this server.",
+            }, status=400)
+        try:
+            v8_bounds = v8_simulator.bounds()
+        except ValueError as exc:
+            return JsonResponse({"success": False, "error": str(exc)}, status=400)
+        span = (v8_bounds["max"] - v8_bounds["min"]).days
+        if span <= duration:
+            return JsonResponse({
+                "success": False,
+                "error": "Not enough staged panel history to run a V8 simulation.",
+            })
+        offset = random.randint(0, span - duration)
+        start = v8_bounds["min"] + timedelta(days=offset)
+        return JsonResponse({
+            "success": True,
+            "random_date": start.strftime("%Y-%m-%d"),
+        })
 
     bounds = _v10_sim_bounds()
     span = (bounds["max"] - bounds["min"]).days
@@ -4544,6 +4569,7 @@ def api_run_simulation(request):
         res = _v10_simulation_payload(result)
 
         sim_run = SimulationRun.objects.create(
+            owner=request.user if request.user.is_authenticated else None,
             name=f"V10.1 ({start_date_str} +{result.sessions}d)",
             strategy="v10",
             start_date=start_date,
@@ -4571,6 +4597,142 @@ def api_run_simulation(request):
             "success": False,
             "error": "Simulation failed. The details were written to the server log.",
         }, status=500)
+
+
+def api_run_v8_simulation(request):
+    """Run Strategy V8 over a historical window and return its metrics.
+
+    The live book is V8; the V10.1 simulator next door replays the legacy
+    engine.  This endpoint replays the same ``strategy_v8.replay`` the live
+    engine and ``backtest_v8`` use, over the research CSV panel.
+    """
+    import json
+    import math
+    from datetime import date, datetime
+    from decimal import Decimal as _Decimal
+
+    from trading.services import v8_simulator
+
+    if request.method != "POST":
+        return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+
+    data = request.POST
+    if request.content_type == "application/json" and request.body:
+        try:
+            data = json.loads(request.body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return JsonResponse(
+                {"success": False, "error": "Invalid JSON body."}, status=400
+            )
+        if not isinstance(data, dict):
+            return JsonResponse(
+                {"success": False, "error": "Invalid JSON body."}, status=400
+            )
+
+    start_date_str = str(data.get("start_date") or "").strip()
+    if not start_date_str:
+        return JsonResponse(
+            {"success": False, "error": "Start date is required."}, status=400
+        )
+    try:
+        start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return JsonResponse(
+            {"success": False, "error": "Start date must be a valid YYYY-MM-DD date."},
+            status=400,
+        )
+    try:
+        duration_days = int(data.get("duration_days", "60"))
+    except (TypeError, ValueError):
+        return JsonResponse(
+            {"success": False, "error": "duration_days must be a positive integer."},
+            status=400,
+        )
+    if duration_days < 1 or duration_days > 3650:
+        return JsonResponse(
+            {"success": False, "error": "duration_days must be between 1 and 3650."},
+            status=400,
+        )
+    try:
+        initial_capital = float(data.get("initial_capital", "250000.00"))
+    except (TypeError, ValueError):
+        return JsonResponse(
+            {"success": False, "error": "initial_capital must be a positive number."},
+            status=400,
+        )
+    if not math.isfinite(initial_capital) or initial_capital <= 0:
+        return JsonResponse(
+            {"success": False, "error": "initial_capital must be a positive number."},
+            status=400,
+        )
+
+    if not v8_simulator.panel_available():
+        return JsonResponse(
+            {
+                "success": False,
+                "error": (
+                    "The V8 research panel is not staged on this server "
+                    "(data/stage_a, data/tsmom, data/refs/membership.csv)."
+                ),
+            },
+            status=400,
+        )
+
+    try:
+        bounds = v8_simulator.bounds()
+    except ValueError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
+    if start_date < bounds["min"] or start_date > bounds["max"]:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": (
+                    "Start date must be between "
+                    f"{bounds['min']:%Y-%m-%d} and {bounds['max']:%Y-%m-%d} \u2014 "
+                    "the V8 research panel needs "
+                    f"{v8_simulator.WARMUP_SESSIONS} sessions of history behind "
+                    "the start."
+                ),
+            },
+            status=400,
+        )
+    end_date = min(start_date + timedelta(days=duration_days), bounds["max"])
+
+    try:
+        res = v8_simulator.run_window(start_date, end_date, initial_capital)
+    except ValueError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
+    except Exception as exc:  # pragma: no cover - defensive, logged below
+        logger.error("V8 simulation failed: %s", exc, exc_info=True)
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Simulation failed. The details were written to the server log.",
+            },
+            status=500,
+        )
+
+    sim_run = SimulationRun.objects.create(
+        owner=request.user if request.user.is_authenticated else None,
+        name=res["name"],
+        strategy="v8",
+        start_date=start_date,
+        end_date=date.fromisoformat(res["end_date"]),
+        duration_days=res["duration_days"],
+        initial_capital=_Decimal(str(res["initial_capital"])),
+        final_equity=_Decimal(str(res["final_equity"])),
+        total_return_pct=_Decimal(str(res["total_return_pct"])),
+        benchmark_return_pct=_Decimal(str(res["benchmark_return_pct"])),
+        win_rate_pct=_Decimal(str(res["win_rate_pct"])),
+        total_trades=res["total_trades"],
+        winning_trades=res["winning_trades"],
+        losing_trades=res["losing_trades"],
+        max_drawdown_pct=_Decimal(str(res["max_drawdown_pct"])),
+        equity_curve_json=json.dumps(res["equity_curve"]),
+        trade_log_json=json.dumps(res["trade_log"]),
+    )
+    res["simulation_id"] = sim_run.id
+    return JsonResponse({"success": True, "result": res})
 
 
 def api_recent_trades(request):
