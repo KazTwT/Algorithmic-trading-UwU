@@ -142,7 +142,7 @@ class RefreshTests(TestCase):
             return [_bar(D3, 204.0), _bar(D4, 206.0), _bar(D5, 208.0)]
 
         result = refresh_v8_panel(fetcher=fetcher, expected=D5, tickers=["AAA"])
-        self.assertEqual(calls, [("AAA", D5 - timedelta(days=10), D5)])
+        self.assertEqual(calls, [("AAA", D3 - timedelta(days=10), D5)])
         self.assertEqual(result["updated"], 1)
         self.assertEqual(result["written"], 2)
         self.assertEqual(result["failed"], [])
@@ -161,6 +161,51 @@ class RefreshTests(TestCase):
         # The anchor session is not rewritten.
         self.assertEqual(
             PriceData.objects.get(stock=stock, date=D3).close, Decimal("102.0000")
+        )
+
+    def test_anchor_is_the_adjusted_close_not_the_raw_close(self):
+        # ``seed_v10_history`` stores the raw close beside the adjusted one.
+        # Anchoring on the raw close measured the ratio as adj/raw and put
+        # every appended bar on the wrong scale.
+        stock, _ = Stock.objects.get_or_create(ticker="AAA", defaults={"name": "AAA"})
+        PriceData.objects.create(
+            stock=stock,
+            date=D3,
+            open_price=Decimal("620"),
+            high=Decimal("620"),
+            low=Decimal("620"),
+            close=Decimal("620"),
+            adjusted_close=Decimal("558"),
+            volume=VOLUME,
+        )
+        bars = [_bar(D3, 558.0), _bar(D4, 570.0)]
+        result = refresh_v8_panel(
+            fetcher=lambda *a: bars, expected=D4, tickers=["AAA"]
+        )
+        self.assertEqual(result["written"], 1)
+        row = PriceData.objects.get(stock=stock, date=D4)
+        self.assertEqual(row.close, Decimal("570.0000"))
+        self.assertEqual(row.adjusted_close, Decimal("570.0000"))
+
+    def test_a_gap_longer_than_the_lookback_is_still_refreshed(self):
+        # The anchor window is per ticker, not a global lookback: a name whose
+        # newest stored bar is older than the window must not be skipped.
+        old = D1 - timedelta(days=30)
+        _write("AAA", old, 100)
+        calls = []
+
+        def fetcher(ticker, start, end):
+            calls.append((ticker, start, end))
+            return [_bar(old, 100.0), _bar(D5, 104.0)]
+
+        result = refresh_v8_panel(fetcher=fetcher, expected=D5, tickers=["AAA"])
+        self.assertEqual(calls, [("AAA", old - timedelta(days=10), D5)])
+        self.assertEqual(result["skipped"], 0)
+        self.assertEqual(result["updated"], 1)
+        self.assertEqual(result["written"], 1)
+        self.assertEqual(
+            PriceData.objects.get(stock__ticker="AAA", date=D5).close,
+            Decimal("104.0000"),
         )
 
     def test_second_run_writes_nothing(self):

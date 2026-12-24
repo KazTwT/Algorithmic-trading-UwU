@@ -22,10 +22,11 @@ import threading
 import time
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import F, Max, Window
+from django.db.models.functions import RowNumber
 
 from trading.models import PriceData, Stock
 from trading.services.market_calendar import expected_decision_session
@@ -35,6 +36,8 @@ logger = logging.getLogger(__name__)
 #: How far back to re-fetch.  The splice needs at least one shared session to
 #: measure the scale ratio, and a weekend or a holiday can eat several days.
 REFRESH_LOOKBACK_DAYS = 10
+#: How many trailing stored sessions to read per ticker as splice anchors.
+ANCHOR_ROWS = 15
 #: A failed fetch must not turn every cycle into another 600-request burst.
 REFRESH_COOLDOWN_SECONDS = 600.0
 #: How often the background worker checks whether the panel is stale.
@@ -97,17 +100,36 @@ def panel_is_stale(expected: Optional[date] = None) -> bool:
     return last is None or last < expected
 
 
-def _stored_closes(since: date) -> Dict[str, Dict[date, float]]:
-    """Stored closes per ticker from ``since`` on -- the splice anchor."""
+def _stored_closes(
+    tickers: Optional[Sequence[str]] = None,
+) -> Dict[str, Dict[date, float]]:
+    """The last ``ANCHOR_ROWS`` stored closes per ticker -- the splice anchor.
 
-    rows = PriceData.objects.filter(date__gte=since).values_list(
-        "stock__ticker", "date", "close"
-    )
+    Anchored on ``adjusted_close``: that is the scale ``fetch_adjusted`` returns
+    and ``V8Engine.load_panel`` marks the book at.  ``seed_v10_history`` stores
+    the raw ``close`` beside it, so anchoring on ``close`` measured the ratio as
+    ``adj / raw`` and put every appended bar on the wrong scale.
+
+    The window is per ticker, not a global lookback: a name whose newest bar is
+    older than a fixed window would have no anchor and be skipped forever.
+    """
+
+    qs = PriceData.objects.annotate(
+        rn=Window(
+            expression=RowNumber(),
+            partition_by=[F("stock_id")],
+            order_by=F("date").desc(),
+        )
+    ).filter(rn__lte=ANCHOR_ROWS)
+    if tickers is not None:
+        qs = qs.filter(stock__ticker__in=list(tickers))
     out: Dict[str, Dict[date, float]] = {}
-    for ticker, day, close in rows:
-        if close is None or float(close) <= 0:
+    for ticker, day, adjusted in qs.values_list(
+        "stock__ticker", "date", "adjusted_close"
+    ):
+        if adjusted is None or float(adjusted) <= 0:
             continue
-        out.setdefault(ticker, {})[day] = float(close)
+        out.setdefault(ticker, {})[day] = float(adjusted)
     return out
 
 
@@ -244,8 +266,7 @@ def refresh_v8_panel(
 
     expected = expected or expected_decision_session()
     names = tickers if tickers is not None else universe_tickers()
-    since = expected - timedelta(days=REFRESH_LOOKBACK_DAYS)
-    stored = _stored_closes(since)
+    stored = _stored_closes(names)
 
     if fetcher is None:
         fetcher = fetch_adjusted
@@ -259,8 +280,10 @@ def refresh_v8_panel(
         if not anchor:
             skipped += 1
             continue
-        if max(anchor) >= expected:
+        last = max(anchor)
+        if last >= expected:
             continue
+        since = last - timedelta(days=REFRESH_LOOKBACK_DAYS)
         try:
             bars = fetcher(ticker, since, expected)
         except Exception as exc:  # noqa: BLE001 - one ticker must not kill the run
@@ -374,6 +397,7 @@ def stop_v8_panel_refresh_thread(timeout: float = 2.0) -> None:
 
 
 __all__ = [
+    "ANCHOR_ROWS",
     "REFRESH_COOLDOWN_SECONDS",
     "REFRESH_INTERVAL_SECONDS",
     "REFRESH_LOOKBACK_DAYS",

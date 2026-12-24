@@ -93,5 +93,6 @@ class AuthenticatedTestCase(TestCase):
         self.operator = get_user_model().objects.create_user(
             username=username,
             password=None,
+            is_staff=True,
         )
         self.client.force_login(self.operator)

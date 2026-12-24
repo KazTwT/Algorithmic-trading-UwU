@@ -703,7 +703,7 @@ class OrderRouterService:
                 pos = portfolio.positions.filter(stock=stock).first()
                 owned_qty = pos.quantity if (pos and pos.quantity > 0) else 0
                 in_flight_sells = sum(
-                    t.quantity for t in Trade.objects.filter(
+                    (t.quantity - (t.filled_quantity or 0)) for t in Trade.objects.filter(
                         portfolio=portfolio,
                         stock=stock,
                         trade_type="SELL",
@@ -1697,13 +1697,49 @@ class OrderRouterService:
                                     trade_db.save(update_fields=["error_message"])
                             continue
 
-                        broker_confirmed_fill = getattr(broker_trade, "status", "") in (
-                            "FILLED",
-                            "PARTIALLY_FILLED",
-                        )
+                        broker_status = str(getattr(broker_trade, "status", "") or "").upper()
+                        broker_confirmed_fill = broker_status == "FILLED"
                         broker_fill_price = getattr(broker_trade, "filled_price", None)
                         if broker_fill_price and broker_fill_price > Decimal("0"):
                             fill_price = broker_fill_price
+                        if not broker_confirmed_fill:
+                            # Accepted but not filled (SUBMITTED / NEW) or only
+                            # partially filled: record the broker ids and the
+                            # partial quantity, keep the row working, and let
+                            # the query_broker_status path poll the real fill
+                            # instead of ghost-filling at the local trigger price.
+                            with atomic_transaction():
+                                trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                                if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                                    trade_db.status = (
+                                        "PARTIALLY_FILLED"
+                                        if broker_status == "PARTIALLY_FILLED"
+                                        else "SUBMITTED"
+                                    )
+                                    trade_db.external_order_id = (
+                                        getattr(broker_trade, "external_order_id", "")
+                                        or trade_db.external_order_id
+                                    )
+                                    trade_db.snaptrade_order_id = (
+                                        getattr(broker_trade, "snaptrade_order_id", "")
+                                        or trade_db.snaptrade_order_id
+                                    )
+                                    if broker_status == "PARTIALLY_FILLED":
+                                        bq = getattr(broker_trade, "filled_quantity", None)
+                                        if bq:
+                                            trade_db.filled_quantity = bq
+                                        if broker_fill_price and broker_fill_price > Decimal("0"):
+                                            trade_db.filled_price = broker_fill_price
+                                    trade_db.save(
+                                        update_fields=[
+                                            "status",
+                                            "external_order_id",
+                                            "snaptrade_order_id",
+                                            "filled_quantity",
+                                            "filled_price",
+                                        ]
+                                    )
+                            continue
 
                     elif query_broker_status:
                         # Resting broker order: the broker matching engine is the
@@ -1971,28 +2007,23 @@ class OrderRouterService:
 
                     # Handle attached bracket orders for pending entries that just filled
                     if trade_db.error_message and "[ATTACH_BRACKET:" in trade_db.error_message:
+                        b_tp = b_sl = b_ts = None
                         try:
                             bracket_str = trade_db.error_message.split("[ATTACH_BRACKET:")[1].split("]")[0]
                             parts = dict(kv.split("=") for kv in bracket_str.split(";") if "=" in kv)
                             b_tp = Decimal(parts["tp"]) if parts.get("tp") else None
                             b_sl = Decimal(parts["sl"]) if parts.get("sl") else None
                             b_ts = Decimal(parts["ts"]) if parts.get("ts") else None
+                        except Exception as b_err:
+                            logger.error(f"[OrderRouter] Error parsing bracket spec: {b_err}")
 
-                            opp_action = "BUY" if is_short_auth else "SELL"
-                            if b_tp and b_tp > Decimal("0"):
-                                self.route_order(
-                                    portfolio=p,
-                                    stock=trade_db.stock,
-                                    action=opp_action,
-                                    order_type="LIMIT",
-                                    quantity=trade_db.quantity,
-                                    price=b_tp,
-                                    limit_price=b_tp,
-                                    time_in_force="GTC",
-                                    parent_trade=trade_db,
-                                    is_short_authorized=False,
-                                )
-                            if b_ts and b_ts > Decimal("0"):
+                        opp_action = "BUY" if is_short_auth else "SELL"
+                        # Capital protection first: the stop leg is attached
+                        # before the optional take-profit, and each leg has its
+                        # own try/except so a TP failure can never suppress the
+                        # stop (mirrors route_order's OMS-01 ordering).
+                        if b_ts and b_ts > Decimal("0"):
+                            try:
                                 self.route_order(
                                     portfolio=p,
                                     stock=trade_db.stock,
@@ -2005,7 +2036,10 @@ class OrderRouterService:
                                     parent_trade=trade_db,
                                     is_short_authorized=False,
                                 )
-                            elif b_sl and b_sl > Decimal("0"):
+                            except Exception as b_err:
+                                logger.error(f"[OrderRouter] Error attaching bracket trailing-stop: {b_err}")
+                        elif b_sl and b_sl > Decimal("0"):
+                            try:
                                 self.route_order(
                                     portfolio=p,
                                     stock=trade_db.stock,
@@ -2018,8 +2052,24 @@ class OrderRouterService:
                                     parent_trade=trade_db,
                                     is_short_authorized=False,
                                 )
-                        except Exception as b_err:
-                            logger.error(f"[OrderRouter] Error attaching child bracket orders: {b_err}")
+                            except Exception as b_err:
+                                logger.error(f"[OrderRouter] Error attaching bracket stop-loss: {b_err}")
+                        if b_tp and b_tp > Decimal("0"):
+                            try:
+                                self.route_order(
+                                    portfolio=p,
+                                    stock=trade_db.stock,
+                                    action=opp_action,
+                                    order_type="LIMIT",
+                                    quantity=trade_db.quantity,
+                                    price=b_tp,
+                                    limit_price=b_tp,
+                                    time_in_force="GTC",
+                                    parent_trade=trade_db,
+                                    is_short_authorized=False,
+                                )
+                            except Exception as b_err:
+                                logger.error(f"[OrderRouter] Error attaching bracket take-profit: {b_err}")
 
                     # Broadcast trade execution
                     try:

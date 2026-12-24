@@ -14,7 +14,7 @@ import secrets
 import logging
 from decimal import Decimal
 from django.db import transaction
-from django.db.models import Count, Min, Max, F
+from django.db.models import Count, Min, Max, F, Q
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
 from trading.services.numeric import (
     parse_finite_decimal,
@@ -25,6 +25,29 @@ from trading.services.v10_history import provider_daily_bar_fields
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 
 logger = logging.getLogger(__name__)
+
+
+def _visible_portfolios(request):
+    """Books this operator may see: shared (owner=None) or their own.
+
+    Mirrors ``trading.services.active_account.owned_portfolios`` without the
+    is_active filter so a soft-deleted book stays reachable for its owner.
+    """
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return Portfolio.objects.none()
+    return Portfolio.objects.filter(Q(owner__isnull=True) | Q(owner=user))
+
+
+def _staff_only(request):
+    """403 for a non-staff operator touching process-wide risk controls."""
+    user = getattr(request, "user", None)
+    if user is not None and getattr(user, "is_staff", False):
+        return None
+    return JsonResponse(
+        {"success": False, "error": "Staff privileges are required for global risk controls."},
+        status=403,
+    )
 
 
 def get_latest_close_prices(stock_ids):
@@ -646,7 +669,7 @@ def dashboard(request):
 
 def portfolio_detail(request, portfolio_id):
     """Display detailed breakdown of an individual portfolio including holdings, trades, and signals."""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
     
     # Get current positions (including short positions with quantity != 0)
     positions = list(portfolio.positions.exclude(quantity=0).select_related('stock'))
@@ -794,12 +817,12 @@ def momentum_scores(request):
 def trading_signals(request):
     """Display generated BUY and SELL trading signals grouped by status and market regime."""
     portfolio_id = request.GET.get('portfolio_id')
-    active_portfolios = list(Portfolio.objects.filter(is_active=True))
+    active_portfolios = list(_visible_portfolios(request).filter(is_active=True))
 
     selected_portfolio = None
     if portfolio_id:
         try:
-            selected_portfolio = Portfolio.objects.filter(id=portfolio_id, is_active=True).first()
+            selected_portfolio = _visible_portfolios(request).filter(id=portfolio_id, is_active=True).first()
         except (ValueError, TypeError):
             selected_portfolio = None
     if not selected_portfolio and active_portfolios:
@@ -935,7 +958,7 @@ def api_momentum_data(request):
 
 def api_portfolio_performance(request, portfolio_id):
     """API endpoint for portfolio performance chart"""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
     days = _coerce_int(request.GET.get('days'), 30, minimum=1, maximum=3650)
     
     end_date = timezone.now().date()
@@ -1025,6 +1048,7 @@ def create_portfolio(request):
             snaptrade_user_id=snaptrade_user_id,
             snaptrade_account_id=snaptrade_account_id,
             snaptrade_user_secret=snaptrade_user_secret,
+            owner=request.user if request.user.is_authenticated else None,
             is_active=True
         )
 
@@ -1061,8 +1085,8 @@ def portfolio_list(request):
 
 def delete_portfolio(request, portfolio_id):
     """Handle soft deletion of a user portfolio."""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
-    portfolios = Portfolio.objects.filter(is_active=True)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
+    portfolios = _visible_portfolios(request).filter(is_active=True)
     
     if request.method == 'POST':
         # Check if this is a confirmation
@@ -1178,7 +1202,7 @@ def delete_portfolio(request, portfolio_id):
 
 def rename_portfolio(request, portfolio_id):
     """Rename a portfolio."""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
@@ -1348,10 +1372,14 @@ def snaptrade_callback(request):
         # OAuth CSRF guard: the redirect must carry the exact unguessable state
         # this browser session stored when it initiated the flow.  Never trust
         # a query-supplied uid or the process-global uid-keyed cache.
+        # compare_digest only accepts ASCII str; encode both sides so a
+        # non-ASCII ?state= cannot raise TypeError (issue #342).
         if (
             not provided_state
             or not session_state
-            or not secrets.compare_digest(str(session_state), provided_state)
+            or not secrets.compare_digest(
+                str(session_state).encode('utf-8'), provided_state.encode('utf-8')
+            )
         ):
             logger.warning(
                 "SnapTrade callback rejected: OAuth state missing or not "
@@ -1471,6 +1499,7 @@ def snaptrade_callback(request):
             snaptrade_user_id=user_id,
             snaptrade_account_id=account_id,
             snaptrade_user_secret=user_secret,
+            owner=request.user if request.user.is_authenticated else None,
             is_active=True,
             sync_status="OK" if balance_confirmed else "PARTIAL",
             broker_sync_error=(
@@ -1525,7 +1554,7 @@ def snaptrade_callback(request):
 
 def execute_trade(request, portfolio_id):
     """Execute a manual trade for a portfolio (routes to broker if connected, otherwise paper executes via OrderRouterService)"""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
 
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
@@ -1732,7 +1761,7 @@ def execute_trade(request, portfolio_id):
 
 def cancel_order_view(request, portfolio_id, trade_id):
     """Cancels a pending or open order for a portfolio."""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
@@ -1801,7 +1830,7 @@ def execute_signal_trade(request, signal_id):
         )
 
     try:
-        portfolio = Portfolio.objects.get(id=portfolio_id, is_active=True)
+        portfolio = _visible_portfolios(request).get(id=portfolio_id, is_active=True)
     except Portfolio.DoesNotExist:
         return JsonResponse(
             {
@@ -1962,7 +1991,7 @@ def generate_signals(request):
 
     from trading.services.autotrader import AutoTraderService
 
-    active_portfolios = Portfolio.objects.filter(is_active=True)
+    active_portfolios = _visible_portfolios(request).filter(is_active=True)
     if not active_portfolios.exists():
         return JsonResponse({
             'success': False,
@@ -1971,7 +2000,7 @@ def generate_signals(request):
 
     portfolio_id = request.POST.get('portfolio_id')
     if portfolio_id:
-        portfolio = Portfolio.objects.filter(id=portfolio_id, is_active=True).first()
+        portfolio = _visible_portfolios(request).filter(id=portfolio_id, is_active=True).first()
         if not portfolio:
             return JsonResponse(
             {'success': False, 'error': f'Portfolio with ID {portfolio_id} not found'},
@@ -2110,7 +2139,8 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
                     trades = trading_executor.execute_sell_orders(
                         portfolio=portfolio,
                         sell_list=[signal.stock],
-                        user_secret=user_secret
+                        user_secret=user_secret,
+                        quantities_map={signal.stock.ticker: float(qty)},
                     )
                 else:
                     # Alpaca-direct executor has no SnapTrade batch helper;
@@ -2376,7 +2406,7 @@ def execute_all_signals(request):
             status=400,
         )
 
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id, is_active=True)
 
     user_secret = portfolio.snaptrade_user_secret
     # Backend-aware connectivity: an Alpaca-direct live desk has no SnapTrade
@@ -2480,7 +2510,7 @@ def execute_all_sells(request):
             status=400,
         )
 
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id, is_active=True)
 
     user_secret = portfolio.snaptrade_user_secret
     # Backend-aware connectivity: an Alpaca-direct live desk has no SnapTrade
@@ -2576,7 +2606,7 @@ def execute_all_rebalance(request):
             status=400,
         )
 
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id, is_active=True)
 
     user_secret = portfolio.snaptrade_user_secret
     # Backend-aware connectivity: an Alpaca-direct live desk has no SnapTrade
@@ -2674,7 +2704,7 @@ def execute_all_rebalance(request):
 
 def api_portfolios(request):
     """API endpoint to get available portfolios"""
-    portfolios = Portfolio.objects.filter(is_active=True).order_by('name')
+    portfolios = _visible_portfolios(request).filter(is_active=True).order_by('name')
     
     portfolio_data = []
     for portfolio in portfolios:
@@ -2728,7 +2758,7 @@ def sync_portfolio(request, portfolio_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
     
     # Backend-aware connectivity: the sync/arming endpoint must work for an
     # Alpaca-direct account too, not only for SnapTrade.
@@ -3546,7 +3576,7 @@ def liquidate_all_positions(request, portfolio_id):
     """Emergency liquidate: Sell 100% of all open positions in portfolio via OrderRouter."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
     positions = list(portfolio.positions.exclude(quantity=0).select_related('stock'))
 
     from trading.services.order_router import OPEN_ORDER_STATUSES, get_order_router
@@ -3730,6 +3760,10 @@ def save_settings(request):
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
 
+    denied = _staff_only(request)
+    if denied:
+        return denied
+
     s = SystemSettings.get_settings()
 
     def _finite_setting(field: str, current):
@@ -3810,7 +3844,7 @@ def save_settings(request):
         if "target_portfolio_id" in request.POST:
             pid = request.POST.get("target_portfolio_id")
             if pid:
-                tp = Portfolio.objects.filter(id=pid, is_active=True).first()
+                tp = _visible_portfolios(request).filter(id=pid, is_active=True).first()
                 s.target_portfolio = tp
             else:
                 s.target_portfolio = None
@@ -4019,6 +4053,10 @@ def api_toggle_kill_switch(request):
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
 
+    denied = _staff_only(request)
+    if denied:
+        return denied
+
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
 
@@ -4066,6 +4104,10 @@ def api_reset_circuit_breaker(request):
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
 
+    denied = _staff_only(request)
+    if denied:
+        return denied
+
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
     risk_mgr.reset_circuit_breaker()
@@ -4080,6 +4122,10 @@ def trigger_autotrade_cycle(request):
     """Manually trigger an automated trading cycle on demand."""
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+
+    denied = _staff_only(request)
+    if denied:
+        return denied
 
     if not cache.add("manual_autotrade_lock", True, timeout=6):
         return JsonResponse({
@@ -4129,6 +4175,10 @@ def trigger_rapid_fire_cycle(request):
     """Manually trigger a Rapid-Fire continuous risk evaluation cycle on demand."""
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+
+    denied = _staff_only(request)
+    if denied:
+        return denied
 
     if not cache.add("manual_rapid_fire_lock", True, timeout=4):
         return JsonResponse({
@@ -4541,6 +4591,16 @@ def api_recent_trades(request):
         portfolio_id = int(portfolio_id_raw) if (portfolio_id_raw and portfolio_id_raw.isdigit()) else None
         limit = int(limit_raw) if (limit_raw and limit_raw.isdigit()) else 50
 
+        if portfolio_id is not None and not _visible_portfolios(request).filter(id=portfolio_id).exists():
+            return JsonResponse({
+                "success": False,
+                "error": "Portfolio not found.",
+                "latest_id": 0,
+                "has_more": False,
+                "trades": [],
+                "count": 0,
+            }, status=404)
+
         data = publisher.get_recent_trades(since_id=since_id, limit=limit, portfolio_id=portfolio_id)
         return JsonResponse(data)
     except Exception as e:
@@ -4572,6 +4632,8 @@ def api_notification_stream(request):
     bus = get_notification_bus()
     portfolio_id_raw = request.GET.get("portfolio_id")
     p_id = int(portfolio_id_raw) if (portfolio_id_raw and portfolio_id_raw.isdigit()) else None
+    if p_id is not None and not _visible_portfolios(request).filter(id=p_id).exists():
+        return JsonResponse({"success": False, "error": "Portfolio not found."}, status=404)
 
     # Determine catch-up ID from Last-Event-ID header or query param
     header_last_id = request.headers.get("Last-Event-ID") or request.META.get("HTTP_LAST_EVENT_ID")

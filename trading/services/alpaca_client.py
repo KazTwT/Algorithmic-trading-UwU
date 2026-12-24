@@ -130,6 +130,12 @@ class AlpacaClient:
             if query_str:
                 url = f"{url}?{query_str}"
 
+        # A POST that times out or 5xx's may already have reached the broker.
+        # Retrying it duplicates the order (or trips a duplicate
+        # client_order_id 422 that used to be recorded as REJECTED while the
+        # first copy stayed live).  Only idempotent verbs get a retry.
+        idempotent = method.upper() in ("GET", "HEAD", "PUT", "DELETE", "PATCH")
+
         # If offline transport mock is injected, delegate directly
         if self.transport_override:
             for attempt in range(self.max_retries + 1):
@@ -151,7 +157,7 @@ class AlpacaClient:
                 except (AlpacaRateLimitError, AlpacaUnprocessableError, AlpacaAPIError):
                     raise
                 except Exception as ex:
-                    if attempt >= self.max_retries:
+                    if attempt >= self.max_retries or not idempotent:
                         raise AlpacaAPIError(f"Transport error communicating with Alpaca: {ex}")
                     time.sleep(self.backoff_factor * (2 ** attempt))
 
@@ -188,7 +194,7 @@ class AlpacaClient:
                     msg = error_body.get("message", raw_err)
                     code_val = error_body.get("code")
                     raise AlpacaUnprocessableError(f"Alpaca 422: {msg}", error_code=code_val, response_body=error_body)
-                elif status_code in (500, 502, 503, 504) and attempt < self.max_retries:
+                elif status_code in (500, 502, 503, 504) and attempt < self.max_retries and idempotent:
                     sleep_time = self.backoff_factor * (2 ** attempt)
                     logger.warning(f"[AlpacaClient] Transient {status_code} error. Retrying in {sleep_time:.2f}s...")
                     time.sleep(sleep_time)
@@ -197,7 +203,7 @@ class AlpacaClient:
                     msg = error_body.get("message", raw_err)
                     raise AlpacaAPIError(f"Alpaca API HTTP {status_code}: {msg}", status_code=status_code, response_body=error_body)
             except urllib.error.URLError as url_err:
-                if attempt < self.max_retries:
+                if attempt < self.max_retries and idempotent:
                     sleep_time = self.backoff_factor * (2 ** attempt)
                     time.sleep(sleep_time)
                     continue
@@ -774,57 +780,102 @@ class AlpacaExecutionService:
                 extended_hours=extended_hours,
             )
 
-            alpaca_id = alpaca_resp.get("id") or cid
-            trade.external_order_id = alpaca_id
-            trade.snaptrade_order_id = alpaca_id
-
-            raw_status = str(alpaca_resp.get("status", "")).lower()
-            if raw_status in ("filled", "executed"):
-                trade.status = "FILLED"
-                trade.filled_at = timezone.now()
-                trade.filled_quantity = Decimal(
-                    str(alpaca_resp.get("filled_qty", qty))
-                ).quantize(Decimal("0.000001"))
-                fill_p = alpaca_resp.get("filled_avg_price") or nominal_p
-                trade.filled_price = Decimal(str(fill_p))
-                trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
-            elif raw_status in ("partially_filled", "partial_fill"):
-                trade.status = "PARTIALLY_FILLED"
-                trade.filled_at = timezone.now()
-                trade.filled_quantity = Decimal(
-                    str(alpaca_resp.get("filled_qty", qty))
-                ).quantize(Decimal("0.000001"))
-                fill_p = alpaca_resp.get("filled_avg_price") or nominal_p
-                trade.filled_price = Decimal(str(fill_p))
-                trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
-            elif raw_status in ("rejected", "canceled", "cancelled", "expired"):
-                # Alpaca spells the terminal state "canceled" (one L) but the
-                # ledger status vocabulary is "CANCELLED". Persisting the raw
-                # spelling produced rows that no CANCELLED filter or OCO
-                # cleanup could ever find.
-                trade.status = {
-                    "canceled": "CANCELLED",
-                    "cancelled": "CANCELLED",
-                    "expired": "EXPIRED",
-                    "rejected": "REJECTED",
-                }[raw_status]
-                trade.error_message = f"Alpaca order {raw_status}: {alpaca_resp.get('failed_at', '')}"
-            else:
-                trade.status = "SUBMITTED"
-
-            trade.save()
-            if trade.status == "FILLED":
-                trade.ensure_fill_record(
-                    external_fill_id=trade.external_order_id or cid,
-                )
-            return trade
+            return self._apply_order_response(trade, alpaca_resp, qty, nominal_p, cid)
 
         except Exception as exc:
+            adopted = self._adopt_duplicate_order(trade, exc, cid, qty, nominal_p)
+            if adopted is not None:
+                return adopted
             logger.error(f"[AlpacaExecutionService] Order dispatch failed for {stock.ticker}: {exc}")
             trade.status = "REJECTED"
             trade.error_message = str(exc)
             trade.save(update_fields=["status", "error_message"])
             raise
+
+    def _apply_order_response(
+        self,
+        trade: Trade,
+        alpaca_resp: Dict[str, Any],
+        qty: Any,
+        nominal_p: Any,
+        cid: str,
+    ) -> Trade:
+        """Map an Alpaca order payload onto the local Trade row."""
+        alpaca_id = alpaca_resp.get("id") or cid
+        trade.external_order_id = alpaca_id
+        trade.snaptrade_order_id = alpaca_id
+
+        raw_status = str(alpaca_resp.get("status", "")).lower()
+        if raw_status in ("filled", "executed"):
+            trade.status = "FILLED"
+            trade.filled_at = timezone.now()
+            trade.filled_quantity = Decimal(
+                str(alpaca_resp.get("filled_qty", qty))
+            ).quantize(Decimal("0.000001"))
+            fill_p = alpaca_resp.get("filled_avg_price") or nominal_p
+            trade.filled_price = Decimal(str(fill_p))
+            trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
+        elif raw_status in ("partially_filled", "partial_fill"):
+            trade.status = "PARTIALLY_FILLED"
+            trade.filled_at = timezone.now()
+            trade.filled_quantity = Decimal(
+                str(alpaca_resp.get("filled_qty", qty))
+            ).quantize(Decimal("0.000001"))
+            fill_p = alpaca_resp.get("filled_avg_price") or nominal_p
+            trade.filled_price = Decimal(str(fill_p))
+            trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
+        elif raw_status in ("rejected", "canceled", "cancelled", "expired"):
+            # Alpaca spells the terminal state "canceled" (one L) but the
+            # ledger status vocabulary is "CANCELLED". Persisting the raw
+            # spelling produced rows that no CANCELLED filter or OCO
+            # cleanup could ever find.
+            trade.status = {
+                "canceled": "CANCELLED",
+                "cancelled": "CANCELLED",
+                "expired": "EXPIRED",
+                "rejected": "REJECTED",
+            }[raw_status]
+            trade.error_message = f"Alpaca order {raw_status}: {alpaca_resp.get('failed_at', '')}"
+        else:
+            trade.status = "SUBMITTED"
+
+        trade.save()
+        if trade.status == "FILLED":
+            trade.ensure_fill_record(
+                external_fill_id=trade.external_order_id or cid,
+            )
+        return trade
+
+    def _adopt_duplicate_order(
+        self,
+        trade: Trade,
+        exc: Exception,
+        cid: str,
+        qty: Any,
+        nominal_p: Any,
+    ) -> Optional[Trade]:
+        """Adopt the broker's copy of an order we already submitted.
+
+        A retried POST (or a replay after a timeout) comes back as 422
+        "client_order_id must be unique".  Marking the trade REJECTED there
+        loses the live order and lets the next cycle submit a second one.
+        """
+        text = str(exc).lower()
+        if "client_order_id" not in text or ("unique" not in text and "already" not in text):
+            return None
+        try:
+            existing = self.get_order_by_client_order_id(cid)
+        except Exception as lookup_exc:
+            logger.warning(
+                f"[AlpacaExecutionService] Duplicate client_order_id {cid} but lookup failed: {lookup_exc}"
+            )
+            return None
+        if not existing:
+            return None
+        logger.warning(
+            f"[AlpacaExecutionService] Adopting existing Alpaca order {existing.get('id')} for client_order_id={cid}"
+        )
+        return self._apply_order_response(trade, existing, qty, nominal_p, cid)
 
     def cancel_order(self, order_id: str, portfolio: Optional[Portfolio] = None) -> bool:
         try:

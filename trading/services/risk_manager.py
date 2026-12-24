@@ -53,6 +53,22 @@ def _v8_limits(strategy_context: Optional[str]) -> Optional[Tuple[Decimal, Decim
     return ceiling, ceiling / Decimal(cfg.top_n)
 
 
+def _remaining_qty(trade) -> Decimal:
+    """Quantity still working on an open order (a partial fill already settled)."""
+    qty = Decimal(str(trade.quantity or 0))
+    filled = Decimal(str(trade.filled_quantity or 0))
+    return max(Decimal("0"), qty - filled)
+
+
+def _remaining_notional(trade) -> Decimal:
+    """Cash still committed by an open BUY order, pro-rated after a partial fill."""
+    qty = Decimal(str(trade.quantity or 0))
+    if qty <= 0:
+        return Decimal("0")
+    notional = trade.order_value or (qty * (trade.limit_price or trade.price or Decimal("0")))
+    return Decimal(str(notional)) * _remaining_qty(trade) / qty
+
+
 class RiskViolationError(Exception):
     """Exception raised when an order violates one or more risk guardrails."""
 
@@ -648,13 +664,24 @@ class RiskGuardrailService:
             pos = portfolio.positions.filter(stock=stock).first()
             owned_qty = pos.quantity if (pos and pos.quantity > 0) else 0
 
-            # Calculate in-flight pending sells to prevent rapid-fire double liquidations
+            # Calculate in-flight pending sells to prevent rapid-fire double liquidations.
+            # PARTIALLY_FILLED rows still hold the unfilled remainder at the
+            # broker, and the position is not reduced until the remainder
+            # fills, so they must count at their remaining quantity.
             in_flight_sells = Trade.objects.filter(
                 portfolio=portfolio,
                 stock=stock,
                 trade_type="SELL",
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
-            ).exclude(filled_quantity__gt=0)
+                status__in=[
+                    "PENDING",
+                    "SUBMITTED",
+                    "TRIGGERED",
+                    "ACCEPTED",
+                    "NEW",
+                    "HELD",
+                    "PARTIALLY_FILLED",
+                ],
+            )
 
             # Exclude sibling OCO bracket orders sharing the same parent trade
             if parent_trade:
@@ -666,10 +693,12 @@ class RiskGuardrailService:
             independent_sells = in_flight_sells.filter(parent_trade__isnull=True)
             parented_sells = in_flight_sells.filter(parent_trade__isnull=False)
 
-            in_flight_qty = sum(t.quantity for t in independent_sells)
+            in_flight_qty = sum(_remaining_qty(t) for t in independent_sells)
             parent_ids = set(parented_sells.values_list("parent_trade_id", flat=True))
             for pid in parent_ids:
-                max_child_qty = max(t.quantity for t in parented_sells if t.parent_trade_id == pid)
+                max_child_qty = max(
+                    _remaining_qty(t) for t in parented_sells if t.parent_trade_id == pid
+                )
                 in_flight_qty += max_child_qty
 
             available_to_sell = max(0, owned_qty - in_flight_qty)
@@ -796,7 +825,15 @@ class RiskGuardrailService:
                     stock=stock,
                     trade_type="BUY",
                     parent_trade__isnull=True,
-                    status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
+                    status__in=[
+                        "PENDING",
+                        "SUBMITTED",
+                        "TRIGGERED",
+                        "ACCEPTED",
+                        "NEW",
+                        "HELD",
+                        "PARTIALLY_FILLED",
+                    ],
                     is_settled=False,
                 )
 
@@ -829,8 +866,16 @@ class RiskGuardrailService:
                 margin_ceiling = max(margin_ceiling, v8_limits[0])
             available_cash = portfolio.current_cash
             committed_cash = sum(
-                (t.order_value or (t.quantity * (t.limit_price or t.price or Decimal("0"))))
-                for t in portfolio.trades.filter(trade_type="BUY", status__in=["PENDING", "SUBMITTED", "TRIGGERED"])
+                _remaining_notional(t)
+                for t in portfolio.trades.filter(
+                    trade_type="BUY",
+                    status__in=[
+                        "PENDING",
+                        "SUBMITTED",
+                        "TRIGGERED",
+                        "PARTIALLY_FILLED",
+                    ],
+                )
             )
             effective_cash = max(Decimal("0.00"), available_cash - committed_cash)
 

@@ -862,6 +862,7 @@ class AutoTraderService:
                 portfolio=self.portfolio,
                 sell_list=[signal.stock],
                 user_secret=self.portfolio.snaptrade_user_secret,
+                quantities_map={signal.stock.ticker: float(sell_qty)},
             )
             trade = trades[0] if trades else None
         else:

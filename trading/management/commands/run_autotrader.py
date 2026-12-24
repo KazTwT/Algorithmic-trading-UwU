@@ -10,7 +10,6 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, connections
 from django.core.cache import cache
 from django.conf import settings
-from django.utils import timezone
 from trading.services.autotrader import AutoTraderService
 from trading.models import SystemSettings, AutomationLog
 from trading.services.market_calendar import is_market_open, get_market_session_info
@@ -428,25 +427,21 @@ class Command(BaseCommand):
     def _lock_is_stale(max_age_seconds: float = 600.0) -> bool:
         """True only when no daemon is pulsing and the owner is gone or old."""
         try:
-            from trading.services.watchdog import check_system_health
+            from trading.services.watchdog import get_watchdog_status
 
-            health = check_system_health()
-            auto = (health or {}).get("autotrader") or {}
-            if auto.get("active"):
+            status = get_watchdog_status(stale_threshold_seconds=60.0) or {}
+            if status.get("active"):
                 return False
-            pulse = auto.get("last_pulse_timestamp")
-            if pulse:
-                from django.utils.dateparse import parse_datetime
-
-                parsed = parse_datetime(pulse)
-                if parsed is not None:
-                    age = (timezone.now() - parsed).total_seconds()
-                    if age < max_age_seconds:
-                        return False
+            age = status.get("age_seconds")
+            if age is None:
+                # No pulse has ever been recorded.  A daemon that just took the
+                # lock has not pulsed yet, so absence of evidence is not
+                # staleness: keep the lock rather than race a live owner.
+                return False
+            return float(age) >= max_age_seconds
         except Exception:
             # Health is best-effort; fall through to the conservative answer.
             return False
-        return True
 
     def _execute_supervised(self, *args, **options):
         # Reclaim lock files left by old checkouts/test namespaces; held locks
@@ -924,6 +919,7 @@ class Command(BaseCommand):
                     loop_count=iteration,
                     stage="macro_polling_cycle",
                     status="HEALTHY",
+                    consecutive_errors=consecutive_polling_crashes,
                 )
 
                 # Periodic log rotation every 50 iterations

@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
 from trading.services.broker_errors import BrokerOrderStatusError  # noqa: E402
+from trading.services.redaction import redact_secrets  # noqa: E402
 
 
 def _quantize_units(value: Any, default: Any = 0) -> Decimal:
@@ -106,7 +107,7 @@ def _record_sync_attempt(portfolio, ok, error="", at=None):
     """Persist the last broker-sync attempt, including failed/early returns."""
 
     stamp = at or timezone.now()
-    message = (error or "")[:500]
+    message = redact_secrets(error or "")[:500]
     try:
         Portfolio.objects.filter(pk=portfolio.pk).update(
             last_sync_attempt_at=stamp,
@@ -848,7 +849,7 @@ class TradingExecutor:
             except Exception as e:
                 logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
                 if not api_positions_success and not positions_data:
-                    portfolio._broker_sync_error = f"positions endpoint failed: {e}"
+                    portfolio._broker_sync_error = redact_secrets(f"positions endpoint failed: {e}")
                     _record_sync_attempt(
                         portfolio,
                         False,
@@ -1030,7 +1031,7 @@ class TradingExecutor:
                             orders_data.extend(o_body)
             except Exception as o_err:
                 orders_confirmed = False
-                orders_error = str(o_err)
+                orders_error = redact_secrets(str(o_err))
                 logger.warning(
                     "[SnapTrade] orders/fills endpoint failed; sync will be "
                     "reported as PARTIAL: %s",
@@ -1062,7 +1063,7 @@ class TradingExecutor:
             else:
                 sync_error = None
             portfolio._broker_sync_ok = sync_complete
-            portfolio._broker_sync_error = sync_error
+            portfolio._broker_sync_error = redact_secrets(sync_error) if sync_error else sync_error
 
             from trading.services.db_concurrency import atomic_transaction
 
@@ -1350,7 +1351,7 @@ class TradingExecutor:
                     # present a partial sync as fresh.  Persist the reason so a
                     # restart still explains the PARTIAL status.
                     port.sync_status = "PARTIAL"
-                    port.broker_sync_error = sync_error or ""
+                    port.broker_sync_error = redact_secrets(sync_error or "")
                 port.calculate_total_value()
                 if broker_is_paper is not None:
                     port.broker_is_paper = bool(broker_is_paper)
@@ -1640,7 +1641,7 @@ class TradingExecutor:
                     # OK/fresh.  Undo it: an incomplete trade history cannot
                     # be presented as a confirmed sync (#288).
                     port.sync_status = "PARTIAL"
-                    port.broker_sync_error = sync_error
+                    port.broker_sync_error = redact_secrets(sync_error)
                     port.last_synced_at = previous_synced_at
                     port.save(
                         update_fields=[
@@ -1701,13 +1702,13 @@ class TradingExecutor:
                 and total_equity > 0
             )
             portfolio._broker_sync_ok = sync_complete
-            portfolio._broker_sync_error = sync_error
+            portfolio._broker_sync_error = redact_secrets(sync_error)
             portfolio._broker_sync_at = timezone.now()
             _record_sync_attempt(portfolio, sync_complete, sync_error or "")
             return synced_positions
 
         except (ValueError, TypeError, KeyError) as e:
-            portfolio._broker_sync_error = str(e)
+            portfolio._broker_sync_error = redact_secrets(str(e))
             _record_sync_attempt(portfolio, False, str(e))
             logger.error(f"Error syncing portfolio positions: {str(e)}")
             raise
@@ -1765,6 +1766,8 @@ class TradingExecutor:
                 continue
 
             trade = None
+            # Stable idempotency key: a timeout must not turn into a second buy.
+            cid = str(uuid.uuid4())
             try:
                 # Pre-Trade Risk Gatekeeper Validation
                 from trading.services.risk_manager import get_risk_manager
@@ -1792,6 +1795,7 @@ class TradingExecutor:
                     price=latest_p,
                     order_value=allocation_per_stock,
                     status="PENDING",
+                    external_order_id=cid,
                 )
 
                 # Place notional value order via SnapTrade SDK with whole-share fallback on 1119
@@ -1802,6 +1806,7 @@ class TradingExecutor:
                     "time_in_force": "Day",
                     "notional_value": float(allocation_per_stock),
                     "symbol": stock.ticker,
+                    "client_order_id": cid,
                 }
                 buy_payload = {k: v for k, v in buy_payload.items() if v is not None}
 
@@ -1825,6 +1830,7 @@ class TradingExecutor:
                             "time_in_force": "Day",
                             "units": float(whole_qty),
                             "symbol": stock.ticker,
+                            "client_order_id": cid,
                         }
                         retry_payload = {k: v for k, v in retry_payload.items() if v is not None}
 
@@ -1860,44 +1866,7 @@ class TradingExecutor:
                 )
 
                 # Update trade with order details
-                if isinstance(order_result, dict):
-                    trade.external_order_id = order_result.get("brokerage_order_id") or order_result.get("id", "")
-                    trade.snaptrade_order_id = order_result.get("id", "")
-                    raw_st = str(order_result.get("state") or order_result.get("status") or "").upper().strip()
-                    if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
-                        trade.status = "FILLED"
-                        trade.filled_at = timezone.now()
-                        trade.filled_quantity = _quantize_units(
-                            order_result.get("filled_units")
-                            or order_result.get("units")
-                            or est_qty
-                        )
-                        exec_p = (
-                            order_result.get("executed_price")
-                            or order_result.get("price")
-                            or order_result.get("avg_price")
-                            or order_result.get("average_price")
-                            or order_result.get("filled_avg_price")
-                        )
-                        if exec_p:
-                            trade.filled_price = Decimal(str(round(float(exec_p), 4)))
-                        elif trade.price:
-                            trade.filled_price = trade.price
-                        trade.update_position()
-                    elif raw_st in ("REJECTED", "FAILED", "CANCELED", "CANCELLED"):
-                        trade.status = "REJECTED"
-                        trade.error_message = str(order_result.get("error_message") or order_result.get("reason") or order_result.get("detail") or raw_st)
-                    else:
-                        trade.status = "SUBMITTED"
-                else:
-                    trade.status = "SUBMITTED"
-                trade.submitted_at = timezone.now()
-                trade.save()
-                try:
-                    from trading.services.notification_service import get_notification_publisher
-                    get_notification_publisher().publish_trade(trade)
-                except Exception:
-                    pass
+                self._apply_buy_order_result(trade, order_result, est_qty)
 
                 executed_trades.append(trade)
                 logger.info(
@@ -1907,6 +1876,35 @@ class TradingExecutor:
             except Exception as e:
                 logger.error(f"Error executing buy order for {stock.ticker}: {str(e)}")
                 if trade is not None:
+                    from trading.services.order_router import is_deterministic_rejection
+
+                    ambiguous = not is_deterministic_rejection(e)
+                    reconciled = None
+                    if ambiguous:
+                        try:
+                            found = self.get_order_by_client_order_id(
+                                cid, user_secret=user_secret, portfolio=portfolio
+                            )
+                        except Exception:
+                            found = None
+                        if isinstance(found, dict):
+                            reconciled = found
+                    if reconciled is not None:
+                        logger.warning(
+                            f"[TradingExecutor] Buy for {stock.ticker} errored ({e}) but the broker already has client_order_id={cid}; adopting it."
+                        )
+                        self._apply_buy_order_result(trade, reconciled, est_qty)
+                        executed_trades.append(trade)
+                        continue
+                    if ambiguous:
+                        # A timeout does not prove the broker rejected the order.
+                        # Keep the row open so the poller settles it and the
+                        # duplicate guard blocks a resubmission.
+                        trade.status = "SUBMITTED"
+                        trade.error_message = f"Broker submission result unknown: {e}"[:500]
+                        trade.save(update_fields=["status", "error_message"])
+                        executed_trades.append(trade)
+                        continue
                     trade.status = "REJECTED"
                     trade.error_message = str(e)
                     trade.save(update_fields=["status", "error_message"])
@@ -1914,6 +1912,53 @@ class TradingExecutor:
                 raise Exception(f"Buy order failed for {stock.ticker}: {str(e)}")
 
         return executed_trades
+
+    def _apply_buy_order_result(self, trade: Trade, order_result: Any, est_qty: Any) -> Trade:
+        """Map a SnapTrade buy response onto the local Trade row."""
+        if isinstance(order_result, dict):
+            trade.external_order_id = (
+                order_result.get("brokerage_order_id")
+                or order_result.get("id")
+                or trade.external_order_id
+                or ""
+            )
+            trade.snaptrade_order_id = order_result.get("id", "")
+            raw_st = str(order_result.get("state") or order_result.get("status") or "").upper().strip()
+            if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
+                trade.status = "FILLED"
+                trade.filled_at = timezone.now()
+                trade.filled_quantity = _quantize_units(
+                    order_result.get("filled_units")
+                    or order_result.get("units")
+                    or est_qty
+                )
+                exec_p = (
+                    order_result.get("executed_price")
+                    or order_result.get("price")
+                    or order_result.get("avg_price")
+                    or order_result.get("average_price")
+                    or order_result.get("filled_avg_price")
+                )
+                if exec_p:
+                    trade.filled_price = Decimal(str(round(float(exec_p), 4)))
+                elif trade.price:
+                    trade.filled_price = trade.price
+                trade.update_position()
+            elif raw_st in ("REJECTED", "FAILED", "CANCELED", "CANCELLED"):
+                trade.status = "REJECTED"
+                trade.error_message = str(order_result.get("error_message") or order_result.get("reason") or order_result.get("detail") or raw_st)
+            else:
+                trade.status = "SUBMITTED"
+        else:
+            trade.status = "SUBMITTED"
+        trade.submitted_at = timezone.now()
+        trade.save()
+        try:
+            from trading.services.notification_service import get_notification_publisher
+            get_notification_publisher().publish_trade(trade)
+        except Exception:
+            pass
+        return trade
 
     def place_advanced_order(
         self,
@@ -2105,19 +2150,13 @@ class TradingExecutor:
                     elif _is_symbol_resolution_error(place_err):
                         if body.get("symbol"):
                             fallback_univ = self.get_universal_symbol_id(stock.ticker)
-                            if fallback_univ:
-                                logger.warning(
-                                    f"[SnapTrade] Order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
-                                )
-                                body["universal_symbol_id"] = fallback_univ
-                                body.pop("symbol", None)
-                            elif "client_order_id" in body:
-                                logger.warning(
-                                    f"[SnapTrade] Order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}) and no universal_symbol_id was found. Retrying without client_order_id."
-                                )
-                                body.pop("client_order_id", None)
-                            else:
+                            if not fallback_univ:
                                 raise
+                            logger.warning(
+                                f"[SnapTrade] Order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
+                            )
+                            body["universal_symbol_id"] = fallback_univ
+                            body.pop("symbol", None)
                         else:
                             logger.warning(
                                 f"[SnapTrade] Order with universal_symbol_id failed ({_format_api_exception(place_err)}). Retrying with symbol={stock.ticker}"
@@ -2125,25 +2164,14 @@ class TradingExecutor:
                             body["symbol"] = stock.ticker
                             body.pop("universal_symbol_id", None)
                         body = {k: v for k, v in body.items() if v is not None}
-                        try:
-                            order_response = self.snaptrade.trading.place_force_order(
-                                user_id=portfolio.snaptrade_user_id,
-                                user_secret=user_secret,
-                                body=body,
-                            )
-                        except Exception as retry_err:
-                            if "client_order_id" in body:
-                                logger.warning(
-                                    f"[SnapTrade] Retry failed with client_order_id ({_format_api_exception(retry_err)}). Retrying without client_order_id."
-                                )
-                                body.pop("client_order_id", None)
-                                order_response = self.snaptrade.trading.place_force_order(
-                                    user_id=portfolio.snaptrade_user_id,
-                                    user_secret=user_secret,
-                                    body=body,
-                                )
-                            else:
-                                raise
+                        # Keep client_order_id on every attempt: dropping it
+                        # turns a retry into a second live order the ledger
+                        # cannot correlate.
+                        order_response = self.snaptrade.trading.place_force_order(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            body=body,
+                        )
                     else:
                         raise
                 order_result = order_response.body if hasattr(order_response, "body") else order_response
@@ -2230,7 +2258,11 @@ class TradingExecutor:
                 )
 
     def execute_sell_orders(
-        self, portfolio: Portfolio, sell_list: List[Stock], user_secret: str = None
+        self,
+        portfolio: Portfolio,
+        sell_list: List[Stock],
+        user_secret: str = None,
+        quantities_map: dict = None,
     ) -> List[Trade]:
         if not sell_list:
             return []
@@ -2301,6 +2333,18 @@ class TradingExecutor:
 
             # Floor to 4 decimal places to prevent floating point overflow
             units_to_sell = float(math.floor(avail_units * 10000.0) / 10000.0)
+            # A caller that asked for a partial exit (e.g. a signal with a
+            # target_quantity) must not have the whole position liquidated.
+            if quantities_map and quantities_map.get(tk):
+                try:
+                    requested_units = float(quantities_map[tk])
+                except (TypeError, ValueError):
+                    requested_units = 0.0
+                if requested_units > 0:
+                    units_to_sell = min(
+                        units_to_sell,
+                        float(math.floor(requested_units * 10000.0) / 10000.0),
+                    )
             if units_to_sell <= 0:
                 continue
 
@@ -2386,11 +2430,6 @@ class TradingExecutor:
                                 )
                                 sell_body["universal_symbol_id"] = fallback_univ
                                 sell_body.pop("symbol", None)
-                            elif "client_order_id" in sell_body:
-                                logger.warning(
-                                    f"[TradingExecutor] Sell order with symbol={stock.ticker} failed ({_format_api_exception(place_err)}) and no universal_symbol_id was found. Retrying without client_order_id."
-                                )
-                                sell_body.pop("client_order_id", None)
                             else:
                                 raise
                         else:

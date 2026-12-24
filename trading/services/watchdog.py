@@ -104,10 +104,12 @@ _GLOBAL_STATE = WatchdogState()
 
 def reset_watchdog_state():
     """Resets the global in-memory and persistent watchdog state (used for testing and full supervisor reset)."""
-    global _GLOBAL_STATE
+    global _GLOBAL_STATE, _heartbeat_write_failures, _last_heartbeat_write_warning
     with _STATE_LOCK:
         with _GLOBAL_STATE.lock:
             _GLOBAL_STATE = WatchdogState()
+    _heartbeat_write_failures = 0
+    _last_heartbeat_write_warning = 0.0
     if HEARTBEAT_FILE.exists():
         for _ in range(5):
             try:
@@ -128,6 +130,38 @@ def reset_watchdog_state():
     except Exception as c_err:
         logger.debug(f"[Watchdog] Cache clear note: {c_err}")
 
+
+
+# A heartbeat write that keeps failing makes a live daemon look OFFLINE to the
+# web process: it reads the file, not this process's memory.  Escalate the
+# failure to a rate-limited WARNING instead of dropping it at DEBUG.
+_HEARTBEAT_WRITE_WARN_INTERVAL = 60.0
+_heartbeat_write_failures = 0
+_last_heartbeat_write_warning = 0.0
+
+
+def heartbeat_write_failures() -> int:
+    """Number of heartbeat file writes that failed in this process."""
+
+    return _heartbeat_write_failures
+
+
+def _note_heartbeat_write_failure(error: object) -> None:
+    global _heartbeat_write_failures, _last_heartbeat_write_warning
+    with _STATE_LOCK:
+        _heartbeat_write_failures += 1
+        failures = _heartbeat_write_failures
+        now = time.time()
+        should_warn = now - _last_heartbeat_write_warning >= _HEARTBEAT_WRITE_WARN_INTERVAL
+        if should_warn:
+            _last_heartbeat_write_warning = now
+    if should_warn:
+        logger.warning(
+            "[Watchdog] Heartbeat file write failed (%s consecutive): %s. "
+            "The web process cannot see this daemon while the write fails.",
+            failures,
+            error,
+        )
 
 
 def write_heartbeat_file(state_dict: Dict[str, Any]) -> bool:
@@ -155,7 +189,7 @@ def write_heartbeat_file(state_dict: Dict[str, Any]) -> bool:
             logger.debug(f"[Watchdog] Temp file remove note: {rm_tmp_err}")
         return True
     except Exception as e:
-        logger.debug(f"[Watchdog] Failed to write heartbeat file: {e}")
+        _note_heartbeat_write_failure(e)
         try:
             if tmp_file.exists():
                 os.remove(tmp_file)
@@ -188,6 +222,12 @@ def read_heartbeat_file(max_retries: int = 3, retry_delay: float = 0.01) -> Opti
     return None
 
 
+def _error_streak_status(consecutive_errors: int) -> str:
+    """Watchdog status for an unresolved error streak (1-4 DEGRADED, 5+ ERROR)."""
+
+    return "DEGRADED" if consecutive_errors < 5 else "ERROR"
+
+
 def pulse_heartbeat(
     source: str = "run_autotrader",
     mode: str = "rapid_fire",
@@ -195,20 +235,29 @@ def pulse_heartbeat(
     stage: str = "executing",
     status: str = "HEALTHY",
     details: Optional[Dict[str, Any]] = None,
-    consecutive_errors: int = 0,
+    consecutive_errors: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Pulses the watchdog heartbeat, updating both in-memory state,
     Django cache, and atomic on-disk JSON file.
+
+    ``consecutive_errors`` defaults to ``None``, which keeps the current error
+    streak: a pulse is liveness evidence, not a clean bill of health.  An
+    unresolved streak keeps the daemon DEGRADED (1-4) or ERROR (5+) until a
+    caller reports a clean cycle with ``consecutive_errors=0``.
     """
     now = time.time()
     with _GLOBAL_STATE.lock:
+        if consecutive_errors is not None:
+            _GLOBAL_STATE.consecutive_errors = max(0, int(consecutive_errors))
+        streak = _GLOBAL_STATE.consecutive_errors
+        if streak and status in ("HEALTHY", "RUNNING", "IDLE"):
+            status = _error_streak_status(streak)
         _GLOBAL_STATE.last_pulse_timestamp = now
         _GLOBAL_STATE.source = source
         _GLOBAL_STATE.mode = mode
         _GLOBAL_STATE.last_stage = stage
         _GLOBAL_STATE.status = status
-        _GLOBAL_STATE.consecutive_errors = consecutive_errors
         if loop_count is not None:
             _GLOBAL_STATE.loop_count = loop_count
         if details:
@@ -219,7 +268,7 @@ def pulse_heartbeat(
     state_dict = _GLOBAL_STATE.to_dict()
 
     # 1. Update persistent file for cross-process visibility (Gunicorn <-> autotrader)
-    write_heartbeat_file(state_dict)
+    persisted = write_heartbeat_file(state_dict)
 
     # 2. Update Django cache for intra-process/cache-aware lookups
     try:
@@ -228,6 +277,7 @@ def pulse_heartbeat(
     except Exception as cache_err:
         logger.debug(f"[Watchdog] Cache update note: {cache_err}")
 
+    state_dict["heartbeat_persisted"] = persisted
     return state_dict
 
 
@@ -237,7 +287,7 @@ def record_watchdog_error(error: str, loop_count: Optional[int] = None) -> None:
         _GLOBAL_STATE.consecutive_errors += 1
         _GLOBAL_STATE.last_error = str(error)
         _GLOBAL_STATE.last_error_time = time.time()
-        _GLOBAL_STATE.status = "DEGRADED" if _GLOBAL_STATE.consecutive_errors < 5 else "ERROR"
+        _GLOBAL_STATE.status = _error_streak_status(_GLOBAL_STATE.consecutive_errors)
         if loop_count is not None:
             _GLOBAL_STATE.loop_count = loop_count
 
@@ -275,6 +325,7 @@ _PUBLIC_WATCHDOG_FIELDS = (
     "stage",
     "started_at",
     "last_pulse_timestamp",
+    "consecutive_errors",
 )
 
 
