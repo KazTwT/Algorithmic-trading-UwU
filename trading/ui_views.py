@@ -1586,81 +1586,8 @@ def accounts_export_runs(request):
 
 @login_required
 def accounts(request):
-    """Every book, side by side, plus the recent cycle history."""
-    settings_obj = SystemSettings.get_settings()
-    current = get_active_account(request)
-    visible = list(owned_portfolios(request.user).order_by("name"))
-    rows = []
-    # Active books only: a deleted book is soft-deleted, so listing every row
-    # would leave the card on screen and make the delete look like a no-op.
-    ids = [pf.id for pf in visible]
-    pos_stats = {
-        row["portfolio_id"]: row
-        for row in Position.objects.filter(portfolio_id__in=ids, quantity__gt=0)
-        .values("portfolio_id")
-        .annotate(n=Count("id"), total=Sum("current_value"))
-    }
-    series = _equity_series_bulk(ids, limit=40)
-    for pf in visible:
-        stat = pos_stats.get(pf.id) or {}
-        pos_count = stat.get("n") or 0
-        pos_value = stat.get("total") or Decimal("0")
-        equity = _dec(pf.total_value)
-        initial = _dec(pf.initial_cash)
-        change = equity - initial
-        values = series.get(pf.id, [])
-        rows.append(
-            {
-                "id": pf.id,
-                "name": pf.name,
-                "initial": initials(pf.name),
-                "subtitle": f"{'Paper' if _is_paper(pf) else 'Live'} · {money(pf.current_cash)} cash",
-                "env": "Paper" if _is_paper(pf) else "Live",
-                "cash": money(pf.current_cash),
-                "equity": money(equity),
-                "change": money(change),
-                "change_pct": pct((change / initial * 100) if initial else Decimal("0")),
-                "up": change >= 0,
-                "positions": pos_count,
-                "gross": f"{(pos_value / equity):.2f}" if equity else "0.00",
-                "is_active": pf.is_active,
-                "is_current": current is not None and pf.id == current.id,
-                "is_target": pf.id == settings_obj.target_portfolio_id,
-                "spark": _spark_path(values),
-            }
-        )
-
-    runs = list(
-        AutomationLog.objects.filter(action__in=("CYCLE_RUN", "STRATEGY_V5", "BROKER_SYNC"))
-        .order_by("-timestamp")[:20]
-    )
-
-    shell = _shell(
-        request,
-        page="accounts",
-        title="Accounts",
-        chip=f"{'Paper' if all(_is_paper(p) for p in visible) else 'Mixed'} · {_strategy_label(settings_obj.strategy)}",
-        statusbar_left=(
-            f"<b>{len(rows)}</b> account{'s' if len(rows) != 1 else ''} · "
-            f"<b>{sum(r['positions'] for r in rows)}</b> positions"
-        ),
-        statusbar_right=(
-            f"Last run <b>{format_et(runs[0].timestamp, '%H:%M')}</b>" if runs else "No runs yet"
-        ),
-    )
-    shell.update(
-        {
-            "rows": rows,
-            "row_count": len(rows),
-            "invested_count": sum(1 for r in rows if r["positions"]),
-            "cash_count": sum(1 for r in rows if r["positions"] == 0),
-            "runs": runs,
-            "flash_error": _FLASH_ERRORS.get(request.GET.get("err"), ""),
-            "flash_ok": _created_flash(request, rows),
-        }
-    )
-    return render(request, "ui/accounts.html", shell)
-
+    """Accounts page removed; account switching lives in the rail profile modal."""
+    return redirect("ui:desk")
 
 @login_required
 @require_POST
