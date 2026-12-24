@@ -169,3 +169,9 @@ class AccountLifecycleTests(TestCase):
         ).content.decode()
         self.assertIn("This book is now the target portfolio", body)
         self.assertNotIn("broker balance could not be read", body)
+
+    # ---- the removed accounts page -----------------------------------
+
+    def test_accounts_page_redirects_to_the_desk(self):
+        response = self.client.get(reverse("ui:accounts"))
+        self.assertRedirects(response, reverse("ui:desk"))

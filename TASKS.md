@@ -1,4 +1,4 @@
-- [ ] UI-NOTE. Do NOT add an Accounts page or Accounts nav item. Account switching stays in the bottom/profile modal only; `/accounts/` must redirect to Overview.
+- [x] UI-NOTE. Do NOT add an Accounts page or Accounts nav item. Account switching stays in the bottom/profile modal only; `/accounts/` must redirect to Overview. — verified: `ui_views.accounts` is a login-required redirect to `ui:desk`, the primary nav has 5 items and no Accounts link (`test_ui_c19_nav_context.PrimaryNavTests`), and `test_accounts_page_redirects_to_the_desk` pins the redirect.
 # TASKS — v13 / V8 programme
 
 Ordered by priority. Each item is done only when verified.
