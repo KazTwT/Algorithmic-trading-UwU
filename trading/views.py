@@ -356,7 +356,7 @@ def _dashboard_context(request, portfolio=None):
     # Get active portfolios and main portfolio holdings.  Rendering the
     # dashboard is a read-only operation: it must never fabricate a $100k
     # portfolio or restore/retarget a broker connection on a plain GET.
-    portfolios = list(Portfolio.objects.filter(is_active=True))
+    portfolios = list(_visible_portfolios(request).filter(is_active=True))
     connected_ports = []
     try:
         from trading.services.order_router import _is_broker_connected
@@ -1029,7 +1029,7 @@ def create_portfolio(request):
             
         if not name:
             messages.error(request, 'Portfolio name is required.')
-            return render(request, 'trading/create_portfolio.html', {'portfolios': Portfolio.objects.filter(is_active=True)})
+            return render(request, 'trading/create_portfolio.html', {'portfolios': _visible_portfolios(request).filter(is_active=True)})
             
         snaptrade_user_id = request.POST.get('snaptrade_user_id', '').strip()
         snaptrade_account_id = request.POST.get('snaptrade_account_id', '').strip()
@@ -1067,7 +1067,7 @@ def create_portfolio(request):
         messages.success(request, f'Portfolio "{portfolio.name}" created successfully with ${cash_val:,.2f} starting capital.')
         return redirect('trading:portfolio_detail', portfolio_id=portfolio.id)
 
-    portfolios = Portfolio.objects.filter(is_active=True)
+    portfolios = _visible_portfolios(request).filter(is_active=True)
     context = {
         'portfolios': portfolios,
     }
@@ -1076,7 +1076,7 @@ def create_portfolio(request):
 
 def portfolio_list(request):
     """Render list of all active user portfolios."""
-    portfolios = list(Portfolio.objects.filter(is_active=True).order_by('name'))
+    portfolios = list(_visible_portfolios(request).filter(is_active=True).order_by('name'))
     context = {
         'portfolios': portfolios,
     }
@@ -3689,7 +3689,7 @@ def settings_view(request):
     """View and configure quant trading parameters, auto-trading daemon, and risk controls."""
     system_settings = SystemSettings.get_settings()
     automation_logs = list(AutomationLog.objects.order_by("-timestamp")[:40])
-    portfolios = list(Portfolio.objects.filter(is_active=True))
+    portfolios = list(_visible_portfolios(request).filter(is_active=True))
     first_log = automation_logs[0] if automation_logs else None
 
     import json

@@ -2592,27 +2592,21 @@ def simulator_run_export(request, run_id: int):
     """Download a saved run's trade log as CSV."""
     run = get_object_or_404(SimulationRun, pk=run_id)
     payload = _saved_run_payload(run)
-    response = HttpResponse(content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = (
-        f'attachment; filename="sim-{run.id}-trades.csv"'
+    rows = (
+        [
+            trade.get("exit_date") or trade.get("date") or "",
+            trade.get("entry_date") or "",
+            trade.get("ticker") or "",
+            trade.get("shares") or trade.get("quantity") or 0,
+            trade.get("buy_price") or 0,
+            trade.get("sell_price") or 0,
+            trade.get("pnl") or 0,
+            trade.get("pnl_pct") or 0,
+            trade.get("reason") or "",
+        ]
+        for trade in payload["trade_log"]
     )
-    writer = csv.writer(response)
-    writer.writerow(SIM_TRADE_CSV_COLUMNS)
-    for trade in payload["trade_log"]:
-        writer.writerow(
-            [
-                trade.get("exit_date") or trade.get("date") or "",
-                trade.get("entry_date") or "",
-                trade.get("ticker") or "",
-                trade.get("shares") or trade.get("quantity") or 0,
-                trade.get("buy_price") or 0,
-                trade.get("sell_price") or 0,
-                trade.get("pnl") or 0,
-                trade.get("pnl_pct") or 0,
-                trade.get("reason") or "",
-            ]
-        )
-    return response
+    return _csv_response(f"sim-{run.id}-trades.csv", SIM_TRADE_CSV_COLUMNS, rows)
 
 
 @login_required
