@@ -1,0 +1,224 @@
+/* ==========================================================================
+   QuantTrader design system — tokens
+   Source of truth: docs/design-system.md
+   Every colour below has a measured WCAG 2.1 ratio in that document.
+   Do not add a colour literal anywhere else in the codebase.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Colour — light (default)
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme="light"],
+[data-bs-theme="light"] {
+    color-scheme: light;
+
+    /* surfaces */
+    --s0: #F2F4F7;   /* page ground */
+    --s1: #FFFFFF;   /* cards, panels, topbar */
+    --s2: #F1F3F6;   /* hover, active, inputs, table head */
+    --s3: #FFFFFF;   /* modals, popovers (lifted by shadow) */
+
+    /* ink — the accent */
+    --ink:      #0E0F12;
+    --on-ink:   #F7F8FA;   /* 18.04:1 on ink */
+    --on-ink-2: #A6ADB8;   /*  8.48:1 on ink */
+
+    /* borders — decorative, always 1px */
+    --border:        #DFE3E8;
+    --border-strong: #D0D5DD;
+
+    /* text */
+    --text-1: #0E0F12;   /* 19.17:1 on s1 */
+    --text-2: #475467;   /*  7.69:1 on s1 */
+    --text-3: #5C6675;   /*  5.81:1 on s1 */
+
+    /* semantic — data only, never decoration */
+    --pos:  #067647;
+    --neg:  #B42318;
+    --warn: #B54708;
+    --pos-soft:  #ECFDF3;
+    --neg-soft:  #FEF3F2;
+    --warn-soft: #FFFAEB;
+
+    /* chart series — three, no more */
+    --data-1: #2563EB;
+    --data-2: #7C8AA0;
+    --data-3: #0E0F12;
+
+    /* structural surfaces — these do NOT invert with --ink.
+       The rail is the black element in both themes; only its value moves. */
+    --rail-bg:   #0E0F12;
+    --rail-fg:   #F7F8FA;
+    --rail-fg-2: #A6ADB8;
+    --rail-line: rgba(247, 248, 250, .12);
+
+    /* hero card — ink in light, one step up from the card in dark */
+    --hero-bg:   #0E0F12;
+    --hero-fg:   #F7F8FA;
+    --hero-fg-2: #A6ADB8;
+    --hero-line: #0E0F12;
+
+    /* ink card — the secondary dark card. One step off the hero so two dark
+       cards on one screen read as a hierarchy, not a repeat. */
+    --ink-soft:      #16181D;
+    --ink-soft-line: #16181D;
+
+    /* focus ring */
+    --ring: rgba(14, 15, 18, .12);
+
+    /* elevation */
+    --shadow-1: 0 1px 2px rgba(16, 18, 22, .06);
+    --shadow-2: 0 8px 24px rgba(16, 18, 22, .10);
+    --backdrop: rgba(14, 15, 18, .55);
+}
+
+/* --------------------------------------------------------------------------
+   2. Colour — dark
+   Must stay after the light block: same specificity, source order decides.
+   -------------------------------------------------------------------------- */
+[data-theme="dark"],
+[data-bs-theme="dark"] {
+    color-scheme: dark;
+
+    --s0: #0C0D10;   /* page ground — never #000 */
+    --s1: #16181D;   /* cards, panels */
+    --s2: #1E2127;   /* hover, active, inputs */
+    --s3: #272B32;   /* modals, popovers */
+
+    --ink:      #F0F2F5;
+    --on-ink:   #0C0D10;   /* 17.33:1 on ink */
+    --on-ink-2: #4A5058;   /*  7.26:1 on ink */
+
+    --border:        #2C313A;
+    --border-strong: #3D434E;
+
+    --text-1: #F0F2F5;   /* 15.83:1 on s1 */
+    --text-2: #A6ADB8;   /*  7.86:1 on s1 */
+    --text-3: #8A919D;   /*  5.60:1 on s1 — never on s3 (4.48:1) */
+
+    --pos:  #3DD68C;
+    --neg:  #FF6B6B;
+    --warn: #F5A524;
+    --pos-soft:  rgba(61, 214, 140, .12);
+    --neg-soft:  rgba(255, 107, 107, .12);
+    --warn-soft: rgba(245, 165, 36, .12);
+
+    --data-1: #60A5FA;
+    --data-2: #94A3B8;
+    --data-3: #F0F2F5;
+
+    --rail-bg:   #16181D;
+    --rail-fg:   #F0F2F5;
+    --rail-fg-2: #8A919D;
+    --rail-line: #2C313A;
+
+    --hero-bg:   #1E2127;
+    --hero-fg:   #F0F2F5;
+    --hero-fg-2: #8A919D;
+    --hero-line: #2C313A;
+
+    --ink-soft:      #272B32;
+    --ink-soft-line: #3D434E;
+
+    --ring: rgba(240, 242, 245, .18);
+
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .24);
+    --shadow-2: 0 8px 24px rgba(0, 0, 0, .44);
+    --backdrop: rgba(0, 0, 0, .62);
+}
+
+/* --------------------------------------------------------------------------
+   3. Typography
+   Nine sizes. No 15px, no 17px, no 21px.
+   -------------------------------------------------------------------------- */
+:root {
+    --font-sans: "Satoshi", -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+
+    --fs-11: 11px;  --lh-11: 16px;
+    --fs-12: 12px;  --lh-12: 16px;
+    --fs-13: 13px;  --lh-13: 20px;
+    --fs-14: 14px;  --lh-14: 20px;
+    --fs-16: 16px;  --lh-16: 24px;
+    --fs-20: 20px;  --lh-20: 28px;
+    --fs-26: 26px;  --lh-26: 32px;
+    --fs-34: 34px;  --lh-34: 40px;
+    --fs-48: 48px;  --lh-48: 52px;
+
+    /* ----------------------------------------------------------------------
+       4. Spacing — 4px base, 8px rhythm. Eight values, nothing else.
+       ---------------------------------------------------------------------- */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 24px;
+    --sp-6: 32px;
+    --sp-7: 48px;
+    --sp-8: 64px;
+
+    /* ----------------------------------------------------------------------
+       5. Radii
+       ---------------------------------------------------------------------- */
+    --r-sm: 6px;
+    --r-md: 10px;
+    --r-lg: 16px;
+    --r-xl: 20px;
+    --r-full: 999px;
+
+    /* ----------------------------------------------------------------------
+       6. Motion
+       ---------------------------------------------------------------------- */
+    --ease: 120ms cubic-bezier(.4, 0, .2, 1);
+    --ease-rail: 180ms cubic-bezier(.2, 0, 0, 1);
+
+    /* ----------------------------------------------------------------------
+       7. Layout
+       ---------------------------------------------------------------------- */
+    --rail-w: 64px;
+    --rail-w-open: 240px;
+    --topbar-h: 56px;
+    --content-max: 1280px;
+    --content-max-narrow: 880px;
+    --grid-gap: 24px;
+
+    /* ----------------------------------------------------------------------
+       8. Stacking
+       ---------------------------------------------------------------------- */
+    --z-topbar: 30;
+    --z-rail: 40;
+    --z-menu: 50;
+    --z-modal: 60;
+    --z-toast: 70;
+}
+
+/* --------------------------------------------------------------------------
+   9. Bootstrap bridge
+   Bootstrap 5.3 stays for its JS and grid. Its visual classes are banned, but
+   anything that slips through must degrade to our palette, not Bootstrap blue.
+   -------------------------------------------------------------------------- */
+:root {
+    --bs-body-bg: var(--s0);
+    --bs-body-color: var(--text-1);
+    --bs-body-font-family: var(--font-sans);
+    --bs-body-font-size: var(--fs-14);
+    --bs-border-color: var(--border);
+    --bs-border-radius: var(--r-md);
+    --bs-primary: var(--ink);
+    --bs-primary-rgb: 14, 15, 18;
+    --bs-link-color: var(--text-1);
+    --bs-link-hover-color: var(--text-2);
+    --bs-secondary-color: var(--text-3);
+    --bs-emphasis-color: var(--text-1);
+    --bs-tertiary-bg: var(--s2);
+    --bs-secondary-bg: var(--s2);
+    --bs-success: var(--pos);
+    --bs-danger: var(--neg);
+    --bs-warning: var(--warn);
+}
+
+[data-theme="dark"],
+[data-bs-theme="dark"] {
+    --bs-primary-rgb: 240, 242, 245;
+}

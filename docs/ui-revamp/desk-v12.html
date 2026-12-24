@@ -95,7 +95,7 @@
     <section class="panel hero span8">
       <div class="hero-top">
         <div>
-          <div class="lbl">Equity · all accounts</div>
+          <div class="lbl">Equity · Core</div>
           <div class="eq-num">$212,823.66</div>
           <div class="eq-row">
             <span class="delta up">
@@ -148,7 +148,7 @@
           <circle class="trk" cx="17" cy="17" r="14"/>
           <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="43.19 87.96"/>
         </svg>
-        <div class="txt"><b>49.1%</b>of total equity · 1.00× gross</div>
+        <div class="txt"><b>49.1%</b>of the book · 1.00× gross</div>
       </div>
 
       <button class="sell">Sell TQQQ</button>
@@ -268,13 +268,12 @@
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
             <thead><tr>
-              <th>Symbol</th><th>Account</th><th>Side</th><th class="num">Qty</th>
+              <th>Symbol</th><th>Side</th><th class="num">Qty</th>
               <th class="num">Limit</th><th class="num">Est. value</th><th>Status</th><th></th>
             </tr></thead>
             <tbody>
               <tr>
                 <td><div class="tk-cell"><span class="issuer">TQ</span><div><div class="tk-n">TQQQ</div><div class="tk-d">3× QQQ · ProShares</div></div></div></td>
-                <td>Core</td>
                 <td><span class="badge badge-pos badge-dot">Buy</span></td>
                 <td class="num">412</td>
                 <td class="num">$56.68</td>
@@ -284,8 +283,7 @@
               </tr>
               <tr>
                 <td><div class="tk-cell"><span class="issuer">QL</span><div><div class="tk-n">QLD</div><div class="tk-d">2× QQQ · ProShares</div></div></div></td>
-                <td>Hedge</td>
-                <td><span class="badge badge-neg badge-dot">Sell</span></td>
+                <td><span class="badge badge-pos badge-dot">Buy</span></td>
                 <td class="num">180</td>
                 <td class="num">$104.20</td>
                 <td class="num strong">$18,756.00</td>
@@ -302,7 +300,7 @@
 
   <footer class="statusbar">
     <div class="sb">
-      <div>Last sync <b>14:32 ET</b><span class="mid"> · <b>3</b> accounts · <b>5</b> positions · gross <b>1.48×</b> · <span class="dot"></span>paper · v10.1</span></div>
+      <div>Last sync <b>14:32 ET</b><span class="mid"> · <b>1</b> position · gross <b>1.00×</b> · <span class="dot"></span>paper · v10.1</span></div>
       <div>Next evaluation <b>16:05 ET</b></div>
     </div>
   </footer>
@@ -310,12 +308,13 @@
 
 <div class="modal" id="halt-modal" role="dialog" aria-modal="true" aria-labelledby="halt-t" hidden>
   <div class="sheet">
-    <h2 id="halt-t">Halt all trading?</h2>
-    <p class="m-sub">Every account stops evaluating at the close. Open positions are
-      left untouched — nothing is sold. You can resume from Settings.</p>
+    <h2 id="halt-t">Halt Core?</h2>
+    <p class="m-sub">Core stops evaluating at the close. Open positions are left
+      untouched — nothing is sold. Other accounts are unaffected. You can resume
+      from Settings.</p>
     <div class="m-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
-      <button class="btn btn-danger">Halt 3 accounts</button>
+      <button class="btn btn-danger">Halt Core</button>
     </div>
   </div>
 </div>

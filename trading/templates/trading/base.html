@@ -17,24 +17,32 @@
             ]
         }
     </script>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111827'/%3E%3Ctext x='16' y='23' font-family='Inter,Arial,sans-serif' font-size='20' font-weight='700' fill='%2334d399' text-anchor='middle'%3EQ%3C/text%3E%3C/svg%3E">
-    
-    <!-- Bootstrap 5.3.3 & Icons -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230E0F12'/%3E%3Ctext x='16' y='23' font-family='Satoshi,Arial,sans-serif' font-size='20' font-weight='700' fill='%23F7F8FA' text-anchor='middle'%3EQ%3C/text%3E%3C/svg%3E">
+
+    <!-- Bootstrap 5.3.3 stays for its JS and grid. Its visual classes are banned;
+         tokens.css bridges --bs-* so anything that slips through degrades to our
+         palette instead of Bootstrap blue. -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-    
+
     <script>
         (function() {
             const savedTheme = localStorage.getItem('quant_theme');
             const theme = savedTheme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
             document.documentElement.setAttribute('data-bs-theme', theme);
             document.documentElement.setAttribute('data-theme', theme);
-            if (localStorage.getItem('quant_sidebar_collapsed') === 'true' && window.innerWidth >= 992) {
-                document.documentElement.classList.add('sidebar-initially-collapsed');
+            if (localStorage.getItem('quant_sidebar_pinned') === 'true' && window.innerWidth >= 900) {
+                document.documentElement.classList.add('rail-pinned');
             }
         })();
     </script>
+
+    <link rel="stylesheet" href="{% static 'trading/css/tokens.css' %}">
+    <link rel="stylesheet" href="{% static 'trading/css/base.css' %}">
+    <link rel="stylesheet" href="{% static 'trading/css/components.css' %}">
+
     <style>
+        /* Behavioural only. No colour, type or spacing decision lives here. */
         .dev-only { display: none !important; }
         body.dev-mode-enabled .dev-only { display: block !important; }
         body.dev-mode-enabled a.dev-only,
@@ -42,288 +50,193 @@
         body.dev-mode-enabled .dev-only.d-inline-flex { display: inline-flex !important; }
         body.dev-mode-enabled .dev-only.d-flex { display: flex !important; }
         body.dev-mode-enabled .dev-only-inline { display: inline-block !important; }
-
-        /* Solid Notification Popover */
-        .trade-notification-menu,
-        #tradeNotificationMenu,
-        #tradeNotificationBtn + .dropdown-menu {
-            background: var(--card-bg) !important;
-            border: 1px solid var(--card-border) !important;
-            box-shadow: 0 12px 28px -8px rgba(16, 24, 40, 0.18) !important;
-            border-radius: 10px !important;
-        }
-
-        [data-bs-theme="dark"] .trade-popup {
-            background: var(--card-bg) !important;
-            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5) !important;
-        }
-        [data-bs-theme="dark"] .trade-popup .text-dark,
-        [data-bs-theme="dark"] #tradeNotificationMenu .text-dark {
-            color: var(--text-primary) !important;
-        }
-
-        /* Crisp 150ms ease micro-transitions */
-        button, a, .btn, .nav-item, .card, .sub-card, .kpi-card, .trade-popup {
-            transition: all 150ms ease;
-        }
-
-        /* Tabular numbers for clocks & telemetry */
-        .tabular-nums {
-            font-variant-numeric: tabular-nums;
-            font-feature-settings: "tnum";
-        }
     </style>
-    
+
     {% block extra_css %}{% endblock %}
 
-    <!-- Design system loads last so page styles compose on top of the same tokens
-         without re-declaring surfaces, type and spacing. -->
+    <!-- app.css loads last. It is the legacy compatibility layer: it maps the
+         pre-revamp class names onto the tokens above so pages that have not been
+         migrated yet still resolve to the same palette, type and spacing. -->
     <link rel="stylesheet" href="{% static 'trading/css/app.css' %}">
 </head>
 <body>
-    <!-- Mobile Backdrop Overlay -->
-    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar(event)" aria-hidden="true"></div>
+    <!-- Mobile rail backdrop -->
+    <div class="rail-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar(event)" aria-hidden="true"></div>
 
-    <!-- Full Application Layout -->
-    <div class="app-layout" id="appLayout">
+    <!-- Icon rail. Fixed and overlaying: the content keeps a constant 64px
+         offset, so hovering the rail never shifts the page. -->
+    <aside class="rail" id="appSidebar">
+        <a href="{% url 'trading:dashboard' %}" class="rail__logo" title="QuantTrader">
+            <span class="rail__mark">Q</span>
+            <span class="rail__label">QuantTrader</span>
+        </a>
 
-        <!-- Sage Sidebar -->
-        <aside class="sidebar" id="appSidebar">
-            <!-- Brand Header & Sidebar Toggle -->
-            <div class="brand-header">
-                <a href="{% url 'trading:dashboard' %}" class="brand-link">
-                    <div class="brand-box">Q</div>
-                    <span>
-                        <span class="brand-title">QuantTrader</span>
-                        <span class="brand-sub">Systematic Equity</span>
-                    </span>
-                </a>
-                <button type="button" class="sidebar-toggle-btn d-none d-lg-inline-flex" id="desktopSidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
-                    <svg class="icon-svg sidebar-toggle-chevron" style="width: 14px; height: 14px;" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                </button>
+        <nav class="rail__nav" aria-label="Primary navigation">
+            <a href="{% url 'trading:dashboard' %}" data-prefetch="true" class="rail__item {% if request.resolver_match.url_name == 'dashboard' %}is-active{% endif %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %} title="Dashboard">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect></svg></span>
+                <span class="rail__label">Dashboard</span>
+            </a>
+
+            <a href="{% url 'trading:trading_signals' %}" data-prefetch="true" class="rail__item {% if request.resolver_match.url_name == 'trading_signals' %}is-active{% endif %}" {% if request.resolver_match.url_name == 'trading_signals' %}aria-current="page"{% endif %} title="Signals">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg></span>
+                <span class="rail__label">Signals</span>
+            </a>
+
+            <a href="{% url 'trading:portfolio_list' %}" data-prefetch="true" class="rail__item {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}is-active{% endif %}" {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}aria-current="page"{% endif %} title="Portfolios">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg></span>
+                <span class="rail__label">Portfolios</span>
+            </a>
+
+            <a href="{% url 'trading:universe' %}" data-prefetch="true" class="rail__item {% if request.resolver_match.url_name == 'universe' %}is-active{% endif %}" {% if request.resolver_match.url_name == 'universe' %}aria-current="page"{% endif %} title="Universe / Asset Pool">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span>
+                <span class="rail__label">Universe</span>
+            </a>
+
+            <a href="{% url 'trading:how_it_works' %}" data-prefetch="true" class="rail__item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}is-active{% endif %}" {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}aria-current="page"{% endif %} title="How It Works &amp; Quantitative Guide">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg></span>
+                <span class="rail__label">How It Works</span>
+            </a>
+
+            <a href="{% url 'trading:settings' %}" data-prefetch="true" class="rail__item {% if request.resolver_match.url_name == 'settings' %}is-active{% endif %}" {% if request.resolver_match.url_name == 'settings' %}aria-current="page"{% endif %} title="Settings &amp; Engine Automation">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span>
+                <span class="rail__label">Settings</span>
+            </a>
+
+            <a href="{% url 'trading:simulator' %}" data-prefetch="true" class="rail__item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}is-active{% endif %}" {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}aria-current="page"{% endif %} title="Historical Simulator [DEV]">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></span>
+                <span class="rail__label">Simulator</span>
+            </a>
+        </nav>
+
+        {% if sidebar_portfolios %}
+        <div class="rail__sep" role="presentation"></div>
+        <nav class="rail__nav rail__nav--sub" aria-label="Portfolio navigation">
+            {% for p in sidebar_portfolios %}{% if forloop.counter <= 6 %}
+            <a href="{% url 'trading:portfolio_detail' p.id %}" data-prefetch="true" class="rail__item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}is-active{% endif %}" title="{{ p.name }}">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg></span>
+                <span class="rail__label truncate">{{ p.name }}</span>
+            </a>
+            {% endif %}{% endfor %}
+            {% if sidebar_portfolios|length > 6 %}
+            <a href="{% url 'trading:portfolio_list' %}" data-prefetch="true" class="rail__item" title="All portfolios">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.6"></circle><circle cx="12" cy="12" r="1.6"></circle><circle cx="19" cy="12" r="1.6"></circle></svg></span>
+                <span class="rail__label">All portfolios ({{ sidebar_portfolios|length }})</span>
+            </a>
+            {% endif %}
+        </nav>
+        {% endif %}
+
+        <div class="rail__foot">
+            <button type="button" class="rail__item sidebar-toggle-btn" id="desktopSidebarToggleBtn" onclick="toggleSidebar(event)" title="Pin navigation open" aria-label="Pin navigation open" aria-pressed="false">
+                <span class="rail__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg></span>
+                <span class="rail__label">Pin menu</span>
+            </button>
+        </div>
+    </aside>
+
+    <div class="shell">
+        <header class="topbar">
+            <button type="button" class="btn btn--ghost btn--icon topbar__menu" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Open navigation" aria-label="Open navigation" aria-controls="appSidebar" aria-expanded="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+            </button>
+
+            <div class="topbar__brand">
+                <span class="topbar__title">{% block page_title %}QuantTrader{% endblock %}</span>
+                <span class="badge badge--outline">{% if main_portfolio.is_paper_broker %}Paper{% else %}Live{% endif %} &middot; v10.1</span>
             </div>
 
-            <!-- Navigation items with sleek 1.5px outline SVG icons -->
-            <nav class="nav-list" aria-label="Primary navigation">
-                <!-- Dashboard -->
-                <a href="{% url 'trading:dashboard' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'dashboard' %}page{% else %}false{% endif %}" title="Dashboard">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-                        <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-                        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-                    </svg>
-                    <span class="sidebar-label">Dashboard</span>
-                </a>
+            <div class="topbar__spacer"></div>
 
-                <!-- Signals -->
-                <a href="{% url 'trading:trading_signals' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'trading_signals' %}page{% else %}false{% endif %}" title="Signals">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                    </svg>
-                    <span class="sidebar-label">Signals</span>
-                </a>
+            <div class="topbar__group">
+                <div class="market-badge" id="liveMarketClockPill" title="Live connection and market status">
+                    <span class="market-badge__dot" id="marketStatusIndicator" data-state="closed" aria-hidden="true"></span>
+                    <span class="market-badge__state" id="marketStatusText">{% if is_broker_connected %}Live Connected{% else %}Paper Mode{% endif %}</span>
+                    <span class="market-badge__sep" aria-hidden="true"></span>
+                    <span class="market-badge__clock num" id="marketClockDisplay">--:--:-- ET</span>
+                </div>
 
-                <!-- Portfolios -->
-                <a href="{% url 'trading:portfolio_list' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}page{% else %}false{% endif %}" title="Portfolios">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                    </svg>
-                    <span class="sidebar-label">Portfolios</span>
-                </a>
-
-                <!-- Universe -->
-                <a href="{% url 'trading:universe' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'universe' %}page{% else %}false{% endif %}" title="Universe / Asset Pool">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="2" y1="12" x2="22" y2="12"></line>
-                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-                    </svg>
-                    <span class="sidebar-label">Universe</span>
-                </a>
-
-                <!-- How It Works -->
-                <a href="{% url 'trading:how_it_works' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}page{% else %}false{% endif %}" title="How It Works & Quantitative Guide">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-                    </svg>
-                    <span class="sidebar-label">How It Works</span>
-                </a>
-
-                <!-- Settings -->
-                <a href="{% url 'trading:settings' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'settings' %}page{% else %}false{% endif %}" title="Settings & Engine Automation">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="3"></circle>
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                    </svg>
-                    <span class="sidebar-label">Settings</span>
-                </a>
-
-                <!-- Dev Simulator -->
-                <a href="{% url 'trading:simulator' %}" data-prefetch="true" class="nav-item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}page{% else %}false{% endif %}" title="Historical Simulator [DEV]">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <polyline points="12 6 12 12 16 14"></polyline>
-                    </svg>
-                    <span class="sidebar-label">Simulator</span>
-                </a>
-            </nav>
-
-            {% if sidebar_portfolios %}
-            <div class="nav-section-title">Portfolios</div>
-            <nav class="nav-list" aria-label="Portfolio navigation">
-                {% for p in sidebar_portfolios %}{% if forloop.counter <= 6 %}
-                <a href="{% url 'trading:portfolio_detail' p.id %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}page{% else %}false{% endif %}" title="{{ p.name }}">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
-                        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
-                    </svg>
-                    <span class="sidebar-label text-truncate">{{ p.name }}</span>
-                </a>
-                {% endif %}{% endfor %}
-                {% if sidebar_portfolios|length > 6 %}
-                <a href="{% url 'trading:portfolio_list' %}" data-prefetch="true" class="nav-item nav-item-muted" title="All portfolios">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <circle cx="5" cy="12" r="1.6"></circle>
-                        <circle cx="12" cy="12" r="1.6"></circle>
-                        <circle cx="19" cy="12" r="1.6"></circle>
-                    </svg>
-                    <span class="sidebar-label">All portfolios ({{ sidebar_portfolios|length }})</span>
-                </a>
+                {% if system_settings.auto_trading_enabled %}
+                <div class="autotrade" title="Rapid-Fire Risk Engine: polling positions every 5s for stop-loss and profit-target exits. Strategy V10.1: active.">
+                    <span class="autotrade__pulse" aria-hidden="true"></span>
+                    <span class="autotrade__label" id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk{% else %}Auto-Trade{% endif %}</span>
+                    <span class="autotrade__count num" id="topAutoCountdown">--:--</span>
+                    <button type="button" class="btn btn--ghost btn--icon btn--sm" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V10.1 cycle" aria-label="Run Strategy V10.1 cycle">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+                    </button>
+                </div>
                 {% endif %}
-            </nav>
-            {% endif %}
-        </aside>
 
-        <!-- Main Window Stage -->
-        <div class="main-stage">
-            <!-- Top Status Bar -->
-            <header class="window-topbar">
-                <div class="status-group">
-                    <button class="btn btn-sm btn-link text-secondary p-0 me-1 d-lg-none" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar" aria-label="Toggle navigation sidebar" aria-controls="appSidebar" aria-expanded="false">
-                        <svg class="icon-svg" style="width:18px; height:18px;" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                <div class="dropdown">
+                    <button class="btn btn--secondary btn--icon" id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Trade notifications" aria-haspopup="true" aria-controls="tradeNotificationMenu" title="Trade notifications and activity">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                        <i class="bi bi-bell d-none" id="bellIcon" aria-hidden="true"></i>
+                        <span class="notif-badge num d-none" id="tradeNotificationBadge" aria-hidden="true">0</span>
                     </button>
-                    <button class="btn btn-sm btn-link text-secondary p-0 me-2 d-none d-lg-inline-flex" id="topbarSidebarCollapseBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
-                        <svg class="icon-svg" style="width:17px; height:17px;" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
-                    </button>
-                    <!-- Consolidated Single Live Connection Indicator in Header -->
-                    <div class="market-badge d-inline-flex align-items-center gap-2" id="liveMarketClockPill" title="Live Connection & Market Status" style="font-size: 11.5px;">
-                        <span class="badge-dot bg-success" id="marketStatusIndicator" style="width: 6px; height: 6px; border-radius: 50%; display: inline-block; background-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);"></span>
-                        <span class="fw-semibold text-dark" id="marketStatusText">{% if is_broker_connected %}Live Connected{% else %}Paper Mode{% endif %}</span>
-                        <span class="text-muted">•</span>
-                        <span class="text-secondary">{% if is_broker_connected %}{% if main_portfolio.is_paper_broker %}Broker (Paper){% else %}Broker (Live){% endif %}{% else %}Paper Ledger{% endif %}</span>
-                        <span class="text-muted">•</span>
-                        <span id="marketClockDisplay" class="font-mono" style="font-size: 11px; color: var(--text-secondary); font-weight: 500; contain: content;">--:--:-- ET</span>
-                    </div>
-
-                    {% if system_settings.auto_trading_enabled %}
-                    <span class="status-divider d-none d-md-inline">|</span>
-                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11px; color: var(--brand-green-text); font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V10.1: Active.">
-                        <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
-                        <span id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk:{% else %}Auto-Trade:{% endif %}</span> <span id="topAutoCountdown" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">--:--</span>
-                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V10.1 Cycle" aria-label="Run Strategy V10.1 cycle" style="line-height: 1;">
-                            <i class="bi bi-play-circle-fill" aria-hidden="true" style="font-size: 12px;"></i>
-                        </button>
-                    </span>
-                    {% endif %}
-
-                    <span class="status-divider">|</span>
-
-                    <!-- Trade Notifications Dropdown (Positioned left in Status Group to NEVER block right-side primary actions) -->
-                    <div class="dropdown d-inline-flex align-items-center">
-                        <button class="btn btn-sm position-relative d-inline-flex align-items-center justify-content-center p-1 text-secondary" 
-                                id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" 
-                                aria-label="Trade notifications" aria-haspopup="true" aria-controls="tradeNotificationMenu"
-                                style="border-radius: 50%; width: 28px; height: 28px; border: 1px solid var(--card-border); background: var(--card-bg);"
-                                title="Trade Notifications & Activity">
-                            <svg class="icon-svg" style="width:13px; height:13px;" viewBox="0 0 24 24">
-                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                            </svg>
-                            <i class="bi bi-bell d-none" id="bellIcon" aria-hidden="true"></i>
-                            <span class="badge rounded-pill bg-success font-mono d-none position-absolute top-0 start-100 translate-middle" 
-                                  id="tradeNotificationBadge" aria-hidden="true" style="font-size: 0.58rem; padding: 2px 4px;">
-                                0
+                    <span class="visually-hidden" id="tradeNotificationLive" role="status" aria-live="polite" aria-atomic="true"></span>
+                    <div class="dropdown-menu dropdown-menu-end menu notif-menu" id="tradeNotificationMenu" aria-labelledby="tradeNotificationBtn">
+                        <div class="notif-menu__head">
+                            <span class="notif-menu__title">Trade notifications</span>
+                            <span class="row">
+                                <button type="button" class="btn btn--secondary btn--sm" id="desktopAlertsBtn" onclick="toggleDesktopAlerts(event)" title="Enable browser desktop push alerts">
+                                    <i class="bi bi-bell" id="desktopAlertsIcon" aria-hidden="true"></i> Alerts
+                                </button>
+                                <button type="button" class="btn btn--secondary btn--icon btn--sm" id="soundToggleBtn" onclick="toggleSoundAlerts(event)" title="Toggle audio chime on trades" aria-label="Toggle trade sound alerts">
+                                    <i class="bi bi-volume-up" id="soundIcon" aria-hidden="true"></i>
+                                </button>
                             </span>
-                        </button>
-                        <span class="visually-hidden" id="tradeNotificationLive" role="status" aria-live="polite" aria-atomic="true"></span>
-                        <div class="dropdown-menu dropdown-menu-start p-0 rounded-3 mt-2 trade-notification-menu" id="tradeNotificationMenu"
-                             style="width: 380px; max-width: 92vw; font-size: 13px; z-index: 1080; background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: 0 12px 28px -8px rgba(16, 24, 40, 0.18); border-radius: 10px;" 
-                             aria-labelledby="tradeNotificationBtn">
-                            <div class="p-3 border-bottom d-flex align-items-center justify-content-between rounded-top" style="background: var(--bg-surface-2);">
-                                <div class="fw-bold d-flex align-items-center gap-2 text-dark">
-                                    <i class="bi bi-activity text-primary"></i>
-                                    <span>Trade Notifications</span>
-                                </div>
-                                <div class="d-flex align-items-center gap-1">
-                                    <button type="button" class="btn btn-xs btn-outline-secondary font-mono" id="desktopAlertsBtn" onclick="toggleDesktopAlerts(event)" style="font-size: 10.5px; padding: 2px 7px;" title="Enable browser desktop push alerts">
-                                        <i class="bi bi-bell" id="desktopAlertsIcon"></i> Alerts
-                                    </button>
-                                    <button type="button" class="btn btn-xs btn-outline-secondary font-mono" id="soundToggleBtn" onclick="toggleSoundAlerts(event)" style="font-size: 10.5px; padding: 2px 7px;" title="Toggle audio chime on trades" aria-label="Toggle trade sound alerts">
-                                        <i class="bi bi-volume-up" id="soundIcon" aria-hidden="true"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="overflow-auto" style="max-height: 330px;" id="tradeNotificationList" role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false">
-                                <div class="p-4 text-center text-muted small" id="noTradesPlaceholder">
-                                    <i class="bi bi-check2-circle fs-4 d-block mb-1 text-secondary opacity-50"></i>
-                                    Listening for new trades...
-                                </div>
-                            </div>
-                            <div class="p-2 border-top text-center rounded-bottom" style="background: var(--bg-surface-2);">
-                                <span class="small text-muted" style="font-size: 11px;">Real-time trade notifications active</span>
+                        </div>
+                        <div class="notif-menu__list" id="tradeNotificationList" role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false">
+                            <div class="empty" id="noTradesPlaceholder">
+                                <span class="empty__icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"></path></svg></span>
+                                <span class="empty__text">Listening for new trades&hellip;</span>
                             </div>
                         </div>
+                        <div class="notif-menu__foot">Real-time trade notifications active</div>
                     </div>
                 </div>
 
-                <div class="topbar-right">
-                    <!-- Theme Toggle (Dark / Light) -->
-                    <button type="button" class="btn btn-sm btn-link text-secondary p-1 d-inline-flex align-items-center justify-content-center" 
-                            id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark/Light)" aria-label="Switch theme (dark/light)" style="border-radius: 50%; width: 30px; height: 30px; text-decoration: none;">
-                        <i class="bi bi-moon-stars" id="themeIcon" style="font-size: 13px;"></i>
+                <button type="button" class="btn btn--ghost btn--icon" id="themeToggleBtn" onclick="toggleTheme()" title="Switch theme (dark/light)" aria-label="Switch theme (dark/light)">
+                    <i class="bi bi-moon-stars" id="themeIcon" aria-hidden="true"></i>
+                </button>
+            </div>
+        </header>
+
+        <main class="content">
+            {% if not is_market_open %}
+            <div class="notice notice--warn" role="alert">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+                <div><strong>US equity markets are closed.</strong> Regular hours are Mon&ndash;Fri, 9:30&nbsp;AM&ndash;4:00&nbsp;PM ET. Orders queue for the open.</div>
+            </div>
+            {% endif %}
+
+            {% if messages %}
+                {% for message in messages %}
+                <div class="notice notice--{% if message.tags == 'error' %}neg{% elif message.tags == 'success' %}pos{% else %}info{% endif %}" role="alert">
+                    <div>{{ message }}</div>
+                    <button type="button" class="btn btn--ghost btn--icon btn--sm" data-bs-dismiss="alert" aria-label="Dismiss">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"></path></svg>
                     </button>
                 </div>
-            </header>
+                {% endfor %}
+            {% endif %}
 
-            <!-- Page Content View -->
-            <main class="page-view">
-                {% if not is_market_open %}
-                <div class="d-flex align-items-center px-3 py-2 rounded-2" style="background: var(--brand-gold-soft); border: 1px solid var(--brand-gold-border); color: var(--brand-gold-text); font-size: 12.5px;" role="alert">
-                    <i class="bi bi-clock-history me-2 fs-6"></i>
-                    <div>
-                        <strong>US Stock Markets are Closed</strong> (Trading Hours: Mon-Fri 9:30 AM – 4:00 PM ET). Orders will queue for market open.
-                    </div>
-                </div>
-                {% endif %}
+            {% block content %}{% endblock %}
+        </main>
+    </div>
 
-                {% if messages %}
-                    {% for message in messages %}
-                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show rounded-2 shadow-sm" style="font-size: 0.84rem;" role="alert">
-                        {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                    </div>
-                    {% endfor %}
-                {% endif %}
-
-                {% block content %}{% endblock %}
-            </main>
+    <!-- Global toast container -->
+    <div class="toast-stack" id="appToastContainer" aria-live="polite" aria-atomic="true">
+        <div id="liveToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
+            <span class="toast__dot" aria-hidden="true"></span>
+            <div class="toast__body" id="toastMessage"></div>
+            <button type="button" class="btn btn--ghost btn--icon btn--sm" data-bs-dismiss="toast" aria-label="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+            </button>
         </div>
     </div>
 
-    <!-- Global Toast Notification Container -->
-    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="appToastContainer" style="z-index: 1090;" aria-live="polite" aria-atomic="true">
-        <div id="liveToast" class="toast align-items-center border shadow-sm text-white" role="alert" aria-live="assertive" aria-atomic="true">
-            <div class="d-flex">
-                <div class="toast-body" id="toastMessage"></div>
-                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Floating Real-Time Trade Popup Container (Apple-style sleek toasts) -->
-    <div id="tradeToastContainer" style="position: fixed; bottom: 24px; right: 24px; z-index: 1095; display: flex; flex-direction: column-reverse; gap: 10px; pointer-events: none; max-width: 360px; width: calc(100% - 48px);"></div>
+    <!-- Floating real-time trade popups -->
+    <div id="tradeToastContainer" class="trade-toast-stack"></div>
 
     <!-- #283: fallback prefetch for browsers without Speculation Rules.
          Hover/focus/touch warms the document cache so the next in-app click
@@ -390,9 +303,11 @@
         document.addEventListener('DOMContentLoaded', () => {
             const currentTheme = document.documentElement.getAttribute('data-bs-theme') || 'light';
             updateThemeIcon(currentTheme);
-            if (localStorage.getItem('quant_sidebar_collapsed') === 'true' && window.innerWidth >= 992) {
+            if (localStorage.getItem('quant_sidebar_pinned') === 'true' && window.innerWidth >= 900) {
                 const sb = document.getElementById('appSidebar');
-                if (sb) sb.classList.add('collapsed');
+                if (sb) sb.classList.add('is-pinned');
+                const pinBtn = document.getElementById('desktopSidebarToggleBtn');
+                if (pinBtn) pinBtn.setAttribute('aria-pressed', 'true');
             }
         });
 
@@ -404,11 +319,15 @@
             const sidebar = document.getElementById('appSidebar');
             if (!sidebar) return;
 
-            if (window.innerWidth >= 992) {
-                // Desktop toggle
-                const isCollapsed = sidebar.classList.toggle('collapsed');
+            if (window.innerWidth >= 900) {
+                // Desktop: pin the rail open instead of collapsing it. The rail is
+                // always 64px and expands on hover; pinning just makes that sticky.
+                const pinned = sidebar.classList.toggle('is-pinned');
+                document.documentElement.classList.toggle('rail-pinned', pinned);
+                const pinBtn = document.getElementById('desktopSidebarToggleBtn');
+                if (pinBtn) pinBtn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
                 try {
-                    localStorage.setItem('quant_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+                    localStorage.setItem('quant_sidebar_pinned', pinned ? 'true' : 'false');
                 } catch (err) {}
             } else {
                 // Mobile toggle
@@ -572,20 +491,11 @@
                 if (statusTxt && statusBadge) {
                     const st = getMarketState(now);
                     statusTxt.textContent = st.label;
-                    if (st.open) {
-                        statusBadge.className = 'badge-dot bg-success';
-                        statusBadge.style.backgroundColor = '#10b981';
-                        if (marketPill) {
-                            marketPill.classList.add('is-open');
-                            marketPill.classList.remove('is-closed');
-                        }
-                    } else {
-                        statusBadge.className = 'badge-dot bg-secondary';
-                        statusBadge.style.backgroundColor = '#6b7280';
-                        if (marketPill) {
-                            marketPill.classList.add('is-closed');
-                            marketPill.classList.remove('is-open');
-                        }
+                    // Colour comes from CSS via data-state; never inline a hex here.
+                    statusBadge.dataset.state = st.open ? 'open' : 'closed';
+                    if (marketPill) {
+                        marketPill.classList.toggle('is-open', st.open);
+                        marketPill.classList.toggle('is-closed', !st.open);
                     }
                 }
             }
@@ -662,9 +572,8 @@
             const toastEl = document.getElementById('liveToast');
             const toastBody = document.getElementById('toastMessage');
             if (!toastEl || !toastBody) return;
-            const icon = isSuccess ? '✓ ' : '⚠ ';
-            toastBody.innerHTML = `<span class="fw-bold me-1">${escapeHtml(icon)}</span><span>${escapeHtml(message)}</span>`;
-            toastEl.className = 'toast align-items-center border-0 shadow-lg text-white ' + (isSuccess ? 'bg-success' : 'bg-danger');
+            toastBody.textContent = message;
+            toastEl.dataset.tone = isSuccess ? 'pos' : 'neg';
             const toast = new bootstrap.Toast(toastEl, { delay: 4500 });
             toast.show();
         }
@@ -747,6 +656,8 @@
         })();
         {% endif %}
 
+        const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+
         function triggerTopBarAutoTrade(btn, isAuto = false) {
             if (btn) {
                 btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="font-size: 0.6rem;"></span>';
@@ -762,7 +673,7 @@
             })
             .then(res => res.json())
             .then(data => {
-                if (btn) btn.innerHTML = '<i class="bi bi-play-circle-fill"></i>';
+                if (btn) btn.innerHTML = PLAY_ICON;
                 if (data.success) {
                     const msg = data.message || (data.total_executed !== undefined ? `Cycle complete. Executed ${data.total_executed} trades.` : 'Cycle completed successfully.');
                     showToast(`Auto-Trader: ${msg}`, true);
@@ -772,7 +683,7 @@
                 }
             })
             .catch(err => {
-                if (btn) btn.innerHTML = '<i class="bi bi-play-circle-fill"></i>';
+                if (btn) btn.innerHTML = PLAY_ICON;
                 console.error('Auto-trade error:', err);
             });
         }
@@ -790,7 +701,9 @@
                 const soundBtn = document.getElementById('soundToggleBtn');
                 const soundIcon = document.getElementById('soundIcon');
                 if (soundBtn && soundIcon) {
-                    soundBtn.className = soundEnabled ? 'btn btn-xs btn-primary font-mono' : 'btn btn-xs btn-outline-secondary font-mono';
+                    soundBtn.className = soundEnabled
+                        ? 'btn btn--primary btn--icon btn--sm'
+                        : 'btn btn--secondary btn--icon btn--sm';
                     soundIcon.className = soundEnabled ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute';
                 }
 
@@ -799,11 +712,11 @@
                 if (alertsBtn && alertsIcon) {
                     const hasPermission = ("Notification" in window) && Notification.permission === "granted";
                     if (hasPermission && desktopAlertsEnabled) {
-                        alertsBtn.className = 'btn btn-xs btn-success font-mono';
+                        alertsBtn.className = 'btn btn--primary btn--sm';
                         alertsIcon.className = 'bi bi-bell-fill';
                         alertsBtn.title = 'Desktop alerts active';
                     } else {
-                        alertsBtn.className = 'btn btn-xs btn-outline-secondary font-mono';
+                        alertsBtn.className = 'btn btn--secondary btn--sm';
                         alertsIcon.className = 'bi bi-bell';
                         alertsBtn.title = 'Click to enable desktop push alerts';
                     }

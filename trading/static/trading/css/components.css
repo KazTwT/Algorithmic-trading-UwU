@@ -1,0 +1,1005 @@
+/* ==========================================================================
+   QuantTrader design system — components
+   Every page uses these class names. No page defines its own.
+   Load order: tokens.css -> base.css -> components.css -> app.css
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Button
+   -------------------------------------------------------------------------- */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    height: 32px;
+    padding: 0 var(--sp-4);
+    border: 1px solid transparent;
+    border-radius: var(--r-md);
+    font-family: var(--font-sans);
+    font-size: var(--fs-13);
+    line-height: 1;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--ease), border-color var(--ease), color var(--ease);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+    /* .5, not .45: at .45 the label lands on 4.33:1 over ink and fails AA.
+       WCAG exempts disabled controls, but the gate should not need an exemption. */
+    opacity: .5;
+    pointer-events: none;
+}
+
+.btn svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.btn--primary {
+    background: var(--ink);
+    color: var(--on-ink);
+}
+
+.btn--primary:hover {
+    background: color-mix(in srgb, var(--ink) 88%, var(--s0));
+}
+
+.btn--secondary {
+    background: var(--s1);
+    border-color: var(--border);
+    color: var(--text-1);
+}
+
+.btn--secondary:hover {
+    background: var(--s2);
+    border-color: var(--border-strong);
+}
+
+.btn--ghost {
+    background: transparent;
+    color: var(--text-2);
+}
+
+.btn--ghost:hover {
+    background: var(--s2);
+    color: var(--text-1);
+}
+
+.btn--danger {
+    background: var(--neg);
+    color: var(--s1);
+}
+
+.btn--danger:hover {
+    background: color-mix(in srgb, var(--neg) 88%, var(--s0));
+}
+
+.btn--icon {
+    width: 32px;
+    padding: 0;
+    border-radius: var(--r-sm);
+}
+
+.btn--sm {
+    height: 28px;
+    padding: 0 var(--sp-3);
+    font-size: var(--fs-12);
+}
+
+/* --------------------------------------------------------------------------
+   2. Field / input
+   -------------------------------------------------------------------------- */
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+}
+
+.field__label {
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    font-weight: 500;
+    color: var(--text-3);
+}
+
+.field__hint {
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    color: var(--text-3);
+}
+
+.field__error {
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    color: var(--neg);
+}
+
+.input {
+    width: 100%;
+    height: 32px;
+    padding: 0 var(--sp-3);
+    background: var(--s1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    font-family: var(--font-sans);
+    font-size: var(--fs-13);
+    line-height: 1;
+    color: var(--text-1);
+    transition: border-color var(--ease), box-shadow var(--ease);
+}
+
+.input::placeholder {
+    color: var(--text-3);
+}
+
+.input:hover {
+    border-color: var(--border-strong);
+}
+
+.input:focus {
+    outline: none;
+    border-color: var(--border-strong);
+    box-shadow: 0 0 0 2px var(--ring);
+}
+
+.input:disabled {
+    background: var(--s2);
+    color: var(--text-3);
+    cursor: not-allowed;
+}
+
+textarea.input {
+    height: auto;
+    min-height: 88px;
+    padding: var(--sp-2) var(--sp-3);
+    line-height: var(--lh-13);
+    resize: vertical;
+}
+
+select.input {
+    appearance: none;
+    padding-right: var(--sp-6);
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 16px) 14px, calc(100% - 11px) 14px;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+}
+
+.input--invalid {
+    border-color: var(--neg);
+}
+
+/* --------------------------------------------------------------------------
+   3. Card
+   -------------------------------------------------------------------------- */
+.card {
+    background: var(--s1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+}
+
+/* Dark cards. Two tiers, both remap the text tokens on the element so every
+   child inverts without knowing about it.
+     .card--ink   secondary dark card — the one that owns a screen's second
+                  number. Sits one step off the hero so two dark cards read as
+                  a hierarchy, not a repeat.
+     .card--hero  the single focal card. One per view, never adjacent to an
+                  ink card, never the same size as its neighbours. */
+.card--ink,
+.card--hero {
+    --text-1: var(--hero-fg);
+    --text-2: var(--hero-fg-2);
+    --text-3: var(--hero-fg-2);
+    --border: var(--hero-line);
+    --s2: color-mix(in srgb, var(--hero-fg) 10%, transparent);
+}
+
+.card--ink {
+    background: var(--ink-soft);
+    border-color: var(--ink-soft-line);
+}
+
+.card--hero {
+    border-radius: var(--r-xl);
+    background: var(--hero-bg);
+    border-color: var(--hero-line);
+}
+
+.card--ink .seg,
+.card--hero .seg {
+    background: color-mix(in srgb, var(--hero-fg) 12%, transparent);
+}
+
+.card--ink .seg__item,
+.card--hero .seg__item {
+    color: var(--hero-fg-2);
+}
+
+.card--ink .seg__item.is-active,
+.card--hero .seg__item.is-active {
+    background: var(--hero-fg);
+    color: var(--hero-bg);
+}
+
+.card--flush {
+    border: 0;
+    background: transparent;
+}
+
+.card__head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-4) var(--sp-5);
+}
+
+.card__head--rule {
+    border-bottom: 1px solid var(--border);
+}
+
+.card__title {
+    font-size: var(--fs-16);
+    line-height: var(--lh-16);
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--text-1);
+}
+
+.card__meta {
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    color: var(--text-3);
+}
+
+.card__spacer {
+    flex: 1;
+}
+
+.card__body {
+    padding: var(--sp-5);
+}
+
+.card__body--flush {
+    padding: 0;
+}
+
+.card__foot {
+    padding: var(--sp-3) var(--sp-5);
+    border-top: 1px solid var(--border);
+}
+
+/* --------------------------------------------------------------------------
+   4. Stat — the §7 card anatomy
+   One number size per card. Everything else is 12–14px.
+   -------------------------------------------------------------------------- */
+.stat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+}
+
+.stat__head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+}
+
+.stat__icon {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-sm);
+    background: var(--s2);
+    color: var(--text-2);
+}
+
+.stat__icon svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.stat__k {
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    font-weight: 500;
+    color: var(--text-3);
+}
+
+.stat__row {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-3);
+    flex-wrap: wrap;
+}
+
+.stat__v {
+    font-size: var(--fs-34);
+    line-height: var(--lh-34);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-1);
+}
+
+.stat__v--lg {
+    font-size: var(--fs-48);
+    line-height: var(--lh-48);
+}
+
+.stat__s {
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    color: var(--text-3);
+}
+
+.stat__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    margin-top: auto;
+}
+
+/* --------------------------------------------------------------------------
+   5. Badge / delta pill
+   -------------------------------------------------------------------------- */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: 20px;
+    padding: 0 var(--sp-2);
+    border-radius: var(--r-full);
+    font-size: var(--fs-11);
+    line-height: 1;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.badge--pos     { background: var(--pos-soft);  color: var(--pos); }
+.badge--neg     { background: var(--neg-soft);  color: var(--neg); }
+.badge--warn    { background: var(--warn-soft); color: var(--warn); }
+.badge--neutral { background: var(--s2);        color: var(--text-2); }
+
+.badge--outline {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-2);
+}
+
+/* --------------------------------------------------------------------------
+   6. Table
+   Row dividers only. No outer border, no column rules.
+   -------------------------------------------------------------------------- */
+/* Tables scroll inside their card rather than pushing the page wide. */
+.table-wrap {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+.table {
+    width: 100%;
+    font-size: var(--fs-13);
+    line-height: var(--lh-13);
+}
+
+.table th {
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--s2);
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    font-weight: 500;
+    color: var(--text-3);
+    text-align: left;
+    white-space: nowrap;
+}
+
+.table td {
+    height: 44px;
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--border);
+    color: var(--text-1);
+    vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.table tbody tr:hover td {
+    background: var(--s2);
+}
+
+.table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.table__sym {
+    font-weight: 500;
+}
+
+.table__sub {
+    display: block;
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+    color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   7. Tabs
+   -------------------------------------------------------------------------- */
+.tabs {
+    display: flex;
+    gap: var(--sp-5);
+    border-bottom: 1px solid var(--border);
+}
+
+.tab {
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    font-size: var(--fs-13);
+    line-height: 1;
+    font-weight: 500;
+    color: var(--text-3);
+    transition: color var(--ease), border-color var(--ease);
+}
+
+.tab:hover {
+    color: var(--text-1);
+}
+
+.tab.is-active,
+.tab[aria-selected="true"] {
+    color: var(--text-1);
+    border-bottom-color: var(--ink);
+}
+
+/* --------------------------------------------------------------------------
+   8. Segmented control
+   -------------------------------------------------------------------------- */
+.seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    background: var(--s2);
+    border-radius: var(--r-md);
+}
+
+.seg__item {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 var(--sp-3);
+    border-radius: var(--r-sm);
+    font-size: var(--fs-12);
+    line-height: 1;
+    font-weight: 500;
+    color: var(--text-3);
+    transition: background var(--ease), color var(--ease);
+}
+
+.seg__item:hover {
+    color: var(--text-1);
+}
+
+.seg__item.is-active,
+.seg__item[aria-selected="true"] {
+    background: var(--s1);
+    color: var(--text-1);
+    box-shadow: var(--shadow-1);
+}
+
+/* --------------------------------------------------------------------------
+   9. Modal
+   -------------------------------------------------------------------------- */
+.modal {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: grid;
+    place-items: center;
+    padding: var(--sp-5);
+    background: var(--backdrop);
+}
+
+.modal[hidden] {
+    display: none;
+}
+
+.modal__panel {
+    width: 100%;
+    max-width: 560px;
+    max-height: calc(100vh - var(--sp-8));
+    overflow: auto;
+    background: var(--s3);
+    border-radius: var(--r-xl);
+    box-shadow: var(--shadow-2);
+}
+
+.modal__head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-5) var(--sp-5) 0;
+}
+
+.modal__title {
+    font-size: var(--fs-16);
+    line-height: var(--lh-16);
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.modal__body {
+    padding: var(--sp-4) var(--sp-5);
+    font-size: var(--fs-14);
+    line-height: var(--lh-14);
+    color: var(--text-2);
+}
+
+.modal__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-5) var(--sp-5);
+}
+
+/* --------------------------------------------------------------------------
+   10. Dropdown menu
+   -------------------------------------------------------------------------- */
+.menu {
+    min-width: 180px;
+    padding: var(--sp-1);
+    background: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-2);
+}
+
+.menu__item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: 32px;
+    padding: 0 var(--sp-3);
+    border-radius: var(--r-sm);
+    font-size: var(--fs-13);
+    line-height: 1;
+    color: var(--text-1);
+    white-space: nowrap;
+}
+
+.menu__item:hover {
+    background: var(--s2);
+}
+
+.menu__item--danger {
+    color: var(--neg);
+}
+
+.menu__sep {
+    height: 1px;
+    margin: var(--sp-1) 0;
+    background: var(--border);
+}
+
+/* --------------------------------------------------------------------------
+   11. Toast
+   -------------------------------------------------------------------------- */
+.toast {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 260px;
+    padding: var(--sp-3) var(--sp-4);
+    background: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-2);
+    font-size: var(--fs-13);
+    line-height: var(--lh-13);
+    color: var(--text-1);
+}
+
+.toast__dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: var(--r-full);
+    background: var(--pos);
+}
+
+.toast__dot--neg  { background: var(--neg); }
+.toast__dot--warn { background: var(--warn); }
+
+/* --------------------------------------------------------------------------
+   12. Empty state
+   -------------------------------------------------------------------------- */
+.empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-8) var(--sp-5);
+    text-align: center;
+}
+
+.empty__icon {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-md);
+    background: var(--s2);
+    color: var(--text-3);
+}
+
+.empty__icon svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.empty__title {
+    font-size: var(--fs-14);
+    line-height: var(--lh-14);
+    font-weight: 500;
+    color: var(--text-1);
+}
+
+.empty__text {
+    max-width: 40ch;
+    font-size: var(--fs-13);
+    line-height: var(--lh-13);
+    color: var(--text-3);
+}
+
+/* --------------------------------------------------------------------------
+   13. Page header
+   -------------------------------------------------------------------------- */
+.page-head {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--sp-4);
+    margin-bottom: var(--sp-6);
+}
+
+.page-head__title {
+    font-size: var(--fs-26);
+    line-height: var(--lh-26);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text-1);
+}
+
+.page-head__sub {
+    margin-top: var(--sp-1);
+    font-size: var(--fs-13);
+    line-height: var(--lh-13);
+    color: var(--text-3);
+}
+
+.page-head__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-left: auto;
+}
+
+/* --------------------------------------------------------------------------
+   14. Micro-details — one per card, max 40px tall
+   -------------------------------------------------------------------------- */
+.spark {
+    width: 96px;
+    height: 32px;
+}
+
+.spark path {
+    fill: none;
+    stroke: var(--data-1);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.dots {
+    display: grid;
+    grid-template-columns: repeat(10, 4px);
+    gap: 3px;
+}
+
+.dots i {
+    width: 4px;
+    height: 4px;
+    border-radius: 1px;
+    background: var(--border-strong);
+}
+
+.dots i.on {
+    background: var(--data-1);
+}
+
+/* Allocation bar. Segment classes are prefixed b- so they can never collide
+   with a card or state class of the same name. */
+.bar {
+    display: flex;
+    gap: 2px;
+    height: 6px;
+    border-radius: var(--r-full);
+    overflow: hidden;
+}
+
+.bar i {
+    display: block;
+    height: 100%;
+    border-radius: var(--r-full);
+}
+
+.bar .b-pos  { background: var(--pos); }
+.bar .b-neg  { background: var(--neg); }
+.bar .b-warn { background: var(--warn); }
+.bar .b-mute { background: var(--border-strong); }
+.bar .b-data { background: var(--data-1); }
+
+/* --------------------------------------------------------------------------
+   15. Utilities
+   -------------------------------------------------------------------------- */
+/* Prefixed t- on purpose: a bare .pos / .neg collides with card and state
+   classes of the same name, which is how the v12 bar segments went invisible. */
+.t-muted  { color: var(--text-3); }
+.t-strong { color: var(--text-1); }
+.t-pos    { color: var(--pos); }
+.t-neg    { color: var(--neg); }
+.t-warn   { color: var(--warn); }
+.mono     { font-family: var(--font-mono); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --------------------------------------------------------------------------
+   16. Shell chrome — market pill, auto-trade, notifications, notices, toasts
+   These live in base.html, so they are shared by every page.
+   -------------------------------------------------------------------------- */
+.market-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: 28px;
+    padding: 0 var(--sp-3);
+    background: var(--s2);
+    border-radius: var(--r-full);
+    font-size: var(--fs-12);
+    line-height: 1;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+.market-badge__dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--r-full);
+    background: var(--text-3);
+}
+
+.market-badge__dot[data-state="open"] {
+    background: var(--pos);
+    box-shadow: 0 0 0 3px var(--pos-soft);
+}
+
+.market-badge__state {
+    font-weight: 500;
+    color: var(--text-1);
+}
+
+.market-badge__sep {
+    width: 1px;
+    height: 12px;
+    background: var(--border-strong);
+}
+
+.market-badge__clock {
+    font-family: var(--font-mono);
+    font-size: var(--fs-11);
+    color: var(--text-3);
+}
+
+.autotrade {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    height: 28px;
+    padding: 0 var(--sp-1) 0 var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-full);
+    font-size: var(--fs-12);
+    line-height: 1;
+    color: var(--text-2);
+    white-space: nowrap;
+}
+
+.autotrade__pulse {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--r-full);
+    background: var(--pos);
+    animation: autotrade-pulse 2s ease-in-out infinite;
+}
+
+@keyframes autotrade-pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: .35; }
+}
+
+.autotrade__label {
+    font-weight: 500;
+    color: var(--text-1);
+}
+
+.autotrade__count {
+    font-family: var(--font-mono);
+    font-size: var(--fs-11);
+    color: var(--text-3);
+    min-width: 34px;
+    text-align: right;
+}
+
+/* Notification bell badge — a count, not a pill. */
+.notif-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-full);
+    background: var(--neg);
+    color: var(--s1);
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 700;
+}
+
+.notif-menu {
+    width: 360px;
+    max-width: calc(100vw - var(--sp-6));
+    padding: 0;
+    overflow: hidden;
+}
+
+.notif-menu__head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--border);
+    background: var(--s2);
+}
+
+.notif-menu__title {
+    flex: 1;
+    font-size: var(--fs-13);
+    line-height: var(--lh-13);
+    font-weight: 500;
+    color: var(--text-1);
+}
+
+.notif-menu__list {
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.notif-menu__foot {
+    padding: var(--sp-2) var(--sp-4);
+    border-top: 1px solid var(--border);
+    background: var(--s2);
+    font-size: var(--fs-11);
+    line-height: var(--lh-11);
+    color: var(--text-3);
+    text-align: center;
+}
+
+/* Inline page notice — replaces Bootstrap .alert. */
+.notice {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    margin-bottom: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--s1);
+    font-size: var(--fs-13);
+    line-height: var(--lh-13);
+    color: var(--text-2);
+}
+
+.notice svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.notice strong {
+    color: var(--text-1);
+    font-weight: 500;
+}
+
+.notice--warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.notice--pos  { background: var(--pos-soft);  border-color: var(--pos);  color: var(--pos); }
+.notice--neg  { background: var(--neg-soft);  border-color: var(--neg);  color: var(--neg); }
+.notice--info { background: var(--s2); }
+
+.notice--warn strong,
+.notice--pos strong,
+.notice--neg strong {
+    color: inherit;
+}
+
+/* Toast stack — bottom right, above everything. */
+.toast-stack {
+    position: fixed;
+    right: var(--sp-5);
+    bottom: var(--sp-5);
+    z-index: var(--z-toast);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    pointer-events: none;
+}
+
+.toast-stack .toast {
+    pointer-events: auto;
+}
+
+.toast__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.toast[data-tone="neg"] .toast__dot { background: var(--neg); }
+.toast[data-tone="warn"] .toast__dot { background: var(--warn); }
+
+.trade-toast-stack {
+    position: fixed;
+    right: var(--sp-5);
+    bottom: var(--sp-5);
+    z-index: calc(var(--z-toast) + 1);
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--sp-2);
+    width: min(360px, calc(100vw - var(--sp-6)));
+    pointer-events: none;
+}

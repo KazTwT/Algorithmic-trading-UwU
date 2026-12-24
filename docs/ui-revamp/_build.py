@@ -183,12 +183,13 @@ def statusbar(left, right):
 
 HALT_MODAL = '''<div class="modal" id="halt-modal" role="dialog" aria-modal="true" aria-labelledby="halt-t" hidden>
   <div class="sheet">
-    <h2 id="halt-t">Halt all trading?</h2>
-    <p class="m-sub">Every account stops evaluating at the close. Open positions are
-      left untouched — nothing is sold. You can resume from Settings.</p>
+    <h2 id="halt-t">Halt Core?</h2>
+    <p class="m-sub">Core stops evaluating at the close. Open positions are left
+      untouched — nothing is sold. Other accounts are unaffected. You can resume
+      from Settings.</p>
     <div class="m-foot">
       <button class="btn btn-ghost" data-close>Cancel</button>
-      <button class="btn btn-danger">Halt 3 accounts</button>
+      <button class="btn btn-danger">Halt Core</button>
     </div>
   </div>
 </div>'''
@@ -281,7 +282,7 @@ def p_desk():
     <section class="panel hero span8">
       <div class="hero-top">
         <div>
-          <div class="lbl">Equity · all accounts</div>
+          <div class="lbl">Equity · Core</div>
           <div class="eq-num">$212,823.66</div>
           <div class="eq-row">
             <span class="delta up">
@@ -334,7 +335,7 @@ def p_desk():
           <circle class="trk" cx="17" cy="17" r="14"/>
           <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="43.19 87.96"/>
         </svg>
-        <div class="txt"><b>49.1%</b>of total equity · 1.00× gross</div>
+        <div class="txt"><b>49.1%</b>of the book · 1.00× gross</div>
       </div>
 
       <button class="sell">Sell TQQQ</button>
@@ -454,13 +455,12 @@ def p_desk():
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
             <thead><tr>
-              <th>Symbol</th><th>Account</th><th>Side</th><th class="num">Qty</th>
+              <th>Symbol</th><th>Side</th><th class="num">Qty</th>
               <th class="num">Limit</th><th class="num">Est. value</th><th>Status</th><th></th>
             </tr></thead>
             <tbody>
               <tr>
                 <td>''' + tk_cell("TQQQ", "3× QQQ · ProShares") + '''</td>
-                <td>Core</td>
                 <td><span class="badge badge-pos badge-dot">Buy</span></td>
                 <td class="num">412</td>
                 <td class="num">$56.68</td>
@@ -470,8 +470,7 @@ def p_desk():
               </tr>
               <tr>
                 <td>''' + tk_cell("QLD", "2× QQQ · ProShares") + '''</td>
-                <td>Hedge</td>
-                <td><span class="badge badge-neg badge-dot">Sell</span></td>
+                <td><span class="badge badge-pos badge-dot">Buy</span></td>
                 <td class="num">180</td>
                 <td class="num">$104.20</td>
                 <td class="num strong">$18,756.00</td>
@@ -512,7 +511,7 @@ window.__redrawChart = ec.redraw;
 </script>
 '''
     return page("desk", "Desk", "desk", body, script,
-                sb_left='Last sync <b>14:32 ET</b><span class="mid"> · <b>3</b> accounts · <b>5</b> positions · gross <b>1.48×</b> · <span class="dot"></span>paper · v10.1</span>',
+                sb_left='Last sync <b>14:32 ET</b><span class="mid"> · <b>1</b> position · gross <b>1.00×</b> · <span class="dot"></span>paper · v10.1</span>',
                 sb_right='Next evaluation <b>16:05 ET</b>')
 
 
@@ -574,36 +573,21 @@ def p_accounts():
       <div class="card-body">
         <div class="card-head">
           <div>
-            <div class="card-title">Run history</div>
-            <div class="card-sub">Every evaluation, newest first</div>
+            <div class="card-title">Isolation</div>
+            <div class="card-sub">What “separate” actually means</div>
           </div>
-          <span class="chip">last 24h</span>
         </div>
-        <div class="tbl-wrap" style="margin-top:14px">
-          <table class="tbl">
-            <thead><tr>
-              <th>Account</th><th>Started</th><th class="num">Duration</th>
-              <th>Outcome</th><th class="num">Orders</th><th>Status</th>
-            </tr></thead>
-            <tbody>
-              <tr><td class="strong">Core</td><td>14:32:04</td><td class="num">1.8s</td>
-                <td>Held Calm</td><td class="num">0</td><td><span class="badge badge-pos badge-dot">Ok</span></td></tr>
-              <tr><td class="strong">Momentum</td><td>14:32:06</td><td class="num">4.2s</td>
-                <td>Rebalanced 4 names</td><td class="num">8</td><td><span class="badge badge-pos badge-dot">Ok</span></td></tr>
-              <tr><td class="strong">Hedge</td><td>14:32:11</td><td class="num">0.9s</td>
-                <td>Held Risk off</td><td class="num">0</td><td><span class="badge badge-pos badge-dot">Ok</span></td></tr>
-              <tr><td class="strong">Core</td><td>09:30:02</td><td class="num">2.1s</td>
-                <td>Filled 2 orders</td><td class="num">2</td><td><span class="badge badge-pos badge-dot">Ok</span></td></tr>
-              <tr><td class="strong">Momentum</td><td>09:30:05</td><td class="num">3.7s</td>
-                <td>Filled 8 orders</td><td class="num">8</td><td><span class="badge badge-warn badge-dot">Slippage</span></td></tr>
-            </tbody>
-          </table>
+        <div class="iso">
+          <div><div class="k">Capital</div><div class="v">Each account funds its own positions. Nothing is pooled, so one account cannot draw on another's cash.</div></div>
+          <div><div class="k">Strategy</div><div class="v">Its own model, its own parameters, its own regime state. Two accounts can hold opposite views on the same symbol.</div></div>
+          <div><div class="k">Orders</div><div class="v">Fills land in the account that placed them. There is no netting across accounts and no shared position.</div></div>
+          <div><div class="k">Reporting</div><div class="v">Every figure on every page is one account's own record. There is no combined total anywhere in the app.</div></div>
         </div>
       </div>
     </section>
 '''
     return page("accounts", "Accounts", "accounts", body,
-                sb_left='<b>3</b> accounts · <b>5</b> positions · gross <b>1.48×</b> · <span class="dot"></span>paper · v10.1',
+                sb_left='<span class="dot"></span>paper · v10.1',
                 sb_right='Last run <b>14:32 ET</b>')
 
 

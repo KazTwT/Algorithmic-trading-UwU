@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantTrader — design system v1</title>
+<!--
+  Component gallery for docs/design-system.md.
+  Dev artifact: it links the real stylesheets by relative path so it renders
+  from file:// or any static server rooted at the repo. It is NOT served at
+  /ui/ — that mount is the v12 mockup.
+  Colour literals appear only in §1, where documenting the palette is the point.
+-->
+<link rel="stylesheet" href="../../trading/static/trading/css/tokens.css">
+<link rel="stylesheet" href="../../trading/static/trading/css/base.css">
+<link rel="stylesheet" href="../../trading/static/trading/css/components.css">
+<style>
+  /* Gallery-only chrome. Nothing here belongs in the design system. */
+  .g-sec { margin-bottom: var(--sp-8); }
+  .g-sec > h2 { margin-bottom: var(--sp-1); }
+  .g-sec > .g-note { margin-bottom: var(--sp-5); font-size: var(--fs-13); color: var(--text-3); }
+  .g-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+  .g-sw { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+  .g-sw__chip { height: 56px; }
+  .g-sw__meta { padding: var(--sp-2) var(--sp-3); font-size: var(--fs-11); line-height: 14px; }
+  .g-sw__name { font-weight: 500; color: var(--text-1); }
+  .g-sw__hex { color: var(--text-3); font-family: var(--font-mono); }
+  .g-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-5); }
+  .g-pair > div > h3 { margin-bottom: var(--sp-3); font-size: var(--fs-12); color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; }
+  .g-type { display: flex; align-items: baseline; gap: var(--sp-5); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+  .g-type__tag { flex: none; width: 96px; font-size: var(--fs-11); color: var(--text-3); font-family: var(--font-mono); }
+  .g-sp { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) 0; }
+  .g-sp__bar { height: 12px; background: var(--data-1); border-radius: 2px; }
+  .g-sp__tag { width: 72px; font-size: var(--fs-11); color: var(--text-3); font-family: var(--font-mono); }
+  .g-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+  .g-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+  .g-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4); }
+  .g-desk { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--sp-4); }
+  .g-desk > .span3 { grid-column: span 3; }
+  .g-desk > .span4 { grid-column: span 4; }
+  .g-desk > .span6 { grid-column: span 6; }
+  .g-desk > .span8 { grid-column: span 8; }
+  /* the 48px specimen is the only thing that cannot wrap at 420 — scale it down
+     rather than let the page scroll sideways. */
+  :root { --spec-48: var(--fs-48); }
+  .g-modal-demo { position: relative; height: 260px; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--s0); }
+  .g-modal-demo .modal { position: absolute; }
+  .g-toast-demo { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; }
+  @media (max-width: 900px) { .g-pair, .g-grid2, .g-grid3 { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .g-desk { grid-template-columns: 1fr; } .g-desk > * { grid-column: auto; } }
+  @media (max-width: 520px) { :root { --spec-48: var(--fs-26); } }
+</style>
+</head>
+<body>
+
+<aside class="rail" aria-label="Primary">
+  <div class="rail__logo">
+    <span class="rail__mark">Q</span>
+    <span class="rail__label">QuantTrader</span>
+  </div>
+  <nav class="rail__nav">
+    <a class="rail__item is-active" href="#">
+      <span class="rail__icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span>
+      <span class="rail__label">Dashboard</span>
+    </a>
+    <a class="rail__item" href="#">
+      <span class="rail__icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 5-7 4 4"/></svg></span>
+      <span class="rail__label">Signals</span>
+    </a>
+    <a class="rail__item" href="#">
+      <span class="rail__icon"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/></svg></span>
+      <span class="rail__label">Portfolios</span>
+    </a>
+    <a class="rail__item" href="#">
+      <span class="rail__icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 010 18M12 3a15 15 0 000 18"/></svg></span>
+      <span class="rail__label">Universe</span>
+    </a>
+    <a class="rail__item" href="#">
+      <span class="rail__icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v.01M11 12h1v4h1"/></svg></span>
+      <span class="rail__label">How It Works</span>
+    </a>
+    <a class="rail__item" href="#">
+      <span class="rail__icon"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/></svg></span>
+      <span class="rail__label">Simulator</span>
+    </a>
+  </nav>
+  <div class="rail__foot">
+    <a class="rail__item" href="#">
+      <span class="rail__icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></span>
+      <span class="rail__label">Settings</span>
+    </a>
+  </div>
+</aside>
+
+<div class="shell">
+  <header class="topbar">
+    <span class="topbar__title">Design system v1</span>
+    <span class="topbar__spacer"></span>
+    <div class="topbar__group">
+      <span class="badge badge--pos">Live</span>
+      <button class="btn btn--secondary btn--sm" id="themeBtn" type="button">Dark</button>
+    </div>
+  </header>
+
+  <main class="content">
+
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Design system v1</h1>
+        <p class="page-head__sub">Every token and component in docs/design-system.md, rendered from the real stylesheets.</p>
+      </div>
+      <div class="page-head__actions">
+        <button class="btn btn--ghost btn--icon" type="button" aria-label="More">
+          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+        </button>
+        <button class="btn btn--secondary" type="button">Export</button>
+        <button class="btn btn--primary" type="button">New portfolio</button>
+      </div>
+    </div>
+
+    <!-- ============================ 1. COLOUR ============================ -->
+    <section class="g-sec">
+      <h2>1 · Colour</h2>
+      <p class="g-note">Both palettes side by side. Ratios are WCAG 2.1 against the surface named in the label.</p>
+
+      <div class="g-pair">
+        <div>
+          <h3>Light</h3>
+          <div class="g-swatches">
+            <div class="g-sw"><div class="g-sw__chip" style="background:#F2F4F7"></div><div class="g-sw__meta"><div class="g-sw__name">s0 · page</div><div class="g-sw__hex">#F2F4F7</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#FFFFFF"></div><div class="g-sw__meta"><div class="g-sw__name">s1 · card</div><div class="g-sw__hex">#FFFFFF</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#F1F3F6"></div><div class="g-sw__meta"><div class="g-sw__name">s2 · hover</div><div class="g-sw__hex">#F1F3F6</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#0E0F12"></div><div class="g-sw__meta"><div class="g-sw__name">ink · accent</div><div class="g-sw__hex">#0E0F12</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#DFE3E8"></div><div class="g-sw__meta"><div class="g-sw__name">border</div><div class="g-sw__hex">#DFE3E8</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#0E0F12"></div><div class="g-sw__meta"><div class="g-sw__name">text-1 · 19.17</div><div class="g-sw__hex">#0E0F12</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#475467"></div><div class="g-sw__meta"><div class="g-sw__name">text-2 · 7.69</div><div class="g-sw__hex">#475467</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#5C6675"></div><div class="g-sw__meta"><div class="g-sw__name">text-3 · 5.81</div><div class="g-sw__hex">#5C6675</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#067647"></div><div class="g-sw__meta"><div class="g-sw__name">pos · 5.69</div><div class="g-sw__hex">#067647</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#B42318"></div><div class="g-sw__meta"><div class="g-sw__name">neg · 6.57</div><div class="g-sw__hex">#B42318</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#B54708"></div><div class="g-sw__meta"><div class="g-sw__name">warn · 5.43</div><div class="g-sw__hex">#B54708</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#2563EB"></div><div class="g-sw__meta"><div class="g-sw__name">data-1 · 5.17</div><div class="g-sw__hex">#2563EB</div></div></div>
+          </div>
+        </div>
+        <div>
+          <h3>Dark</h3>
+          <div class="g-swatches">
+            <div class="g-sw"><div class="g-sw__chip" style="background:#0C0D10"></div><div class="g-sw__meta"><div class="g-sw__name">s0 · page</div><div class="g-sw__hex">#0C0D10</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#16181D"></div><div class="g-sw__meta"><div class="g-sw__name">s1 · card</div><div class="g-sw__hex">#16181D</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#1E2127"></div><div class="g-sw__meta"><div class="g-sw__name">s2 · hover</div><div class="g-sw__hex">#1E2127</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#F0F2F5"></div><div class="g-sw__meta"><div class="g-sw__name">ink · accent</div><div class="g-sw__hex">#F0F2F5</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#2C313A"></div><div class="g-sw__meta"><div class="g-sw__name">border</div><div class="g-sw__hex">#2C313A</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#F0F2F5"></div><div class="g-sw__meta"><div class="g-sw__name">text-1 · 15.83</div><div class="g-sw__hex">#F0F2F5</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#A6ADB8"></div><div class="g-sw__meta"><div class="g-sw__name">text-2 · 7.86</div><div class="g-sw__hex">#A6ADB8</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#8A919D"></div><div class="g-sw__meta"><div class="g-sw__name">text-3 · 5.60</div><div class="g-sw__hex">#8A919D</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#3DD68C"></div><div class="g-sw__meta"><div class="g-sw__name">pos · 9.47</div><div class="g-sw__hex">#3DD68C</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#FF6B6B"></div><div class="g-sw__meta"><div class="g-sw__name">neg · 6.40</div><div class="g-sw__hex">#FF6B6B</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#F5A524"></div><div class="g-sw__meta"><div class="g-sw__name">warn · 8.70</div><div class="g-sw__hex">#F5A524</div></div></div>
+            <div class="g-sw"><div class="g-sw__chip" style="background:#60A5FA"></div><div class="g-sw__meta"><div class="g-sw__name">data-1 · 6.99</div><div class="g-sw__hex">#60A5FA</div></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================== 2. TYPOGRAPHY ========================= -->
+    <section class="g-sec">
+      <h2>2 · Typography</h2>
+      <p class="g-note">Satoshi 400 / 500 / 700. Nine sizes. All numbers tabular.</p>
+      <div class="g-type"><span class="g-type__tag">48 / 700</span><span style="font-size:var(--spec-48);line-height:var(--lh-48);font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums">$212,823.66</span></div>
+      <div class="g-type"><span class="g-type__tag">34 / 700</span><span style="font-size:var(--fs-34);line-height:var(--lh-34);font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums">+6.41%</span></div>
+      <div class="g-type"><span class="g-type__tag">26 / 700</span><span style="font-size:var(--fs-26);line-height:var(--lh-26);font-weight:700;letter-spacing:-.01em">Portfolio detail</span></div>
+      <div class="g-type"><span class="g-type__tag">20 / 500</span><span style="font-size:var(--fs-20);line-height:var(--lh-20);font-weight:500;letter-spacing:-.01em">Open positions</span></div>
+      <div class="g-type"><span class="g-type__tag">16 / 500</span><span style="font-size:var(--fs-16);line-height:var(--lh-16);font-weight:500">Account equity</span></div>
+      <div class="g-type"><span class="g-type__tag">14 / 400</span><span style="font-size:var(--fs-14);line-height:var(--lh-14)">Body copy sits at 14px and never drops below 13px.</span></div>
+      <div class="g-type"><span class="g-type__tag">13 / 400</span><span style="font-size:var(--fs-13);line-height:var(--lh-13)">Dense table cells and secondary body text.</span></div>
+      <div class="g-type"><span class="g-type__tag">12 / 500</span><span style="font-size:var(--fs-12);line-height:var(--lh-12);font-weight:500">Meta, captions, table headers</span></div>
+      <div class="g-type"><span class="g-type__tag">11 / 500</span><span style="font-size:var(--fs-11);line-height:var(--lh-11);font-weight:500;letter-spacing:.06em;text-transform:uppercase">Micro label</span></div>
+    </section>
+
+    <!-- ============================ 3. SPACING ========================== -->
+    <section class="g-sec">
+      <h2>3 · Spacing</h2>
+      <p class="g-note">Eight values. Nothing off-scale.</p>
+      <div class="g-sp"><span class="g-sp__tag">sp-1 · 4</span><span class="g-sp__bar" style="width:4px"></span></div>
+      <div class="g-sp"><span class="g-sp__tag">sp-2 · 8</span><span class="g-sp__bar" style="width:8px"></span></div>
+      <div class="g-sp"><span class="g-sp__tag">sp-3 · 12</span><span class="g-sp__bar" style="width:12px"></span></div>
+      <div class="g-sp"><span class="g-sp__tag">sp-4 · 16</span><span class="g-sp__bar" style="width:16px"></span></div>
+      <div class="g-sp"><span class="g-sp__tag">sp-5 · 24</span><span class="g-sp__bar" style="width:24px"></span></div>
+      <div class="g-sp"><span class="g-sp__tag">sp-6 · 32</span><span class="g-sp__bar" style="width:32px"></span></div>
+      <div class="g-sp"><span class="g-sp__tag">sp-7 · 48</span><span class="g-sp__bar" style="width:48px"></span></div>
+      <div class="g-sp"><span class="g-sp__tag">sp-8 · 64</span><span class="g-sp__bar" style="width:64px"></span></div>
+    </section>
+
+    <!-- ============================ 4. BUTTONS ========================== -->
+    <section class="g-sec">
+      <h2>4 · Buttons</h2>
+      <p class="g-note">32px tall, 10px radius, 13px/500. Primary is ink, never a hue.</p>
+      <div class="g-row" style="margin-bottom:var(--sp-4)">
+        <button class="btn btn--primary" type="button">New portfolio</button>
+        <button class="btn btn--secondary" type="button">Export</button>
+        <button class="btn btn--ghost" type="button">Cancel</button>
+        <button class="btn btn--danger" type="button">Delete</button>
+        <button class="btn btn--primary" type="button" disabled>Disabled</button>
+      </div>
+      <div class="g-row">
+        <button class="btn btn--secondary btn--sm" type="button">Small</button>
+        <button class="btn btn--secondary btn--icon" type="button" aria-label="Refresh">
+          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/></svg>
+        </button>
+        <button class="btn btn--primary" type="button">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          With icon
+        </button>
+      </div>
+    </section>
+
+    <!-- ============================= 5. FIELDS ========================== -->
+    <section class="g-sec">
+      <h2>5 · Fields</h2>
+      <p class="g-note">32px tall, 6px radius, focus ring is ink at 12%.</p>
+      <div class="g-grid3">
+        <div class="field">
+          <label class="field__label" for="f1">Portfolio name</label>
+          <input class="input" id="f1" value="Momentum Core">
+          <span class="field__hint">Shown in the rail and on the dashboard.</span>
+        </div>
+        <div class="field">
+          <label class="field__label" for="f2">Rebalance cadence</label>
+          <select class="input" id="f2">
+            <option>Every 7 sessions</option>
+            <option>Every 14 sessions</option>
+            <option>Monthly</option>
+          </select>
+          <span class="field__hint">7 sessions is the shipped default.</span>
+        </div>
+        <div class="field">
+          <label class="field__label" for="f3">Max gross exposure</label>
+          <input class="input input--invalid" id="f3" value="4.20">
+          <span class="field__error">Above the 3.50× ceiling.</span>
+        </div>
+      </div>
+      <div class="field" style="margin-top:var(--sp-4);max-width:560px">
+        <label class="field__label" for="f4">Notes</label>
+        <textarea class="input" id="f4" rows="3">Four-cap book: SPY 0.95, QQQ 1.25, HYG 0.75, IWM 0.50.</textarea>
+      </div>
+    </section>
+
+    <!-- ============================== 6. CARDS ========================== -->
+    <section class="g-sec">
+      <h2>6 · Cards</h2>
+
+      <p class="g-note">Three tiers. White carries most of the screen. Ink is for the card that owns a second number. Hero is the one focal card.</p>
+
+      <div class="g-grid3" style="margin-bottom:var(--sp-6)">
+        <div class="card">
+          <div class="card__body">
+            <div class="stat">
+              <div class="stat__head"><span class="stat__k">.card</span></div>
+              <div class="stat__row"><span class="stat__v">Default</span></div>
+              <div class="stat__foot"><span class="stat__s">Every card, unless it earns a darker one.</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card card--ink">
+          <div class="card__body">
+            <div class="stat">
+              <div class="stat__head"><span class="stat__k">.card--ink</span></div>
+              <div class="stat__row"><span class="stat__v">Secondary</span></div>
+              <div class="stat__foot"><span class="stat__s">One step off the hero, so two dark cards read as a hierarchy.</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card card--hero">
+          <div class="card__body">
+            <div class="stat">
+              <div class="stat__head"><span class="stat__k">.card--hero</span></div>
+              <div class="stat__row"><span class="stat__v">Focal</span></div>
+              <div class="stat__foot"><span class="stat__s">One per view. Never beside another dark card.</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="g-note">In practice: two dark cards, never adjacent, never the same size. The equity number is the focal card; the chart is the secondary one.</p>
+
+      <div class="g-desk">
+        <div class="card card--hero span6">
+          <div class="card__head">
+            <span class="card__title">Account equity</span>
+            <span class="card__spacer"></span>
+            <span class="card__meta">Today, 09:41</span>
+            <button class="btn btn--ghost btn--icon" type="button" aria-label="More">
+              <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+            </button>
+          </div>
+          <div class="card__body">
+            <div class="stat__row" style="margin-bottom:var(--sp-2)">
+              <span class="stat__v stat__v--lg">$212,823.66</span>
+              <span class="badge badge--pos">+$12,823.66</span>
+            </div>
+            <p class="stat__s">+$1,542.26 today · 4 positions · 1.48× gross</p>
+          </div>
+        </div>
+
+        <div class="card span3">
+          <div class="card__body">
+            <div class="stat">
+              <div class="stat__head">
+                <span class="stat__icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 5-7 4 4"/></svg></span>
+                <span class="stat__k">Annualised</span>
+              </div>
+              <div class="stat__row">
+                <span class="stat__v">74.95%</span>
+                <span class="badge badge--pos">+6.41%</span>
+              </div>
+              <div class="stat__foot">
+                <span class="stat__s">Live · since 13 Nov</span>
+                <svg class="spark" viewBox="0 0 96 32" aria-hidden="true"><path d="M2 26 L14 22 L26 24 L38 16 L50 18 L62 10 L74 12 L94 4"/></svg>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card span3">
+          <div class="card__body">
+            <div class="stat">
+              <div class="stat__head">
+                <span class="stat__icon"><svg viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8"/></svg></span>
+                <span class="stat__k">Max drawdown</span>
+              </div>
+              <div class="stat__row">
+                <span class="stat__v">−1.80%</span>
+                <span class="badge badge--neg">−0.42%</span>
+              </div>
+              <div class="stat__foot">
+                <span class="stat__s">Live · since 13 Nov</span>
+                <div class="dots" aria-hidden="true">
+                  <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i>
+                  <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i>
+                  <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card--ink span8">
+          <div class="card__head">
+            <span class="card__title">Equity curve</span>
+            <span class="card__spacer"></span>
+            <div class="seg">
+              <button class="seg__item" type="button">1M</button>
+              <button class="seg__item is-active" type="button">6M</button>
+              <button class="seg__item" type="button">1Y</button>
+            </div>
+          </div>
+          <div class="card__body">
+            <svg viewBox="0 0 400 120" style="width:100%;height:120px" aria-hidden="true">
+              <path d="M0 100 L40 92 L80 96 L120 74 L160 80 L200 58 L240 62 L280 40 L320 46 L360 22 L400 12"
+                    fill="none" stroke="var(--hero-fg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+
+        <div class="card span4">
+          <div class="card__head">
+            <span class="card__title">Gross exposure</span>
+            <span class="card__spacer"></span>
+            <span class="card__meta">3.50× cap</span>
+          </div>
+          <div class="card__body">
+            <div class="stat__row" style="margin-bottom:var(--sp-3)">
+              <span class="stat__v">1.48×</span>
+              <span class="badge badge--neutral">42% of cap</span>
+            </div>
+            <div class="bar" aria-hidden="true">
+              <i class="b-data" style="width:42%"></i>
+              <i class="b-mute" style="width:58%"></i>
+            </div>
+            <p class="stat__s" style="margin-top:var(--sp-3)">Average gross, not the ceiling. The regime vote spends most of its time below it.</p>
+          </div>
+        </div>
+      </div>
+    
+    <section class="g-sec">
+      <h2>7 · Table</h2>
+      <p class="g-note">Row dividers only. Eight columns maximum. Numbers right-aligned and tabular.</p>
+      <div class="card">
+        <div class="card__head">
+          <span class="card__title">Open positions</span>
+          <span class="card__spacer"></span>
+          <span class="card__meta">4 of 4</span>
+        </div>
+        <div class="card__body card__body--flush">
+          <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Sleeve</th>
+                <th class="num">Weight</th>
+                <th class="num">Entry</th>
+                <th class="num">Last</th>
+                <th class="num">P&amp;L</th>
+                <th class="num">Day</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="table__sym">SPY</td>
+                <td class="t-muted">Broad market</td>
+                <td class="num">0.95×</td>
+                <td class="num">$612.40</td>
+                <td class="num">$648.12</td>
+                <td class="num t-pos">+$4,812.60</td>
+                <td class="num t-pos">+0.84%</td>
+              </tr>
+              <tr>
+                <td class="table__sym">QQQ</td>
+                <td class="t-muted">Growth</td>
+                <td class="num">1.25×</td>
+                <td class="num">$521.18</td>
+                <td class="num">$548.90</td>
+                <td class="num t-pos">+$6,204.15</td>
+                <td class="num t-pos">+1.12%</td>
+              </tr>
+              <tr>
+                <td class="table__sym">HYG</td>
+                <td class="t-muted">Credit</td>
+                <td class="num">0.75×</td>
+                <td class="num">$79.62</td>
+                <td class="num">$79.04</td>
+                <td class="num t-neg">−$1,046.30</td>
+                <td class="num t-neg">−0.21%</td>
+              </tr>
+              <tr>
+                <td class="table__sym">IWM</td>
+                <td class="t-muted">Small cap</td>
+                <td class="num">0.50×</td>
+                <td class="num">$228.75</td>
+                <td class="num">$231.06</td>
+                <td class="num t-pos">+$1,284.90</td>
+                <td class="num t-pos">+0.38%</td>
+              </tr>
+            </tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= 8. BADGES ========================== -->
+    <section class="g-sec">
+      <h2>8 · Badges</h2>
+      <p class="g-note">20px tall, pill, 11px/500. Only deltas and statuses get colour.</p>
+      <div class="g-row">
+        <span class="badge badge--pos">+2.41%</span>
+        <span class="badge badge--neg">−1.80%</span>
+        <span class="badge badge--warn">Stale</span>
+        <span class="badge badge--neutral">3.50× cap</span>
+        <span class="badge badge--outline">Paper</span>
+      </div>
+    </section>
+
+    <!-- ======================= 9. TABS + SEGMENTED ====================== -->
+    <section class="g-sec">
+      <h2>9 · Tabs and segmented</h2>
+      <p class="g-note">Tabs underline in ink. Segmented uses a white pill on an s2 track.</p>
+      <div class="tabs" style="margin-bottom:var(--sp-5)">
+        <a class="tab is-active" href="#">Overview</a>
+        <a class="tab" href="#">Positions</a>
+        <a class="tab" href="#">Trades</a>
+        <a class="tab" href="#">Settings</a>
+      </div>
+      <div class="seg">
+        <button class="seg__item" type="button">1D</button>
+        <button class="seg__item" type="button">1W</button>
+        <button class="seg__item is-active" type="button">1M</button>
+        <button class="seg__item" type="button">1Y</button>
+        <button class="seg__item" type="button">All</button>
+      </div>
+    </section>
+
+    <!-- ===================== 10. MODAL, MENU, TOAST ===================== -->
+    <section class="g-sec">
+      <h2>10 · Overlays</h2>
+      <p class="g-note">One shadow for popovers, one for cards. Backdrop is ink at 55%.</p>
+      <div class="g-grid2">
+        <div class="g-modal-demo">
+          <div class="modal">
+            <div class="modal__panel">
+              <div class="modal__head">
+                <span class="modal__title">Delete portfolio</span>
+                <span class="card__spacer"></span>
+                <button class="btn btn--ghost btn--icon" type="button" aria-label="Close">
+                  <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
+              </div>
+              <div class="modal__body">
+                Momentum Core holds 4 positions worth $212,823.66. Deleting it removes the record and its trade history. This cannot be undone.
+              </div>
+              <div class="modal__foot">
+                <button class="btn btn--secondary" type="button">Cancel</button>
+                <button class="btn btn--danger" type="button">Delete</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="menu" style="position:static">
+            <a class="menu__item" href="#">Edit portfolio</a>
+            <a class="menu__item" href="#">Duplicate</a>
+            <a class="menu__item" href="#">Export trades</a>
+            <div class="menu__sep"></div>
+            <a class="menu__item menu__item--danger" href="#">Delete</a>
+          </div>
+          <div class="g-toast-demo">
+            <div class="toast"><span class="toast__dot"></span>Rebalance queued for 09:35.</div>
+            <div class="toast"><span class="toast__dot toast__dot--warn"></span>Price feed is 4 minutes stale.</div>
+            <div class="toast"><span class="toast__dot toast__dot--neg"></span>Order rejected: above the 3.50× ceiling.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================== 11. EMPTY STATE ======================= -->
+    <section class="g-sec">
+      <h2>11 · Empty state</h2>
+      <p class="g-note">A real sentence and one action. Never "No data".</p>
+      <div class="card">
+        <div class="empty">
+          <span class="empty__icon"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2"/></svg></span>
+          <span class="empty__title">No trades yet</span>
+          <span class="empty__text">This portfolio has not rebalanced since it was created. The first cycle runs at the next session open.</span>
+          <button class="btn btn--secondary btn--sm" type="button">Run a cycle now</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btn = document.getElementById('themeBtn');
+    var saved = localStorage.getItem('ds-theme');
+    if (saved) root.setAttribute('data-theme', saved);
+    function label() {
+      btn.textContent = root.getAttribute('data-theme') === 'dark' ? 'Light' : 'Dark';
+    }
+    btn.addEventListener('click', function () {
+      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('ds-theme', next);
+      label();
+    });
+    label();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,470 @@
+/* ==========================================================================
+   QuantTrader design system — base
+   Reset, fonts, typography, shell, grid. No component styling lives here.
+   Load order: tokens.css -> base.css -> components.css -> app.css
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Fonts — Satoshi, self-hosted. Three weights only.
+   -------------------------------------------------------------------------- */
+@font-face {
+    font-family: "Satoshi";
+    src: url("../fonts/satoshi-400.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Satoshi";
+    src: url("../fonts/satoshi-500.woff2") format("woff2");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Satoshi";
+    src: url("../fonts/satoshi-700.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* --------------------------------------------------------------------------
+   2. Reset
+   -------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+* {
+    margin: 0;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    min-height: 100vh;
+    background: var(--s0);
+    color: var(--text-1);
+    font-family: var(--font-sans);
+    font-size: var(--fs-14);
+    line-height: var(--lh-14);
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+img,
+svg,
+video,
+canvas {
+    display: block;
+    max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+ul,
+ol {
+    list-style: none;
+    padding: 0;
+}
+
+table {
+    border-collapse: collapse;
+    border-spacing: 0;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+}
+
+::selection {
+    background: var(--ink);
+    color: var(--on-ink);
+}
+
+/* --------------------------------------------------------------------------
+   3. Typography
+   -------------------------------------------------------------------------- */
+h1, h2, h3, h4, h5, h6 {
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+}
+
+h1 { font-size: var(--fs-26); line-height: var(--lh-26); }
+h2 { font-size: var(--fs-20); line-height: var(--lh-20); }
+h3 { font-size: var(--fs-16); line-height: var(--lh-16); font-weight: 500; letter-spacing: 0; }
+h4 { font-size: var(--fs-14); line-height: var(--lh-14); font-weight: 500; letter-spacing: 0; }
+h5 { font-size: var(--fs-13); line-height: var(--lh-13); font-weight: 500; letter-spacing: 0; }
+h6 { font-size: var(--fs-12); line-height: var(--lh-12); font-weight: 500; letter-spacing: 0; }
+
+p {
+    font-size: var(--fs-14);
+    line-height: var(--lh-14);
+    color: var(--text-2);
+}
+
+small {
+    font-size: var(--fs-12);
+    line-height: var(--lh-12);
+}
+
+code,
+kbd,
+pre {
+    font-family: var(--font-mono);
+    font-size: var(--fs-12);
+}
+
+/* Every number in a trading UI is tabular. Non-negotiable. */
+.num,
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   4. Shell
+   The rail is fixed and overlays. Content keeps a constant 64px offset, so
+   hovering the rail never shifts the page.
+   -------------------------------------------------------------------------- */
+.shell {
+    margin-left: var(--rail-w);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.rail {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: var(--z-rail);
+    width: var(--rail-w);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-2);
+    background: var(--rail-bg);
+    color: var(--rail-fg);
+    overflow: hidden;
+    transition: width var(--ease-rail);
+}
+
+.rail:hover,
+.rail:focus-within,
+.rail.is-pinned,
+html.rail-pinned .rail {
+    width: var(--rail-w-open);
+    box-shadow: var(--shadow-2);
+}
+
+/* Sub-navigation (portfolios) sits below a hairline and scrolls on its own. */
+.rail__sep {
+    flex: none;
+    height: 1px;
+    margin: var(--sp-2) var(--sp-2);
+    background: var(--rail-line);
+}
+
+.rail__nav--sub {
+    flex: 0 1 auto;
+    max-height: 40vh;
+}
+
+/* Mobile backdrop. Hidden above 900px, where the rail is always visible. */
+.rail-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-rail) - 1);
+    background: var(--backdrop);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--ease);
+}
+
+.rail-backdrop.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.rail__logo {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    height: 40px;
+    padding: 0 var(--sp-2);
+    margin-bottom: var(--sp-2);
+    flex: none;
+}
+
+.rail__mark {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-md);
+    background: var(--rail-fg);
+    color: var(--rail-bg);
+    font-size: var(--fs-13);
+    font-weight: 700;
+}
+
+.rail__nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.rail__item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    height: 40px;
+    padding: 0 var(--sp-2);
+    border-radius: var(--r-md);
+    color: var(--rail-fg-2);
+    white-space: nowrap;
+    transition: background var(--ease), color var(--ease);
+}
+
+.rail__item:hover {
+    background: color-mix(in srgb, var(--rail-fg) 6%, transparent);
+    color: var(--rail-fg);
+}
+
+.rail__item.is-active {
+    background: color-mix(in srgb, var(--rail-fg) 10%, transparent);
+    color: var(--rail-fg);
+}
+
+.rail__icon {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    margin-left: calc(var(--sp-2) * -1);
+}
+
+.rail__icon svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.rail__label {
+    font-size: var(--fs-13);
+    font-weight: 500;
+    opacity: 0;
+    transition: opacity var(--ease) 0ms;
+}
+
+.rail:hover .rail__label,
+.rail:focus-within .rail__label,
+.rail.is-pinned .rail__label {
+    opacity: 1;
+    transition-delay: 60ms;
+}
+
+.rail__foot {
+    flex: none;
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--rail-line);
+}
+
+/* --------------------------------------------------------------------------
+   5. Topbar
+   -------------------------------------------------------------------------- */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-topbar);
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+    height: var(--topbar-h);
+    padding: 0 var(--sp-6);
+    background: var(--s1);
+    border-bottom: 1px solid var(--border);
+}
+
+.topbar__title {
+    font-size: var(--fs-16);
+    line-height: var(--lh-16);
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
+.topbar__brand {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+}
+
+/* The hamburger only exists below the rail breakpoint. */
+.topbar__menu {
+    display: none;
+}
+
+.topbar__spacer {
+    flex: 1;
+}
+
+.topbar__group {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+}
+
+/* --------------------------------------------------------------------------
+   6. Content + grid
+   -------------------------------------------------------------------------- */
+.content {
+    flex: 1;
+    width: 100%;
+    max-width: var(--content-max);
+    margin-inline: auto;
+    padding: var(--sp-6);
+}
+
+.content--narrow {
+    max-width: var(--content-max-narrow);
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--grid-gap);
+}
+
+.col-3  { grid-column: span 3; }
+.col-4  { grid-column: span 4; }
+.col-6  { grid-column: span 6; }
+.col-8  { grid-column: span 8; }
+.col-9  { grid-column: span 9; }
+.col-12 { grid-column: span 12; }
+
+.stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+}
+
+.stack--lg { gap: var(--sp-6); }
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+}
+
+/* --------------------------------------------------------------------------
+   7. Responsive
+   -------------------------------------------------------------------------- */
+@media (max-width: 1200px) {
+    .col-3 { grid-column: span 6; }
+    .col-4 { grid-column: span 6; }
+}
+
+@media (max-width: 900px) {
+    .shell {
+        margin-left: 0;
+    }
+
+    .rail {
+        width: var(--rail-w-open);
+        transform: translateX(-100%);
+        transition: transform var(--ease-rail);
+    }
+
+    .rail.is-open,
+    .rail.mobile-open {
+        transform: none;
+        box-shadow: var(--shadow-2);
+    }
+
+    .rail__label {
+        opacity: 1;
+    }
+
+    .topbar__menu {
+        display: inline-flex;
+    }
+
+    .topbar__brand .badge {
+        display: none;
+    }
+
+    .topbar,
+    .content {
+        padding-inline: var(--sp-4);
+    }
+
+    .col-3,
+    .col-4,
+    .col-6,
+    .col-8,
+    .col-9 {
+        grid-column: span 12;
+    }
+}
+
+@media (max-width: 640px) {
+    .grid {
+        gap: var(--sp-4);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   8. Motion preference
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

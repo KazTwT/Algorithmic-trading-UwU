@@ -345,6 +345,15 @@ svg{display:block}
 .kv .k{font-size:var(--fs-11);color:var(--t3);letter-spacing:.02em}
 .kv .v{font-size:var(--fs-14);font-weight:700;margin-top:2px}
 
+/* isolation explainer — four plain statements, no numbers, no cards */
+.iso{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);
+  border-radius:var(--r-sm);overflow:hidden;margin-top:16px}
+.iso>div{background:var(--panel-2);padding:14px 16px}
+.iso .k{font-size:var(--fs-11);color:var(--t3);letter-spacing:.06em;text-transform:uppercase}
+.iso .v{font-size:var(--fs-13);color:var(--t2);margin-top:6px;line-height:1.5}
+@media (max-width:900px){.iso{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.iso{grid-template-columns:1fr}}
+
 .weight{display:flex;align-items:center;gap:10px;margin-top:16px}
 .ring{width:34px;height:34px;flex:0 0 34px;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:4}
@@ -360,6 +369,7 @@ svg{display:block}
 .sell:hover{background:var(--neg);color:var(--inv);border-color:var(--neg)}
 
 /* ============ stat strip ============ */
+/* The strip sits below the chart and the largest-position card, in both themes. */
 .strip{display:grid;grid-template-columns:repeat(5,1fr);padding:0;overflow:hidden}
 .stat{padding:16px 20px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .stat:last-child{border-right:0}
@@ -669,7 +679,7 @@ html[data-theme="light"] .topbar{
 html[data-theme="light"] .grid{gap:16px}
 
 /* --- KPI strip: five white cards above the chart --- */
-html[data-theme="light"] .strip{order:-1;background:none;border:0;overflow:visible;gap:16px}
+html[data-theme="light"] .strip{background:none;border:0;overflow:visible;gap:16px}
 html[data-theme="light"] .stat{
   background:var(--lt-sheet);border:1.5px solid var(--lt-line-2);
   border-radius:20px;padding:20px;gap:8px;
