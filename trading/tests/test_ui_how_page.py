@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.urls import reverse
@@ -120,6 +121,33 @@ class HowPageTests(AuthenticatedTestCase):
         self.assertIn("Data pending", html)
         # The retired legacy BULL fallback must never come back.
         self.assertNotIn("BULL", html)
+        # No replay, no config: the thresholds render as an em dash, not None.
+        self.assertNotIn("None", html)
+
+    # -- the fill is a market order in the next session ----------------------
+
+    def test_fill_copy_matches_the_market_order_execution_path(self):
+        """The host sends MARKET orders during the session, not next-open limits.
+
+        ``AutoTraderService.should_run`` gates on ``market_hours_only`` and
+        ``execution_interval_minutes``; ``OrderRouterService.rebalance``
+        submits ``order_type="MARKET"``.  The page used to promise a next-open
+        limit fill and "nothing trades intraday", which the host never does.
+        """
+        html = self._how().content.decode("utf-8")
+        self.assertIn("market order", html)
+        self.assertNotIn("limit orders", html)
+        self.assertNotIn("Nothing trades intraday", html)
+        self.assertNotIn("It never trades during the day", html)
+
+    def test_fill_step_shows_the_next_cycle_not_the_evaluation_time(self):
+        """Step 4 answers "when does the order go in", so it is the cycle time."""
+        with patch(
+            "trading.ui_views._cycle_control",
+            return_value={"next_text": "Mon 09:30"},
+        ):
+            html = self._how().content.decode("utf-8")
+        self.assertIn("Mon 09:30", html)
 
     # -- the state ladder is a display, not a control ------------------------
 

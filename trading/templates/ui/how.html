@@ -6,7 +6,7 @@
     <section class="panel span12">
       <div class="card-body">
         <div class="card-title">The loop, once a day</div>
-        <p class="lede"><span class="e5-tech">{% if top %}{{ portfolio_name }} is holding <b>{{ top_qty }} {{ top_ticker }}</b> — about <b>{{ top_weight_text }}</b> of its equity.{% else %}{{ portfolio_name }} holds no positions.{% endif %} The model reads the market as <b>{{ regime_name }}</b>{% if gross_text %} and is running at <b>{{ gross_text }}</b> gross{% endif %}. It will look again at <b>{{ next_eval }}</b> and fill anything it decides at the next open.</span><span class="e5-simp">{% if top %}{{ portfolio_name }} owns <b>{{ top_qty }} shares of {{ top_ticker }}</b>, about <b>{{ top_weight_text }}</b> of its money.{% else %}{{ portfolio_name }} owns nothing right now.{% endif %} {% if is_v8 %}It counts how many of SPY's {{ v8.window_count }} averages the index is above — <b>{{ v8.agree }}</b> today — and holds the strongest names, scaled by that count.{% else %}It thinks the market is <b>{{ regime_name|lower }}</b>, so it holds the fund that matches.{% endif %} It checks again at <b>{{ next_eval }}</b> and buys the next morning if it changes its mind.</span></p>
+        <p class="lede"><span class="e5-tech">{% if top %}{{ portfolio_name }} is holding <b>{{ top_qty }} {{ top_ticker }}</b> — about <b>{{ top_weight_text }}</b> of its equity.{% else %}{{ portfolio_name }} holds no positions.{% endif %} The model reads the market as <b>{{ regime_name }}</b>{% if gross_text %} and is running at <b>{{ gross_text }}</b> gross{% endif %}. It will look again at <b>{{ next_eval }}</b> and send any change as a market order when the next session opens.</span><span class="e5-simp">{% if top %}{{ portfolio_name }} owns <b>{{ top_qty }} shares of {{ top_ticker }}</b>, about <b>{{ top_weight_text }}</b> of its money.{% else %}{{ portfolio_name }} owns nothing right now.{% endif %} {% if is_v8 %}It counts how many of SPY's {{ v8.window_count }} averages the index is above — <b>{{ v8.agree }}</b> today — and holds the strongest names, scaled by that count.{% else %}It thinks the market is <b>{{ regime_name|lower }}</b>, so it holds the fund that matches.{% endif %} It checks again at <b>{{ next_eval }}</b> and buys at the market price the next morning if it changes its mind.</span></p>
         <div class="flow">
           {% for step in flow %}
           <div class="flow-s">
@@ -21,7 +21,7 @@
           {% if is_v8 %}
           <div>
             <div class="lbl">1 · Read</div>
-            <p><span class="e5-tech">One snapshot per session, taken from the close: every name in the universe (<b>{{ v8.universe }}</b> today), SPY's <b>{{ v8.window_count }}</b> moving-average windows (<b>{{ v8.window_min }}</b>–<b>{{ v8.window_max }}</b> sessions), and the realised vol of the target book over <b>{{ v8.vol_look }}</b> sessions. Nothing intraday is read, so the model cannot react to noise.</span><span class="e5-simp">Once a day it looks at every share it follows, how many of SPY's long-run averages the index is above, and how jumpy the market has been. It never watches during the day.</span></p>
+            <p><span class="e5-tech">One snapshot per session, taken from the close: every name in the universe (<b>{{ v8.universe }}</b> today), SPY's <b>{{ v8.window_count }}</b> moving-average windows (<b>{{ v8.window_min|default_if_none:"—" }}</b>–<b>{{ v8.window_max|default_if_none:"—" }}</b> sessions), and the realised vol of the target book over <b>{{ v8.vol_look|default_if_none:"—" }}</b> sessions. Nothing intraday is read, so the model cannot react to noise.</span><span class="e5-simp">Once a day it looks at every share it follows, how many of SPY's long-run averages the index is above, and how jumpy the market has been. It never watches during the day.</span></p>
           </div>
           <div>
             <div class="lbl">2 · Decide</div>
@@ -29,11 +29,11 @@
           </div>
           <div>
             <div class="lbl">3 · Target</div>
-            <p><span class="e5-tech">The top <b>{{ v8.top_n }}</b> names by momentum, equal-weighted, then scaled by the vote, the vol scale (target <b>{{ v8.target_vol|floatformat:2 }}</b> vol over <b>{{ v8.vol_look }}</b> sessions) and the cap scale, up to <b>{{ v8.ceiling_text }}</b> gross. Today: <b>{{ v8.gross_text }}</b> gross across {{ v8.picks|length }} name{{ v8.picks|length|pluralize }}.</span><span class="e5-simp">It buys the strongest few shares, then turns the size up or down depending on how strong the vote is and how jumpy the market has been. Today it holds {{ v8.picks|length }} name{{ v8.picks|length|pluralize }} at <b>{{ v8.gross_text }}</b>.</span></p>
+            <p><span class="e5-tech">The top <b>{{ v8.top_n|default_if_none:"—" }}</b> names by momentum, equal-weighted, then scaled by the vote, the vol scale (target <b>{{ v8.target_vol|floatformat:2|default:"—" }}</b> vol over <b>{{ v8.vol_look|default_if_none:"—" }}</b> sessions) and the cap scale, up to <b>{{ v8.ceiling_text }}</b> gross. Today: <b>{{ v8.gross_text }}</b> gross across {{ v8.picks|length }} name{{ v8.picks|length|pluralize }}.</span><span class="e5-simp">It buys the strongest few shares, then turns the size up or down depending on how strong the vote is and how jumpy the market has been. Today it holds {{ v8.picks|length }} name{{ v8.picks|length|pluralize }} at <b>{{ v8.gross_text }}</b>.</span></p>
           </div>
           <div>
             <div class="lbl">4 · Fill</div>
-            <p><span class="e5-tech">The decision is made at <b>{{ next_eval }}</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</span><span class="e5-simp">It buys after the market closes, at the next morning's price. It never trades during the day, so it cannot panic.</span></p>
+            <p><span class="e5-tech">The decision is made from the completed session's close at <b>{{ next_eval }}</b>{% if v8.rebal %}, and only on the <b>{{ v8.rebal }}-session</b> rebalance grid — most days it does nothing{% endif %}. The order goes in as a <b>market order</b> when the next session opens: the daemon runs every <b>{{ fill_interval }} minutes</b> while the market is open, so the fill is the price at that moment, not the opening print. Nothing intraday is read, so the model never reacts to noise.</span><span class="e5-simp">It decides after the close{% if v8.rebal %}, and only every {{ v8.rebal }} sessions{% endif %}. When it does, it buys at the market price the next morning. The target is fixed by the close, so it cannot panic during the day.</span></p>
           </div>
           {% else %}
           <div>
@@ -42,7 +42,7 @@
           </div>
           <div>
             <div class="lbl">2 · Decide</div>
-            <p><span class="e5-tech">Three risk-off gates are checked first: 20-day vol at or above <b>{{ panic_edge|floatformat:2 }}</b>, the 50-day below the 200-day, or <b>{{ confirm }}</b> consecutive closes below the 200-day. If none fire, the vol ladder picks the rung. Today: <b>{{ regime_name }}</b>.</span><span class="e5-simp">It asks three questions: has the market got wild, has the short average fallen under the long one, or has the price stayed below the long average for {{ confirm }} days? If any is yes it goes to cash. Otherwise it picks a rung. Today: <b>{{ regime_name|lower }}</b>.</span></p>
+            <p><span class="e5-tech">Three risk-off gates are checked first: 20-day vol at or above <b>{{ panic_edge|floatformat:2|default:"—" }}</b>, the 50-day below the 200-day, or <b>{{ confirm|default_if_none:"—" }}</b> consecutive closes below the 200-day. If none fire, the vol ladder picks the rung. Today: <b>{{ regime_name }}</b>.</span><span class="e5-simp">It asks three questions: has the market got wild, has the short average fallen under the long one, or has the price stayed below the long average for {{ confirm|default_if_none:"—" }} days? If any is yes it goes to cash. Otherwise it picks a rung. Today: <b>{{ regime_name|lower }}</b>.</span></p>
           </div>
           <div>
             <div class="lbl">3 · Target</div>
@@ -50,7 +50,7 @@
           </div>
           <div>
             <div class="lbl">4 · Fill</div>
-            <p><span class="e5-tech">The decision is made at <b>{{ next_eval }}</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</span><span class="e5-simp">It buys after the market closes, at the next morning's price. It never trades during the day, so it cannot panic.</span></p>
+            <p><span class="e5-tech">The decision is made from the completed session's close at <b>{{ next_eval }}</b>. The order goes in as a <b>market order</b> when the next session opens: the daemon runs every <b>{{ fill_interval }} minutes</b> while the market is open, so the fill is the price at that moment, not the opening print. Nothing intraday is read, so the model never reacts to noise.</span><span class="e5-simp">It decides after the close and buys at the market price when the market opens the next morning. The target is fixed by the close, so it cannot panic during the day.</span></p>
           </div>
           {% endif %}
         </div>
@@ -125,7 +125,7 @@
       <div class="gauge">
         <div class="gauge-head">
           <div class="now">{{ gauge_now }}<small>vol</small></div>
-          <div class="lim">step to Elevated at <b>{{ calm_edge|floatformat:2 }}</b> · panic at <b>{{ panic_edge|floatformat:2 }}</b></div>
+          <div class="lim">step to Elevated at <b>{{ calm_edge|floatformat:2|default:"—" }}</b> · panic at <b>{{ panic_edge|floatformat:2|default:"—" }}</b></div>
         </div>
 
         <div class="gtrack">
@@ -156,8 +156,8 @@
         <div class="trig">
           <div><div class="k">QQQ vs 200-day</div><div class="v{% if sma_distance is not None and sma_distance >= 0 %} up{% endif %}">{{ distance_text }}</div></div>
           <div><div class="k">Closes below 200-day</div><div class="v">{{ below_text }}</div></div>
-          <div><div class="k">Panic vol trigger</div><div class="v">{{ panic_edge|floatformat:2 }} vol</div></div>
-          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry_pct|floatformat:2 }}%</div></div>
+          <div><div class="k">Panic vol trigger</div><div class="v">{{ panic_edge|floatformat:2|default:"—" }} vol</div></div>
+          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry_pct|floatformat:2|default:"—" }}%</div></div>
         </div>
       </div>
 

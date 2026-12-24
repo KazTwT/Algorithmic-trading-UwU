@@ -171,6 +171,8 @@ class V8PanelTests(_RegimeStubMixin, AuthenticatedTestCase):
         how_html = self._get("ui:how", pending)
         self.assertIn("No V8 panel yet", how_html)
         self.assertNotIn("The rung picks one fund", how_html)
+        # A missing config value renders as an em dash, never the Python None.
+        self.assertNotIn("None", how_html)
 
 
 class V10LadderTests(_RegimeStubMixin, AuthenticatedTestCase):
