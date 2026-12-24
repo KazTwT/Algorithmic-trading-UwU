@@ -87,8 +87,15 @@ REPLAY_CACHE_SECONDS = 60 * 60 * 12
 #: kill) paid the full panel rebuild on the first page load -- ~80s on the
 #: 448k-row universe, and a ~100 MB transient peak on top of a container that
 #: already sits at ~370 MB of its 512 MiB.  The panel is a pure function of the
-#: stored bars, so it is also written to the persistent disk under the same
+#: stored bars, so it is written to the persistent disk under the same
 #: fingerprint and reloaded in about a second after a restart.
+#:
+#: The panel is deliberately NOT kept in LocMemCache.  Pickled it is 73 MB per
+#: entry, and the key carries the data fingerprint, so every new bar added a
+#: second entry while the old one lived out its 12 h TTL: the 512 MiB container
+#: went 430 MB -> 502 MB -> OOM-killed on 2026-12-24.  The disk npz reloads in
+#: ~0.06 s locally (~1 s on the 0.1-CPU container) and the arrays are freed
+#: when the cycle drops the panel, so the disk copy is the only cache.
 PANEL_DISK_CACHE_VERSION = 1
 #: One file per data fingerprint; a new bar writes a new one, so keep only the
 #: newest few (each is ~15 MB) instead of filling the 10 GB disk.
@@ -179,8 +186,10 @@ class V8Engine:
 
         The whole stored history is read, not a window: the beta caps are built
         from the book's own return series, which only exists after a pass over
-        the panel.  The result is cached by data fingerprint, so the load is
-        paid once per new bar.
+        the panel.  The result is written to the persistent disk under the data
+        fingerprint and reloaded from there, so the rebuild is paid once per new
+        bar; it is not kept in the in-process cache (see
+        ``PANEL_DISK_CACHE_VERSION``).
 
         The four reference tickers are excluded: they live in the same table
         but the backtest's panel (``data/stage_a``) does not contain them, and
@@ -191,15 +200,10 @@ class V8Engine:
         cutoff = self._decision_cutoff()
         _pulse("v8_data_key")
         key = self._cache_key("v8_panel", self._data_key())
-        cached = cache.get(key)
-        if cached is not None:
-            self.universe_size = int(cached.close.shape[1])
-            return cached
         disk_path = self._panel_disk_path(key)
         if disk_path is not None:
             disk_panel = self._load_panel_from_disk(disk_path)
             if disk_panel is not None:
-                cache.set(key, disk_panel, REPLAY_CACHE_SECONDS)
                 return disk_panel
         rows = PriceData.objects.filter(date__lte=cutoff).exclude(
             stock__ticker__in=CAP_TICKERS
@@ -279,10 +283,13 @@ class V8Engine:
             )
 
         used = len(columns)
-        close = close[:, :used]
-        high = high[:, :used]
-        low = low[:, :used]
-        volume = volume[:, :used]
+        if used != width:
+            # Only copy when a column was dropped: the full-width slice is a
+            # 72 MB copy on the 4267x532 panel and the rebuild is the peak.
+            close = close[:, :used]
+            high = high[:, :used]
+            low = low[:, :used]
+            volume = volume[:, :used]
 
         # A session with no usable bar for any name is not a panel row: the
         # dict build only ever saw dates that carried a value.
@@ -306,7 +313,6 @@ class V8Engine:
         )
         panel.member = self.load_membership(index, panel.close.columns)
         self.universe_size = int(panel.close.shape[1])
-        cache.set(key, panel, REPLAY_CACHE_SECONDS)
         if disk_path is not None:
             self._save_panel_to_disk(disk_path, panel)
         return panel
@@ -506,6 +512,12 @@ class V8Engine:
             # ``overnight`` to ``rth`` changes no price, so without these two
             # the cached panel would keep the dropped row for up to 12 hours.
             rth_rows=Count("id", filter=Q(session_kind="rth")),
+            # A legacy ``unknown`` row corrected to ``overnight`` leaves
+            # ``rth_rows`` at zero but drops the bar from the panel, so count
+            # the refused kinds as well.
+            refused_rows=Count(
+                "id", filter=~Q(session_kind__in=["", "unknown", "rth"])
+            ),
             minute_sum=Sum("close_minute_et"),
         )
         return "|".join(
@@ -519,6 +531,7 @@ class V8Engine:
                 str(stats["adjusted_sum"]),
                 str(stats["volume_sum"]),
                 str(stats["rth_rows"]),
+                str(stats["refused_rows"]),
                 str(stats["minute_sum"]),
                 str(self._membership_key()),
                 str(self.config.as_dict()),

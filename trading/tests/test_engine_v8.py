@@ -195,15 +195,41 @@ class V8EnginePanelTests(V8Fixture):
         )
         self.assertNotEqual(engine._data_key(), before)
 
+    def test_data_key_changes_when_a_legacy_bar_is_marked_overnight(self):
+        """unknown -> overnight drops the bar from the panel; the key must move."""
+        engine = self.engine()
+        before = engine._data_key()
+        stock = Stock.objects.get(ticker="N00")
+        PriceData.objects.filter(stock=stock, date=self.days[-1]).update(
+            session_kind=PriceData.SESSION_OVERNIGHT
+        )
+        self.assertNotEqual(engine._data_key(), before)
+
     def test_panel_is_cached_by_data_key(self):
         engine = self.engine()
         first = engine.load_panel()
         with CaptureQueriesContext(connection) as ctx:
             second = engine.load_panel()
-        # Two aggregate queries on a cache hit: the PriceData fingerprint and
-        # the IndexMembership fingerprint.  No row-level read of the panel.
+        # Two aggregate queries on a disk-cache hit: the PriceData fingerprint
+        # and the IndexMembership fingerprint.  No row-level read of the panel.
         self.assertEqual(len(ctx), 2)
         pd.testing.assert_frame_equal(second.close, first.close)
+
+    def test_panel_is_not_kept_in_the_in_process_cache(self):
+        """Pickled the panel is 73 MB; one LocMemCache entry per data key
+        OOM-killed the 512 MiB container on the second bar (2026-12-24)."""
+        engine = self.engine()
+        engine.load_panel()
+        first_key = engine._cache_key("v8_panel", engine._data_key())
+        stock = Stock.objects.get(ticker="N00")
+        PriceData.objects.filter(stock=stock, date=self.days[-1]).update(
+            close=Decimal("999.0000"), adjusted_close=Decimal("999.0000")
+        )
+        engine.load_panel()
+        second_key = engine._cache_key("v8_panel", engine._data_key())
+        self.assertNotEqual(first_key, second_key)
+        self.assertIsNone(cache.get(first_key))
+        self.assertIsNone(cache.get(second_key))
 
     def test_data_key_changes_when_the_membership_mask_changes(self):
         """A mask edit changes no price, so it needs its own fingerprint."""
