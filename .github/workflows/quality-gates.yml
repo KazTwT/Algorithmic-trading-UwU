@@ -37,7 +37,7 @@ jobs:
       - name: Canonical suite (shuffled, fixed seed 1729)
         run: python manage.py test trading portfolio -v 2 --shuffle=1729
       - name: Lint
-        run: python -m ruff check trading portfolio momentum_trader
+        run: python -m ruff check trading portfolio momentum_trader tools
       - name: Types
         run: python -m mypy trading/services/process_lock.py trading/services/market_calendar.py
 

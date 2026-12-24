@@ -128,7 +128,7 @@ def main():
             row = comp.iloc[j]
             elig = (row.notna() & (C_.iloc[j] > sma200.iloc[j])
                     & (dvol.iloc[j] > V8.MIN_DOLLAR_VOL)
-                    & (atrp.iloc[j] > 0) & (V_.iloc[j] > 0))
+                    & (atrp.iloc[j] > 0) & (V.iloc[j] > 0))
             if member is not None:
                 elig &= member.iloc[j]
             want = min(top_n, int(elig.sum()))
