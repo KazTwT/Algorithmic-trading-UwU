@@ -299,6 +299,23 @@ def record_watchdog_error(error: str, loop_count: Optional[int] = None) -> None:
         logger.debug(f"[Watchdog] Cache set error state note: {cache_err}")
 
 
+def pulse_if_active(stage: str) -> bool:
+    """Refresh the heartbeat only when a daemon pulse is already live.
+
+    Long but healthy work -- a cold V8 panel load plus replay on the 0.1-CPU
+    Render container runs past the 90s hang threshold -- would otherwise trip
+    the deadlock detector on every rebalance.  A process that has never pulsed
+    (a backtest, a management command) is left untouched, so no heartbeat file
+    is invented for it.
+    """
+
+    with _GLOBAL_STATE.lock:
+        if _GLOBAL_STATE.last_pulse_timestamp is None:
+            return False
+    pulse_heartbeat(stage=stage)
+    return True
+
+
 def record_watchdog_stop(reason: str = "stopped") -> None:
     """Marks the autotrader as stopped in watchdog state."""
     with _GLOBAL_STATE.lock:

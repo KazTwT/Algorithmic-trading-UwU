@@ -134,6 +134,10 @@ class DeployManifestTests(SimpleTestCase):
         self.assertIn("subprocess.Popen", source)
         self.assertNotIn("RenderAutoTraderWorker", source)
         self.assertIn('env["AUTOTRADER_STANDALONE"] = "1"', source)
+        # Render reads the container's stdout through a pipe: a block-buffered
+        # child logs nothing at all.  The child must run unbuffered.
+        self.assertIn('env["PYTHONUNBUFFERED"] = "1"', source)
+        self.assertIn('return [sys.executable, "-u", os.path.abspath(argv[0]), *argv[1:]]', source)
 
     def test_render_start_runs_the_daemon_with_the_market_hours_gate(self):
         root = Path(settings.BASE_DIR)

@@ -95,6 +95,23 @@ PANEL_DISK_CACHE_VERSION = 1
 PANEL_DISK_CACHE_KEEP = 3
 
 
+def _pulse(stage: str) -> None:
+    """Tell the watchdog the V8 plan is still making progress.
+
+    A cold panel load plus replay on the 0.1-CPU Render container runs past
+    the 90s hang threshold, so the watchdog logged a false "thread frozen"
+    alert on every rebalance.  ``pulse_if_active`` is a no-op outside the
+    daemon (a backtest never pulses), so this cannot invent a heartbeat.
+    """
+
+    try:
+        from trading.services.watchdog import pulse_if_active
+
+        pulse_if_active(stage)
+    except Exception:  # pragma: no cover - liveness must never break a plan
+        logger.debug("[V8Engine] progress pulse failed", exc_info=True)
+
+
 def _dec(value: Any) -> Optional[Decimal]:
     if value is None:
         return None
@@ -172,6 +189,7 @@ class V8Engine:
         """
 
         cutoff = self._decision_cutoff()
+        _pulse("v8_data_key")
         key = self._cache_key("v8_panel", self._data_key())
         cached = cache.get(key)
         if cached is not None:
@@ -208,6 +226,7 @@ class V8Engine:
         volume = np.full((len(days), width), np.nan)
         columns: List[str] = []
         column_index: Dict[str, int] = {}
+        seen = 0
 
         stream = (
             rows.order_by("date")
@@ -225,6 +244,9 @@ class V8Engine:
             .iterator(chunk_size=20000)
         )
         for ticker, day, hi, lo, cl, adjusted, vol, kind, minute in stream:
+            if seen % 20000 == 0:
+                _pulse("v8_panel_load")
+            seen += 1
             if cl is None or float(cl) <= 0:
                 continue
             if adjusted is None or float(adjusted) <= 0:
@@ -411,6 +433,7 @@ class V8Engine:
 
         out: Dict[str, pd.Series] = {}
         for ticker in CAP_TICKERS:
+            _pulse("v8_references")
             series = (
                 PriceData.objects.filter(
                     stock__ticker=ticker,
@@ -569,6 +592,7 @@ class V8Engine:
             )
             return None
 
+        _pulse("v8_replay_key")
         key = self._cache_key(
             "v8_replay",
             self._data_key(),
@@ -580,6 +604,7 @@ class V8Engine:
             self.last_replay = cached
             return cached
         try:
+            _pulse("v8_replay")
             result = replay(panel, references, self.config, start=start, strict=False)
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning("[V8Engine] replay failed: %s", exc)
@@ -771,6 +796,7 @@ class V8Engine:
             return self._refuse(
                 "no stored price panel for the V8 universe; refusing to rebalance"
             )
+        _pulse("v8_selection")
 
         # Freshness is part of "ready".  V8 reads session-N close and trades
         # session-N+1, so the only valid decision during a session is the

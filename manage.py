@@ -8,11 +8,18 @@ import time
 
 
 def _daemon_argv():
-    """argv for the autotrader child: the same command, forced standalone."""
+    """argv for the autotrader child: the same command, forced standalone.
+
+    ``-u`` keeps the child's stdout unbuffered.  Render captures the container's
+    stdout through a pipe, so a block-buffered child prints nothing until 8 KB
+    accumulate -- the daemon ran for hours with no log line at all.  The web
+    process only looked fine because gunicorn's access log flushes the shared
+    ``sys.stdout`` on every request.
+    """
     argv = list(sys.argv)
     if "--standalone" not in argv:
         argv.append("--standalone")
-    return [sys.executable, os.path.abspath(argv[0]), *argv[1:]]
+    return [sys.executable, "-u", os.path.abspath(argv[0]), *argv[1:]]
 
 
 def _supervise_autotrader(argv):
@@ -26,6 +33,7 @@ def _supervise_autotrader(argv):
     """
     env = dict(os.environ)
     env["AUTOTRADER_STANDALONE"] = "1"
+    env["PYTHONUNBUFFERED"] = "1"
     while True:
         proc = subprocess.Popen(argv, env=env)
         code = proc.wait()

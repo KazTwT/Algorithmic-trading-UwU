@@ -29,6 +29,7 @@ from trading.services.watchdog import (
     heartbeat_write_failures,
     public_watchdog_status,
     pulse_heartbeat,
+    pulse_if_active,
     record_watchdog_error,
     reset_watchdog_state,
     write_heartbeat_file,
@@ -134,6 +135,53 @@ class HeartbeatWriteFailureTests(SimpleTestCase):
 
         self.assertTrue(state["heartbeat_persisted"])
         self.assertEqual(heartbeat_write_failures(), 0)
+
+
+class ProgressPulseTests(SimpleTestCase):
+    """A long but healthy V8 plan must not look like a hung worker.
+
+    A cold panel load plus replay on the 0.1-CPU Render container runs past
+    the 90s hang threshold, so the watchdog logged a false "thread frozen"
+    alert on every rebalance.  The engine now refreshes the heartbeat while it
+    works -- but only in a process that is already pulsing, so a backtest can
+    never invent a heartbeat file.
+    """
+
+    def setUp(self):
+        reset_watchdog_state()
+
+    def tearDown(self):
+        reset_watchdog_state()
+
+    def test_no_pulse_ever_means_no_heartbeat_is_invented(self):
+        self.assertFalse(pulse_if_active("v8_panel_load"))
+
+        status = get_watchdog_status()
+        self.assertIsNone(status["last_pulse_timestamp"])
+        self.assertEqual(status["status"], "OFFLINE")
+        self.assertFalse(watchdog.HEARTBEAT_FILE.exists())
+
+    def test_a_live_daemon_gets_its_heartbeat_refreshed(self):
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="macro_cycle")
+        before = watchdog._GLOBAL_STATE.last_pulse_timestamp
+
+        self.assertTrue(pulse_if_active("v8_panel_load"))
+
+        status = get_watchdog_status()
+        self.assertGreaterEqual(status["last_pulse_timestamp"], before)
+        self.assertEqual(status["stage"], "v8_panel_load")
+        self.assertTrue(status["active"])
+
+    def test_the_progress_pulse_keeps_an_error_streak(self):
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="cycle_start")
+        record_watchdog_error(error="broker down")
+        record_watchdog_error(error="broker down")
+
+        pulse_if_active("v8_panel_load")
+
+        status = get_watchdog_status()
+        self.assertEqual(status["consecutive_errors"], 2)
+        self.assertEqual(status["status"], "DEGRADED")
 
 
 class StaleLockReclaimTests(SimpleTestCase):
