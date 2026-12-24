@@ -441,3 +441,38 @@ MOMENTUM_LOOKBACK_MONTHS = 12
 MOMENTUM_SKIP_MONTHS = 1
 MAX_PER_STOCK_CAPITAL = 5000.00  # Strict maximum capital allocation per individual stock
 MAX_ALGORITHM_CAPITAL = 5000.00  # Default per-stock cap ceiling
+
+
+# Python logging
+#
+# Django's DEFAULT_LOGGING wires a console handler to the ``django`` logger
+# only, and that handler is gated on DEBUG.  With DEBUG off (every deployment)
+# a ``trading.*`` INFO record therefore reaches the root logger, which has no
+# handler, and logging.lastResort drops it (WARNING and above only).  The
+# daemon's startup lines -- ``[AutoTrader Startup] V8 panel sync``,
+# ``[V8Panel] Daily refresh worker started.`` -- are INFO, so they never
+# reached Render's log stream.  Django applies DEFAULT_LOGGING first and then
+# this dict on top, so the django.* loggers keep their handlers.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "app": {
+            "format": "{asctime} {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "app_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "app",
+        },
+    },
+    "loggers": {
+        "trading": {
+            "handlers": ["app_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}
