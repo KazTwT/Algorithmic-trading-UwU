@@ -1,9 +1,20 @@
-﻿# QuantTrader: Strategy V10.1
+﻿# QuantTrader: Strategy V8 and V10.1
 
-A Django-based, cash-only ETF rotation system for QQQ, TQQQ, QLD, and BIL.
-V10.1 is the only trading model in this repository: it holds one fund at a time,
-uses no account-level margin, and reconciles the book to a single target
-allocation at each session's open.
+A Django-based trading system with two engines over one ledger:
+
+- **Strategy V8** — cross-sectional momentum over a US equity panel. It is the
+  live book since 2026-12-21 (`SystemSettings.strategy='v8'`, portfolio 4,
+  broker mode): TOP_N=4, a 60-session t-stat signal, an 11-window SPY regime
+  vote, a 0.99 volatility target, four beta caps and a 3.50x gross ceiling.
+- **Strategy V10.1** — cash-only leveraged-ETF rotation over QQQ, TQQQ, QLD and
+  BIL. Still selectable in Settings; it holds one fund at a time and never
+  borrows against the account.
+
+The V8 headline (53.80% CAGR / 1.486 Sharpe / −25.85% max drawdown / 88.8%
+bootstrap survival, $100k → $4.75M) is a **backtest**, not live performance.
+The audit behind it is [docs/v8_backtest_audit.md](docs/v8_backtest_audit.md);
+the written kill criteria are
+[docs/v8_kill_criteria.md](docs/v8_kill_criteria.md).
 
 This README describes the system as it exists today. It deliberately does not
 describe the retired V5/V6/V7 multi-stock scanner, the old S&P 500 universe
@@ -11,20 +22,37 @@ roadmap, or the removed scratch research scripts.
 
 ## Strategy at a glance
 
-| Item | Current implementation |
-|---|---|
-| Model | Strategy V10.1 leveraged-ETF rotation |
-| Universe | `QQQ`, `TQQQ`, `QLD`, `BIL` (`SPY` is the benchmark only) |
-| Decision clock | Session-N close |
-| Execution clock | Session-N+1 open |
-| Trend gate | QQQ versus its 200-day SMA, with a 1.25% re-entry buffer |
-| Volatility ladder | 20-day realised volatility: TQQQ / QLD / QQQ |
-| Risk-off asset | BIL |
-| Gross exposure | At most 1.0x; no account margin |
-| Order style | Whole-share market orders after net-delta rebalance |
-| Overnight (23/5) | Optional limit-only entries 20:00-20:30 ET; all night orders cancelled at the 20:30 cutoff |
-| Execution quality | Realized slippage vs the decision reference; configurable cap alerts (25 bps default) |
-| State | Replayed from stored daily bars; no hidden strategy state |
+| Item | V8 (live book) | V10.1 |
+|---|---|---|
+| Model | Cross-sectional momentum | Leveraged-ETF rotation |
+| Universe | staged US equity panel (`data/stage_a`) plus SPY/QQQ/HYG/IWM references | `QQQ`, `TQQQ`, `QLD`, `BIL` (`SPY` benchmark only) |
+| Signal | 60-session t-stat rank, hold until out of the top 40 | QQQ versus its 200-day SMA, 1.25% re-entry buffer |
+| Sizing | 0.99 vol target, four beta caps (SPY 0.95, QQQ 1.25, HYG 0.75, IWM 0.50) | 20-day realised vol ladder: TQQQ / QLD / QQQ, else BIL |
+| Gross exposure | up to 3.50x, 2.5% financing on the debit | at most 1.0x, no account margin |
+| Rebalance | every 5 sessions on the SPY calendar | every session, net-delta |
+| Decision clock | Session-N close | Session-N close |
+| Execution clock | Session-N+1 open | Session-N+1 open |
+| Order style | Whole-share market orders after net-delta rebalance | Whole-share market orders after net-delta rebalance |
+| State | Replayed from stored daily bars; no hidden strategy state | Replayed from stored daily bars; no hidden strategy state |
+
+## How V8 decides
+
+1. **Build the cross-section.** The engine reads adjusted daily bars from
+   `trading_pricedata` — the staged panel loaded by `seed_v8_universe` plus the
+   tail spliced on by `refresh_v8_panel` — and the four reference series
+   SPY/QQQ/HYG/IWM.
+2. **Rank and hold.** Names are scored on a 60-session t-stat; a holding is kept
+   until it drops out of the top 40 (`rank_buffer`), so the book trades a
+   hold-until-you-drop-out rule rather than a pure top-4 churn.
+3. **Vote the regime.** An 11-window SPY SMA vote sets the exposure multiplier
+   and a 0.99 volatility target sizes the book.
+4. **Cap the betas.** Four beta caps — SPY 0.95, QQQ-residual 1.25,
+   HYG-residual 0.75, IWM-residual 0.50 — are derived from the 2.50x reference
+   book and applied at the 3.50x ceiling.
+5. **Rebalance every 5 sessions.** Costs are 2.5 bp per side and financing is
+   2.5% a year on negative cash. The engine fails closed: a short cross-section,
+   an unproven RTH close, a stale decision session or a book above the $10M
+   capacity ceiling returns `ready=False` with a message, never a partial book.
 
 ## How V10.1 decides
 
@@ -54,10 +82,11 @@ defaults. The locked defaults live in
 
 ## Operating rules
 
-- **$0 margin debt.** V10.1 is a 1.0x cash strategy. Leverage comes from TQQQ
-  (3x) or QLD (2x), never from borrowing against the account.
-- **One fund at a time.** The output is one target allocation, not a ranked
-  basket of stocks.
+- **V10.1 never borrows.** It is a 1.0x cash strategy: leverage comes from TQQQ
+  (3x) or QLD (2x), never from borrowing against the account, and its output is
+  one target allocation rather than a ranked basket.
+- **V8 is a leveraged book.** Gross runs up to 3.50x with 2.5% financing charged
+  on the debit; the audit's capacity ceiling is $10M.
 - **Fresh data or no trade.** A stale decision session, a missing target quote,
   or an unconfirmed broker position sync must stop the cycle rather than size
   an order from old state.
@@ -68,7 +97,7 @@ defaults. The locked defaults live in
   test database with mocked broker/network paths, and audits are redirected to a
   temp runtime so tests never append to the production trade audit log.
 
-## Overnight (23/5) and execution quality
+## Overnight (23/5) and execution quality (V10.1 book)
 
 The guarded overnight book is **off by default**. When enabled in Settings, it
 may submit only simple LIMIT orders in the 20:00-20:30 ET window, using a fresh
@@ -84,7 +113,7 @@ ticker. See
 asymmetry.
 
 Every broker fill records the decision reference, submit reference, realized
-slippage, and the cap-breach alert state. Use
+slippage, and the cap-breach alert state (25 bps default). Use
 `python manage.py execution_quality_report --json` or
 [docs/execution-quality.md](docs/execution-quality.md) for the report and
 [docs/23-5-execution-economics.md](docs/23-5-execution-economics.md) for the
@@ -95,9 +124,9 @@ cost model.
 | Layer | Technology |
 |---|---|
 | Runtime | Python 3.15.0 (matches `.python-version` and the resolved lock) |
-| Web | Django 6.1 (pinned in `requirements.lock`), Bootstrap 5.3, Chart.js |
+| Web | Django 6.1 (pinned in `requirements.lock`), the hand-rolled v12 UI (`trading/static/ui/v12.css`, `v12.js`, SVG charts) |
 | Persistence | SQLite by default; optional PostgreSQL via `DATABASE_URL` |
-| Market data | Yahoo daily bars through `seed_v10_history`; Massive optional |
+| Market data | Yahoo daily bars through `seed_v10_history` / `refresh_v8_panel`; Massive optional |
 | Brokers | Alpaca direct API and SnapTrade aggregation |
 | Serving | Gunicorn + WhiteNoise for deployment; Django development server locally |
 | Analysis | pandas, NumPy |
@@ -109,6 +138,11 @@ manage.py                     Django entrypoint and Render worker bootstrap
 momentum_trader/              Django settings, URLs, WSGI/ASGI
 trading/
   services/
+    strategy_v8.py            Pure V8 cross-sectional momentum arithmetic (locked rules)
+    engine_v8.py              V8 DB adapter: panel replay, sizing and plan()
+    v8_panel.py               Fetch and splice the V8 panel tail onto the stored scale
+    v8_decay.py               Read-only V8 decay monitor and kill criteria
+    v8_friction.py            V8 cost model (cost_bps_at(nav))
     strategy_v10.py           Pure V10.1 regime state machine (locked rules)
     engine_v10.py             DB adapter, replay, target sizing and plan()
     autotrader.py             Cycle orchestration, rebalance and risk checks
@@ -117,11 +151,15 @@ trading/
     snaptrade_client.py       SnapTrade sync and execution
     alpaca_client.py          Alpaca sync and execution
     risk_manager.py           Cash, margin, concentration and kill-switch gates
-  management/commands/        run_autotrader, seed_v10_history, paper cycle
-  templates/trading/          Django dashboard and operational pages
+  ui_views.py / ui_urls.py    Instrument v12 pages mounted at the site root
+  views.py / urls.py          Pre-v12 pages, mounted under /legacy/ only in tests
+  management/commands/        run_autotrader, seed_v8_universe, refresh_v8_panel, ...
+  templates/ui/               v12 page templates (desk, accounts, signals, ...)
+  static/ui/                  v12.css, v12.js, Inter font, favicons
+  templates/trading/          Pre-v12 dashboard and operational pages
   tests/                      Canonical test suite (`trading.tests`)
 portfolio/                    Portfolio, Position, Trade, snapshots and ledger
-docs/                         Strategy scorecard and architecture notes
+docs/                         Strategy audits, scorecards and architecture notes
 ```
 
 ## Quick start (Windows PowerShell)
@@ -263,6 +301,16 @@ history is stale. Missing target-price, post-close readiness, mid-window gaps,
 and history-upsert behavior are covered by regression tests in
 `trading/tests/`.
 
+V8 reads its cross-section out of `trading_pricedata` as well. The staged panel
+(`data/stage_a`, `data/tsmom`, `data/refs/membership.csv`) is gitignored, so it
+has to be staged on the host first:
+
+```powershell
+.venv\Scripts\python.exe manage.py seed_v8_universe
+.venv\Scripts\python.exe manage.py refresh_v8_panel
+.venv\Scripts\python.exe manage.py backtest_v8
+```
+
 ## Testing and checks
 
 ```powershell
@@ -312,6 +360,12 @@ template/CSS contracts.
 - [PROJECT.md](PROJECT.md) - project charter, scope and module ownership
 - [CONTRIBUTING.md](CONTRIBUTING.md) - development, testing and review workflow
 - [docs/architecture.md](docs/architecture.md) - request, data and execution flows
+- [docs/v8_backtest_audit.md](docs/v8_backtest_audit.md) - the V8 backtest audit:
+  look-ahead, data, rebuild, frictions, survivorship and decomposition
+- [docs/v8_kill_criteria.md](docs/v8_kill_criteria.md) - the written V8 decay
+  criteria (drawdown, tracking gap, slippage drift, capacity) and what to do
+- [docs/settings_defaults_audit.md](docs/settings_defaults_audit.md) - every
+  `SystemSettings` default checked against both live engines
 - [docs/strategy_v10_scorecard.md](docs/strategy_v10_scorecard.md) - locked
   strategy evidence and audit history
 - [docs/23-5-overnight.md](docs/23-5-overnight.md) - guarded 23/5 overnight

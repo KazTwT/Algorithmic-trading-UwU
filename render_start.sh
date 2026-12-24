@@ -57,8 +57,9 @@ python manage.py snaptrade_check 2>/dev/null || \
     echo "[Render Warning] SnapTrade credential check failed; the masked client id and verdict are in the line above."
 
 echo "Checking and restoring connected portfolio state..."
-# V10.1 is the only strategy: seed the four rotation ETFs' history, never the
-# retired 503-ticker S&P 500 momentum scanner universe.
+# Seed the four V10.1 rotation ETFs' history, never the retired 503-ticker
+# S&P 500 momentum scanner universe.  The V8 panel is refreshed by the daemon
+# itself (refresh_v8_panel) and is not seeded here.
 # Never hide a failure here: the daemon refuses to plan without complete V10
 # history, and a bad restore alias must be visible in the deploy log.
 if ! python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing(); from trading.services.v10_history import ensure_v10_history; ensure_v10_history()"; then
@@ -68,7 +69,7 @@ fi
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
 
-echo "Starting AutoTrader daemon in background (24/7 Rapid-Fire & Strategy V7 Titan)..."
+echo "Starting AutoTrader daemon in background (24/7 Rapid-Fire)..."
 mkdir -p logs
 # Rotate the daemon log once it exceeds 50 MB; keep the three newest archives.
 if [ -f logs/autotrader.log ] && [ "$(wc -c < logs/autotrader.log)" -gt 52428800 ]; then

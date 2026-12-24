@@ -1,8 +1,8 @@
 """Research-only multi-slot equity allocator.
 
-Strategy V10.1 is the only live strategy.  This module keeps the experimental
-five-core plus twenty-active rotation sleeve available for backtests and
-research, but the daemon never dispatches to it: a legacy
+Neither live engine (V8, V10.1) dispatches to it.  This module keeps the
+experimental five-core plus twenty-active rotation sleeve available for
+backtests and research, but the daemon never dispatches to it: a legacy
 ``slot_mode="multi_slot"`` row is reset to ``v10_single`` before planning.
 
 Selection uses the existing momentum-score table.  There is no new data feed and

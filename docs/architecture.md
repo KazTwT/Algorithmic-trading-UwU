@@ -1,8 +1,14 @@
-# Architecture: Strategy V10.1
+# Architecture: Strategy V8 and V10.1
 
-This document maps the running system. For the locked strategy evidence, see
-[strategy_v10_scorecard.md](strategy_v10_scorecard.md). For operating policy and
-known risks, see [PROJECT.md](../PROJECT.md) and the GitHub issue tracker.
+This document maps the running system. The live book is Strategy V8
+(`SystemSettings.strategy='v8'`, portfolio 4, broker mode); V10.1 remains
+selectable. Sections 3 and 4 describe the V10.1 engine in detail — the V8
+equivalent lives in `trading/services/strategy_v8.py` and `engine_v8.py`, with
+the audit in [v8_backtest_audit.md](v8_backtest_audit.md) and the kill criteria
+in [v8_kill_criteria.md](v8_kill_criteria.md). For the locked V10.1 strategy
+evidence, see [strategy_v10_scorecard.md](strategy_v10_scorecard.md). For
+operating policy and known risks, see [PROJECT.md](../PROJECT.md) and the GitHub
+issue tracker.
 
 ## 1. High-level view
 
@@ -195,19 +201,24 @@ must be read as "last successful sync", not a live tick.
 
 ## 7. Web UI
 
-The dashboard is a Django-rendered Bootstrap application:
+The site root is the Instrument v12 UI: `trading/ui_views.py` and
+`trading/ui_urls.py` render real ORM state into `trading/templates/ui/` with
+`trading/static/ui/v12.css` and `v12.js` (hand-rolled CSS, SVG charts, no
+Bootstrap or Chart.js):
 
-- `dashboard.html` - equity, P/L, buying power, open orders, holdings, rotation
+- `desk.html` - equity, P/L, buying power, open orders, holdings, rotation
   desk, order history and operational controls.
-- `portfolio_detail.html` - per-portfolio holdings and trades.
-- `trading_signals.html` - V10.1 rotation signal queue (no legacy momentum
-  scanner columns).
+- `account.html` - per-portfolio holdings, trades and CSV exports.
+- `activity.html` - the activity feed.
+- `signals.html` - signal queue and momentum columns.
 - `settings.html` - execution mode, risk settings and automation controls.
 - `simulator.html` - historical simulation tools.
-- `universe.html` / `momentum_scores.html` - retained legacy research surfaces.
+- `universe.html` - universe and coverage.
+- `how.html` - the strategy explainer.
 
-The current desktop layout is the authoritative presentation; the header
-actions wrap on narrow viewports.
+The pre-v12 pages (`trading/views.py`, `trading/templates/trading/`) live under
+`/legacy/` and are mounted only while `LEGACY_UI_ENABLED` is on (the test
+suite); in production that tree 404s.
 
 ## 8. Deployment
 

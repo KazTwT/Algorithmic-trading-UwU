@@ -3757,9 +3757,8 @@ def save_settings(request):
             chosen_strat = str(request.POST.get("strategy", "v10")).strip().lower()
             if chosen_strat in ("v10", "v8"):
                 s.strategy = chosen_strat
-        # Strategy V10.1 is the only live strategy.  The multi-slot allocator
-        # is research-only, so every settings write repairs a crafted/legacy
-        # row rather than letting it reach the daemon.
+        # The multi-slot allocator is research-only, so every settings write
+        # repairs a crafted/legacy row rather than letting it reach the daemon.
         requested_multi_slot = (
             str(request.POST.get("slot_mode", "")).strip().lower() == "multi_slot"
         )

@@ -608,9 +608,9 @@ class Command(BaseCommand):
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_backup")
 
         # The retired S&P 500 scanner universe is intentionally not seeded or
-        # hydrated here: V10.1 only ever reads QQQ/TQQQ/QLD/BIL, and materialising
-        # 500 stale scanner rows made every boot fetch hundreds of irrelevant
-        # histories.  ``ensure_v10_history`` above owns the only tradable universe.
+        # hydrated here: V10.1 only ever reads QQQ/TQQQ/QLD/BIL and V8 reads its
+        # own staged panel (``seed_v8_universe``), so materialising 500 stale
+        # scanner rows made every boot fetch hundreds of irrelevant histories.
 
         # Start 24/7 background keep-alive pinger so Render container never sleeps with tab closed
         try:
