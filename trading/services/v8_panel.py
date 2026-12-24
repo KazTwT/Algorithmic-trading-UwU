@@ -25,7 +25,7 @@ from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from django.db import transaction
-from django.db.models import F, Max, Window
+from django.db.models import Count, F, Max, Window
 from django.db.models.functions import RowNumber
 
 from trading.models import PriceData, Stock
@@ -38,6 +38,13 @@ logger = logging.getLogger(__name__)
 REFRESH_LOOKBACK_DAYS = 10
 #: How many trailing stored sessions to read per ticker as splice anchors.
 ANCHOR_ROWS = 15
+#: How far back to look for the session the cross-section is actually on.
+CROSS_SECTION_LOOKBACK_DAYS = 30
+#: A session only counts as the panel's last session when at least this share
+#: of the busiest recent session's tickers carry a bar on it.  High enough that
+#: a half-written cross-section (a refresh that died mid-run) still reads as
+#: stale and gets retried, low enough to tolerate index churn.
+CROSS_SECTION_QUORUM = 0.9
 #: A failed fetch must not turn every cycle into another 600-request burst.
 REFRESH_COOLDOWN_SECONDS = 600.0
 #: How often the background worker checks whether the panel is stale.
@@ -66,30 +73,47 @@ def universe_tickers() -> List[str]:
 
 
 def panel_last_session() -> Optional[date]:
-    """Newest stored session in the V8 cross-section."""
+    """Newest stored session the V8 cross-section is actually on.
+
+    ``MAX(date)`` alone is not the cross-section's session.  The V10.1 history
+    tickers share ``trading_pricedata`` and are refreshed by another job, so a
+    handful of names can sit a session ahead of the book: on the live database
+    2026-12-23 held 3 non-reference tickers against 598 on 2026-12-22.  Taking
+    the global max made ``panel_is_stale`` report False while the engine failed
+    closed on an incomplete cross-section, so the refresh never ran.
+
+    A session only counts when a quorum of the busiest recent session's tickers
+    carry a bar on it.  The window is bounded so this stays a cheap aggregate
+    for the /healthz probe.
+    """
 
     from trading.services.strategy_v8 import REFERENCE_TICKERS
 
-    # ``MAX(date)`` on its own is an index-only scan.  Adding the reference
-    # exclusion forces a join over every price row, which measured 823ms cold
-    # on the live Postgres against 14ms warm -- and this runs on /healthz.
-    # The reference names are refreshed alongside the panel, so the global max
-    # is the cross-section max in practice: confirm that with a one-date probe
-    # and only pay for the joined aggregate when a reference ticker really is
-    # ahead of the book.
     newest = PriceData.objects.aggregate(last=Max("date"))["last"]
     if newest is None:
         return None
-    if (
-        PriceData.objects.filter(date=newest)
+    rows = list(
+        PriceData.objects.filter(
+            date__gte=newest - timedelta(days=CROSS_SECTION_LOOKBACK_DAYS)
+        )
         .exclude(stock__ticker__in=REFERENCE_TICKERS)
-        .exists()
-    ):
-        return newest
-    return (
-        PriceData.objects.exclude(stock__ticker__in=REFERENCE_TICKERS)
-        .aggregate(last=Max("date"))["last"]
+        .values("date")
+        .annotate(n=Count("id"))
+        .order_by("-date")
     )
+    if not rows:
+        # No non-reference bar inside the window: a reference ticker is far
+        # ahead of the book.  Report the newest cross-section date we do have
+        # so the probe stays informative; it is stale either way.
+        return (
+            PriceData.objects.exclude(stock__ticker__in=REFERENCE_TICKERS)
+            .aggregate(last=Max("date"))["last"]
+        )
+    threshold = max(row["n"] for row in rows) * CROSS_SECTION_QUORUM
+    for row in rows:
+        if row["n"] >= threshold:
+            return row["date"]
+    return rows[-1]["date"]
 
 
 def panel_is_stale(expected: Optional[date] = None) -> bool:
@@ -398,6 +422,8 @@ def stop_v8_panel_refresh_thread(timeout: float = 2.0) -> None:
 
 __all__ = [
     "ANCHOR_ROWS",
+    "CROSS_SECTION_LOOKBACK_DAYS",
+    "CROSS_SECTION_QUORUM",
     "REFRESH_COOLDOWN_SECONDS",
     "REFRESH_INTERVAL_SECONDS",
     "REFRESH_LOOKBACK_DAYS",

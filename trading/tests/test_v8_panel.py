@@ -120,6 +120,53 @@ class PanelStateTests(TestCase):
     def test_stale_when_panel_is_empty(self):
         self.assertTrue(panel_is_stale(D3))
 
+    def test_a_partial_leading_session_does_not_mask_a_stale_cross_section(self):
+        # Live shape: 2026-12-23 held 3 non-reference tickers against 598 on
+        # 2026-12-22.  MAX(date) called the panel current, the engine failed
+        # closed on the incomplete cross-section, and the refresh never ran.
+        for ticker in ("AAA", "BBB", "CCC", "DDD"):
+            _write(ticker, D3, 10)
+        _write("EEE", D4, 10)
+        self.assertEqual(panel_last_session(), D3)
+        self.assertTrue(panel_is_stale(D4))
+
+    def test_a_full_leading_session_is_the_last_session(self):
+        for ticker in ("AAA", "BBB", "CCC", "DDD"):
+            _write(ticker, D3, 10)
+            _write(ticker, D4, 10)
+        self.assertEqual(panel_last_session(), D4)
+        self.assertFalse(panel_is_stale(D4))
+
+    def test_a_quorum_sized_leading_session_counts(self):
+        for i in range(10):
+            _write(f"AAA{i}", D3, 10)
+        for i in range(9):
+            _write(f"AAA{i}", D4, 10)
+        self.assertEqual(panel_last_session(), D4)
+
+    def test_a_half_written_leading_session_still_reads_as_stale(self):
+        # A refresh that died mid-run leaves a partial cross-section behind;
+        # it must not be mistaken for a finished session.
+        for i in range(10):
+            _write(f"AAA{i}", D3, 10)
+        for i in range(5):
+            _write(f"AAA{i}", D4, 10)
+        self.assertEqual(panel_last_session(), D3)
+        self.assertTrue(panel_is_stale(D4))
+
+    def test_reference_tickers_do_not_count_toward_the_quorum(self):
+        for ticker in ("AAA", "BBB", "CCC", "DDD"):
+            _write(ticker, D3, 10)
+        _write("EEE", D4, 10)
+        for ticker in ("SPY", "QQQ", "HYG", "IWM"):
+            _write(ticker, D4, 500)
+        self.assertEqual(panel_last_session(), D3)
+
+    def test_a_reference_ticker_far_ahead_still_reports_the_cross_section(self):
+        _write("AAA", D1, 10)
+        _write("SPY", D1 + timedelta(days=90), 500)
+        self.assertEqual(panel_last_session(), D1)
+
     def test_universe_tickers_lists_every_stored_ticker(self):
         _write("AAA", D1, 10)
         _write("BBB", D1, 20)
