@@ -211,6 +211,7 @@ only when missing and never resets an existing password (set
 | `backfill_equity_history` | Fill `EquitySnapshot` from the broker's own account-value history (SnapTrade balance history, Alpaca portfolio history fallback) so the desk hero has a dated equity curve. |
 | `execution_quality_report` | Print realized slippage versus the decision reference. |
 | `v8_decay_report` | Read-only V8 decay report: the four written kill criteria (drawdown, tracking gap, slippage drift, capacity) and their status. |
+| `v8_forward_report` | Read-only pre-registered V8 forward-test read (`docs/v8_forward_test.md`): forward sessions elapsed, and the decision rule at the decision date. Computes nothing before the interim date. |
 | `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
 | `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |
 | `v10_readiness` | Read-only V10 expected-session, per-ticker gap and repair-window diagnostic. |

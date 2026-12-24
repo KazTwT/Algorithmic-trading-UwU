@@ -72,6 +72,14 @@ edge at any conventional confidence. It can only falsify.
   spike and the book goes to review — not an automatic switch, because no
   neighbour is better.
 
+## Reading it
+
+`trading/services/v8_forward.py` is the mechanical reading of this document and
+`python manage.py v8_forward_report [--json]` prints it. Before 126 forward
+sessions the command computes nothing and says so; at the interim date it
+records the numbers and takes no action; at the decision date it applies the
+rule above. Pinned by `trading/tests/test_v8_forward.py`.
+
 ## Not allowed
 
 - No re-sweep on the forward window, no new axes, no re-tuning on forward data.
