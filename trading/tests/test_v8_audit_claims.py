@@ -118,13 +118,20 @@ class DataTests(_AuditArtifacts):
         self.assertEqual(h["files"], 637)
         self.assertEqual(h["dup_or_unsorted"], [])
         self.assertEqual(h["nonpositive"], [])
-        self.assertEqual(len(h["short"]), 2)
+        self.assertEqual(len(h["short"]), 1)
+        self.assertTrue(h["short"][0].startswith("data/stage_a/APOL.csv:"))
 
-    def test_corrupt_bars_were_never_held(self):
-        bars = self.art["audit_data.json"]["health"]["corrupt_bars"]
-        self.assertEqual(len(bars), 5)
+    def test_no_impossible_or_stale_bars_on_disk(self):
+        h = self.art["audit_data.json"]["health"]
+        self.assertEqual(h["impossible_bars"], [])
+        self.assertEqual(h["stale_prints"], [])
+
+    def test_wide_range_bars_were_never_held(self):
+        bars = self.art["audit_data.json"]["health"]["wide_range_bars"]
+        self.assertEqual(len(bars), 6)
         self.assertEqual(
-            {b["ticker"] for b in bars}, {"ANRZQ", "ARNC", "GL", "SBNY", "STI"}
+            {b["ticker"] for b in bars},
+            {"ANRZQ", "ARNC", "GL", "PARA", "SBNY", "STI"},
         )
         self.assertFalse(any(b["ever_held"] for b in bars))
 
@@ -132,8 +139,8 @@ class DataTests(_AuditArtifacts):
         v = self.art["audit_data.json"]["verdict"]
         self.assertTrue(v["panel_is_real"])
         self.assertEqual(v["n_year_obs"], 18)
-        self.assertAlmostEqual(v["mean_abs_diff_pp"], 0.12, places=2)
-        self.assertAlmostEqual(v["max_abs_diff_pp"], 0.98, places=2)
+        self.assertAlmostEqual(v["mean_abs_diff_pp"], 0.04, places=2)
+        self.assertAlmostEqual(v["max_abs_diff_pp"], 0.21, places=2)
 
 
 class FrictionTests(_AuditArtifacts):

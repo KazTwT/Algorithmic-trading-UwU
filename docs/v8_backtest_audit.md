@@ -46,15 +46,20 @@ does not.
 | Files scanned | 637 |
 | Duplicate or unsorted dates | 0 |
 | Non-positive prices | 0 |
-| Corrupt bars (OHLC-impossible) | 5 files, **never held** (ANRZQ, ARNC, GL, SBNY, STI) |
-| Frozen-price tail | ALXN: 3 flat 182.50 bars after the AstraZeneca close (TASKS 21) |
-| Short series | 2 (APOL 243 rows, SNDK 222) |
-| Panel vs published index total returns | mean abs diff **0.12pp**, max 0.98pp over 18 year-observations |
+| Impossible OHLC bars | 0 |
+| Wide-range bars (high > 2× low) | 6 files, 81 bars, **never held** (ANRZQ, ARNC, GL, PARA, SBNY, STI) |
+| Stale post-delisting prints | 0 on disk — 39 rows dropped from 13 files by `tools/loop/clean_panel.py` |
+| Short series | 1 (APOL 237 rows) |
+| Panel vs published index total returns | mean abs diff **0.04pp**, max 0.21pp over 18 year-observations |
 
-2017–2024 match published SPY/QQQ/HYG/IWM total returns to 0.00–0.21pp. 2025
-is 0.72pp (SPY) / 0.98pp (QQQ) high because the panel ends 2025-12-30 and the
-published figure is a 2025-12-31 close. That is a calendar edge, not
-fabrication.
+2017–2025 match published SPY/QQQ total returns to 0.00–0.21pp (mean 0.04pp)
+now that the panel runs through 2026-12-18. The wide-range bars are real crash
+and squeeze sessions — STI on 2025-10-13 traded 100M shares — not corruption.
+The stale prints were flat bars at the deal price after the last real session
+(ALXN 3, ABMD 2, ACAS 6, AMCC 6, APOL 6, ARG 6, AABA 4, AKS 1, ALTR 1, ARC 1,
+ATVI 1, BCR 1, MKTX 1); `research_panel._drop_stale_tail` trims them again
+after every refresh, and `v8_trend.mask_stale_prints` stays as the in-memory
+guard.
 
 ## 3. Independent rebuild
 
@@ -127,8 +132,10 @@ drawdown.
   range. The honest number is "about 54%", not "exactly 53.80%".
 - **The book is not hard-capped.** Peak leverage 3.87x, peak name 0.927 on 18
   fills. A live book needs a fill-time cap check.
-- **The panel has 5 corrupt-bar files, 1 frozen-price tail and 2 short series.**
-  None were ever held, but they are still on disk (TASKS 21).
+- **The panel is clean on disk, not permanently.** 39 stale post-delisting
+  prints were dropped from 13 files and the refresh trims them again, but a
+  fresh Yahoo pull can always add a new one. `v8_trend.mask_stale_prints` is
+  the in-memory guard; APOL is still a 237-row short series.
 - **Frictions are modelled, not experienced.** Tier B/C/D are estimates from
   measured spreads and participation, not live fills. The live book's first
   cycle is 2026-12-21; `trading/services/v8_decay.py` is the monitor.

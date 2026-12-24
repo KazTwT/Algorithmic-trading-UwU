@@ -168,18 +168,27 @@ class TrendReplay(unittest.TestCase):
         self.assertEqual(px.at[d[1], "ALXN"], px.at[d[0], "ALXN"])
         self.assertEqual(px.at[d[2], "ALXN"], px.at[d[0], "ALXN"])
 
-    def test_stale_prints_are_flat_at_the_last_valid_close(self):
-        for t, d in V8.STALE_PRINTS:
-            f = Path(V8.DATA) / f"{t}.csv"
-            if not f.exists():
+    def test_panel_has_no_stale_post_delisting_prints(self):
+        # tools/loop/clean_panel.py drops the trailing flat prints from disk;
+        # this guards against a refresh putting them back.
+        for f in sorted(Path(V8.DATA).glob("*.csv")):
+            df = pd.read_csv(
+                f, usecols=["date", "open", "high", "low", "close", "volume"]
+            )
+            o, h, l, c, v = (df[k].to_numpy(dtype=float)
+                             for k in ("open", "high", "low", "close", "volume"))
+            real = (h > l).nonzero()[0]
+            if not len(real):
                 continue
-            df = pd.read_csv(f, usecols=["date", "close"])
-            df["date"] = (pd.to_datetime(df["date"], utc=True)
-                           .dt.tz_localize(None).dt.normalize())
-            df = df.set_index("date").sort_index()
-            ts = pd.Timestamp(d)
-            self.assertEqual(df.at[ts, "close"], df.loc[:ts].iloc[-2]["close"],
-                             f"{t} {d} is not a flat print")
+            last = real[-1]
+            tail = slice(last + 1, None)
+            if not len(v[tail]):
+                continue
+            flat = (o[tail] == h[tail]) & (h[tail] == l[tail]) & (l[tail] == c[tail])
+            self.assertFalse(
+                flat.all() and v[tail].max() < v[last] * 0.01,
+                f"{f.name} still ends with a stale post-delisting print",
+            )
 
     def test_settle_drops_a_planned_name_that_delisted_before_the_fill(self):
         # A name picked on its last session cannot be bought the next day: the

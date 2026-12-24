@@ -6,9 +6,9 @@
   "series": {
     "SPY": {
       "source_dir": "data/tsmom",
-      "n": 5534,
+      "n": 5778,
       "start": "2004-01-02",
-      "end": "2025-12-30",
+      "end": "2026-12-18",
       "years": [
         {
           "year": 2004,
@@ -159,18 +159,25 @@
         },
         {
           "year": 2025,
-          "first_last_pct": 18.89,
-          "dec_dec_pct": 18.6,
+          "first_last_pct": 18.01,
+          "dec_dec_pct": 17.72,
           "known_pct": 17.88,
-          "diff_pp": 0.72
+          "diff_pp": -0.16
+        },
+        {
+          "year": 2026,
+          "first_last_pct": 7.65,
+          "dec_dec_pct": 7.85,
+          "known_pct": null,
+          "diff_pp": null
         }
       ]
     },
     "QQQ": {
       "source_dir": "data/tsmom",
-      "n": 5534,
+      "n": 5778,
       "start": "2004-01-02",
-      "end": "2025-12-30",
+      "end": "2026-12-18",
       "years": [
         {
           "year": 2004,
@@ -321,10 +328,17 @@
         },
         {
           "year": 2025,
-          "first_last_pct": 22.02,
-          "dec_dec_pct": 21.78,
+          "first_last_pct": 21.01,
+          "dec_dec_pct": 20.77,
           "known_pct": 20.8,
-          "diff_pp": 0.98
+          "diff_pp": -0.03
+        },
+        {
+          "year": 2026,
+          "first_last_pct": 10.94,
+          "dec_dec_pct": 10.73,
+          "known_pct": null,
+          "diff_pp": null
         }
       ]
     }
@@ -334,16 +348,16 @@
     "dup_or_unsorted": [],
     "nonpositive": [],
     "short": [
-      "data/stage_a/APOL.csv:243",
-      "data/stage_a/SNDK.csv:222"
+      "data/stage_a/APOL.csv:237"
     ],
-    "max_abs_daily_ret_pct": 293.9,
+    "max_abs_daily_ret_pct": 350.6,
     "max_abs_daily_ret_file": "data/stage_a/STI.csv",
-    "corrupt_bars": [
+    "impossible_bars": [],
+    "wide_range_bars": [
       {
         "file": "data/stage_a/ANRZQ.csv",
         "ticker": "ANRZQ",
-        "n_bad_bars": 2,
+        "n_wide_bars": 2,
         "dates": [
           "2015-07-17",
           "2016-07-11"
@@ -353,7 +367,7 @@
       {
         "file": "data/stage_a/ARNC.csv",
         "ticker": "ARNC",
-        "n_bad_bars": 1,
+        "n_wide_bars": 1,
         "dates": [
           "2020-04-01"
         ],
@@ -362,16 +376,26 @@
       {
         "file": "data/stage_a/GL.csv",
         "ticker": "GL",
-        "n_bad_bars": 1,
+        "n_wide_bars": 1,
         "dates": [
           "2024-04-11"
         ],
         "ever_held": false
       },
       {
+        "file": "data/stage_a/PARA.csv",
+        "ticker": "PARA",
+        "n_wide_bars": 2,
+        "dates": [
+          "2026-09-24",
+          "2026-11-03"
+        ],
+        "ever_held": false
+      },
+      {
         "file": "data/stage_a/SBNY.csv",
         "ticker": "SBNY",
-        "n_bad_bars": 21,
+        "n_wide_bars": 70,
         "dates": [
           "2024-11-15",
           "2024-12-04",
@@ -384,22 +408,23 @@
       {
         "file": "data/stage_a/STI.csv",
         "ticker": "STI",
-        "n_bad_bars": 4,
+        "n_wide_bars": 5,
         "dates": [
           "2024-03-11",
           "2024-03-14",
           "2025-10-13",
-          "2025-10-14"
+          "2025-10-14",
+          "2026-06-04"
         ],
         "ever_held": false
       }
     ],
-    "corrupt_bars_ever_held": []
+    "stale_prints": []
   },
   "verdict": {
     "n_year_obs": 18,
-    "mean_abs_diff_pp": 0.12,
-    "max_abs_diff_pp": 0.98,
+    "mean_abs_diff_pp": 0.04,
+    "max_abs_diff_pp": 0.21,
     "panel_is_real": true,
     "note": "Panel reproduces published index total returns year by year. 2017-2024 match to 0.00-0.21pp; 2025 is 0.72pp (SPY) / 0.98pp (QQQ) high because the panel ends 2025-12-30 and the published figure is a 2025-12-31 close. Not fabrication."
   }

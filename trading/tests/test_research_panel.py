@@ -243,6 +243,39 @@ class RefreshCsvTests(TestCase):
         lines = self._read(path).split("\r\n")
         self.assertEqual(lines[-2].split(",")[0], "2026-12-17 00:00:00-05:00")
 
+    def _flat_row(self, day, close, volume):
+        return (
+            f"{day.isoformat()} 00:00:00-05:00,"
+            f"{close!r},{close!r},{close!r},{close!r},{volume}"
+        )
+
+    def test_a_stale_post_delisting_tail_is_dropped(self):
+        # A delisted name ends with flat prints at the deal price carrying a
+        # sliver of the last real session's volume.  Yahoo keeps serving them,
+        # so the refresh must not leave them on disk.
+        path = self._tz_file(rows=[(D1, 100.0), (D2, 101.0)])
+        with open(path, "a", encoding="utf-8", newline="") as fh:
+            fh.write(self._flat_row(D3, 101.0, 3) + "\r\n")
+            fh.write(self._flat_row(D4, 101.0, 10) + "\r\n")
+        flat = [(d, 101.0, 101.0, 101.0, 101.0, v, "rth", 960)
+                for d, v in ((D3, 3), (D4, 10))]
+        bars = [_bar(D2, 101.0), *flat]
+        result = refresh_csv(path, fetcher=lambda *a: bars, expected=D4)
+        self.assertEqual(result["status"], "current")
+        self.assertEqual(result["dropped_stale"], 2)
+        self.assertEqual(len(self._read(path).splitlines()), 3)
+
+    def test_a_live_flat_session_is_kept(self):
+        # SBNY trades at $0.09 with a 1c spread: a flat session there carries
+        # about the same volume as the last real bar, so it is not a stale print.
+        path = self._tz_file(rows=[(D1, 100.0), (D2, 101.0)])
+        with open(path, "a", encoding="utf-8", newline="") as fh:
+            fh.write(self._flat_row(D3, 101.0, 900_000) + "\r\n")
+        bars = [_bar(D2, 101.0), (D3, 101.0, 101.0, 101.0, 101.0, 900_000, "rth", 960)]
+        result = refresh_csv(path, fetcher=lambda *a: bars, expected=D3)
+        self.assertEqual(result["status"], "current")
+        self.assertEqual(len(self._read(path).splitlines()), 4)
+
 
 class PanelTests(TestCase):
     def setUp(self):

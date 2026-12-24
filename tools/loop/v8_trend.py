@@ -64,6 +64,10 @@ PRICE_ALIASES = {
 # the engine takes its intended delisting path (liquidate at the last valid
 # price).  Verified: the four-cap headline reproduces bit-for-bit with the mask
 # (max|return diff| = 0.0 over 2260 sessions).
+#
+# tools/loop/clean_panel.py now drops these rows from the CSVs and
+# research_panel._drop_stale_tail trims them again after every refresh, so the
+# list below is a no-op guard for a panel that has not been cleaned yet.
 STALE_PRINTS = [("ALXN", "2021-07-27"), ("ALXN", "2021-07-28"),
                 ("ABMD", "2023-01-03")]
 

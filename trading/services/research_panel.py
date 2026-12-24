@@ -57,6 +57,11 @@ REFRESH_COOLDOWN_SECONDS = 600.0
 #: How often the background worker checks whether the panel is stale.
 REFRESH_INTERVAL_SECONDS = 900.0
 
+#: A stale post-delisting print carries under this share of the last real
+#: session's volume (ALXN 2021-07-27 is 0.37%, SBNY's live flat OTC session is
+#: 17.9x).  Same rule as ``tools/loop/clean_panel.py``.
+STALE_VOL_FRAC = 0.01
+
 _TZ_SUFFIX = re.compile(r"[+-]\d{2}:\d{2}$")
 _SIX_DECIMALS = re.compile(r"-?\d+\.\d{6}$")
 
@@ -176,6 +181,48 @@ def _append_rows(path: str, layout: Layout, rows: List[str]) -> None:
         fh.write(prefix + layout.newline.join(rows) + layout.newline)
 
 
+def _drop_stale_tail(path: str, layout: Layout) -> int:
+    """Drop a trailing run of flat post-delisting prints; returns rows removed.
+
+    A delisted name can end its series with flat prints at the deal price
+    (``open == high == low == close``) carrying a sliver of the last real
+    session's volume.  Yahoo keeps serving them, so a refresh would append
+    them again; trimming the tail here keeps the panel clean on disk.
+    """
+
+    if not {"open", "high", "low", "close", "volume"} <= set(layout.columns):
+        return 0
+    with open(path, "r", encoding="utf-8", newline="") as fh:
+        lines = fh.read().splitlines()
+    if len(lines) < 3:
+        return 0
+    cols = [layout.columns.index(name)
+            for name in ("open", "high", "low", "close", "volume")]
+    bars: List[Tuple[float, float, float, float, float]] = []
+    for line in lines[1:]:
+        fields = line.split(",")
+        try:
+            bars.append(tuple(float(fields[i]) for i in cols))  # type: ignore[arg-type]
+        except (IndexError, ValueError):
+            return 0
+    real = [i for i, (_o, h, l, _c, _v) in enumerate(bars) if h > l]
+    if not real:
+        return 0
+    last = real[-1]
+    tail = bars[last + 1:]
+    if not tail:
+        return 0
+    if any(not (o == h == l == c) for o, h, l, c, _v in tail):
+        return 0
+    ref = bars[last][4]
+    if ref <= 0 or max(v for *_rest, v in tail) >= ref * STALE_VOL_FRAC:
+        return 0
+    keep = lines[: last + 2]
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(layout.newline.join(keep) + layout.newline)
+    return len(tail)
+
+
 def refresh_csv(
     path: str,
     *,
@@ -187,6 +234,8 @@ def refresh_csv(
 
     ticker = os.path.basename(path)[:-4]
     layout = _detect_layout(path)
+    if not dry_run:
+        _drop_stale_tail(path, layout)
     anchors = _read_anchors(path, layout)
     if not anchors:
         return {"ticker": ticker, "status": "empty"}
@@ -209,12 +258,17 @@ def refresh_csv(
 
     lines = [_format_row(layout, *row[:6]) for row in new_rows]
     _append_rows(path, layout, lines)
+    dropped = _drop_stale_tail(path, layout)
+    if dropped >= len(lines):
+        return {"ticker": ticker, "status": "current",
+                "last": last_day.isoformat(), "dropped_stale": dropped}
     return {
         "ticker": ticker,
         "status": "updated",
         "last": last_day.isoformat(),
         "through": new_rows[-1][0].isoformat(),
-        "appended": len(lines),
+        "appended": len(lines) - dropped,
+        "dropped_stale": dropped,
         "ratio": ratio,
     }
 
