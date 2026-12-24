@@ -1,12 +1,11 @@
 ﻿name: SEC FSDS cache
 
-# Builds the point-in-time, as-filed SEC fundamentals panel that the V19 lanes
-# need (the HELIX buyback AND-gate).  companyfacts only carries restated values;
-# FSDS keeps each submission's own numbers and its acceptance time.
+# Builds the point-in-time, as-filed SEC fundamentals panel.  companyfacts only
+# carries restated values; FSDS keeps each submission's own numbers and its
+# acceptance time.
 #
 # The panel is written per quarter under data/sec_fundamentals/quarters/ and
-# restored on the next run, so a refresh only downloads new quarters.  The V19
-# lane job restores the same cache, so no lane has to download SEC data.
+# restored on the next run, so a refresh only downloads new quarters.
 
 on:
   workflow_dispatch:
@@ -77,11 +76,3 @@ jobs:
           name: sec-fsds-manifest
           path: data/sec_fundamentals/manifest.json
           if-no-files-found: warn
-
-      # The lanes can only run the HELIX buyback test once annual.csv exists.
-      # Chain the burst here so a fresh panel is never left unused.
-      - name: Dispatch the lane burst
-        if: success()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run v19-lanes.yml -f rounds=1
