@@ -235,7 +235,8 @@
           <div class="row">
             <div class="row-main">
               <div class="row-t">Overnight execution</div>
-              <div class="row-s">Whether orders may be routed to the overnight session.</div>
+              <div class="row-s">Whether orders may be routed to the overnight session.
+                {% if is_v8 %}<span class="row-off">V8 has no overnight book — this applies to V10.1 only.</span>{% endif %}</div>
             </div>
             <select class="select" name="overnight_execution_mode" aria-label="Overnight execution mode">
               <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off (regular session only)</option>
@@ -275,7 +276,8 @@
       <section class="ovl-sec" id="sec-costs" data-sec>
         <h3>Costs</h3>
         <p class="ovl-sub">The overnight session is thin. These are the spread limits that decide
-          whether a fill is worth taking there at all.</p>
+          whether a fill is worth taking there at all.
+          {% if is_v8 %}<span class="row-off">V8 has no overnight book — these apply to V10.1 only.</span>{% endif %}</p>
         <div class="ovl-rows">
           <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
             <div class="row-main">
@@ -399,7 +401,7 @@
             <div class="row-main">
               <div class="row-t">Short selling</div>
               <div class="row-s">Allow short proposals. Long-only is the default and the tested
-                configuration.</div>
+                configuration.{% if is_v8 %} <span class="row-off">V8 is long-only — this applies to V10.1 only.</span>{% endif %}</div>
             </div>
             <button type="button" class="switch" role="switch"
                     aria-checked="{{ settings.short_selling_enabled|yesno:'true,false' }}"

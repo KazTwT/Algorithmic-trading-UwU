@@ -78,3 +78,17 @@ class BrandingLabelTests(TestCase):
         self._set_strategy("v10")
         self.assertIn('value="v8"', self._simulator(staged=True))
         self.assertNotIn('value="v8"', self._simulator(staged=False))
+
+    # --- V10-only controls on the V8 book --------------------------------
+
+    def test_settings_flags_overnight_and_short_controls_as_v10_only_on_v8(self):
+        self._set_strategy("v8")
+        html = self._get("ui:settings")
+        self.assertIn("V8 has no overnight book", html)
+        self.assertIn("V8 is long-only", html)
+
+    def test_settings_do_not_flag_v10_only_controls_on_v10(self):
+        self._set_strategy("v10")
+        html = self._get("ui:settings")
+        self.assertNotIn("V8 has no overnight book", html)
+        self.assertNotIn("V8 is long-only", html)

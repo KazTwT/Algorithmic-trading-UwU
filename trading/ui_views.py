@@ -2858,6 +2858,9 @@ def settings(request):
             "effective_limits": _effective_risk_limits(settings_obj),
             "overnight_active": (settings_obj.overnight_execution_mode or "off") != "off",
             "short_active": bool(settings_obj.short_selling_enabled),
+            # V8 has no overnight book and is long-only; the overnight and short
+            # controls are V10.1-only, so the template flags them as inert.
+            "is_v8": settings_obj.strategy == "v8",
         }
     )
     return render(request, "ui/settings.html", shell)
