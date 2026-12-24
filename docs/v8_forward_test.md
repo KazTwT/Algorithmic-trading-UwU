@@ -30,24 +30,39 @@ live panel over the forward window.
 
 ## Method
 
-At an evaluation date, on the live panel (`V8Engine.load_panel()`, the same
-panel the daemon trades):
+*Amended 2026-12-24, before any forward read (the first read is the interim at
+126 sessions). The sample is the **extended** one, not the live DB panel: the
+live panel starts 2024-01-02 (749 sessions) and cannot carry the sweep's
+2,260-session sample, so the caps and the bootstrap would be estimated on a
+different sample than the sweep's. `trading/services/v8_extended.py` builds it:
+the research CSV panel (`data/stage_a` + `data/tsmom` +
+`data/refs/membership.csv`, which reproduces the published headline exactly)
+spliced with the live DB bars after the CSV panel's last session, rescaled per
+ticker on their last shared session. The bar, the dates and the rule below are
+unchanged.*
+
+At an evaluation date, on the extended panel:
 
 ```python
-from trading.models import SystemSettings
-from trading.services.engine_v8 import V8Engine
-from trading.services.strategy_v8 import stats
+from dataclasses import replace
+from trading.services import v8_extended, v8_forward
+from trading.services.strategy_v8 import DEFAULT_V8_CONFIG, REBAL_ANCHOR, replay
 
-book = SystemSettings.get_settings().target_portfolio
-inc = V8Engine(portfolio=book).replay().equity.loc["2026-12-21":]
-cand = V8Engine(portfolio=book, config={"rebal": 7}).replay().equity.loc["2026-12-21":]
-stats(inc.pct_change().dropna()), stats(cand.pct_change().dropna())
+panel, refs, info = v8_extended.load_extended()
+inc = replay(panel, refs, DEFAULT_V8_CONFIG, start=REBAL_ANCHOR, strict=True)
+cand = replay(panel, refs, replace(DEFAULT_V8_CONFIG, rebal=7),
+              start=REBAL_ANCHOR, strict=True)
+v8_forward.evaluate_forward(inc.equity, cand.equity)
 ```
 
 Both replays use the audit's construction — `apply_caps=True`, caps from each
 book's own 2.50x uncapped pass, grid anchored at `REBAL_ANCHOR` (2017-01-03).
 The replay runs the full panel so the caps are estimated on full history; the
-forward window is only the evaluation slice.
+forward window is only the evaluation slice. The extended-sample bootstrap runs
+on the sweep's own sample — returns from `REBAL_ANCHOR` onward, not the flat
+warmup — with the sweep's parameters (2,000 draws, mean block 20, seed
+20260101), so on the 2,260-session sample it reproduces the published rebal-7
+read exactly: dSharpe +0.1065, p5 −0.1725, P(>0) 0.7325.
 
 ## Decision rule
 

@@ -53,10 +53,23 @@ def _root() -> str:
     return str(django_settings.BASE_DIR)
 
 
-def load_panel(root: str, end: Optional[str] = None) -> V8Panel:
+def _panel_dir(root: str, panel_root: Optional[str] = None) -> str:
+    """The directory holding ``stage_a/``, ``tsmom/`` and ``refs/``.
+
+    ``backtest_v8`` reads ``<root>/data``; the live app keeps the same tree
+    under ``DATA_DIR`` (``/var/data/data`` on Render), so a caller that has
+    that directory passes it as ``panel_root``.
+    """
+
+    return panel_root or os.path.join(root, "data")
+
+
+def load_panel(
+    root: str = "", end: Optional[str] = None, panel_root: Optional[str] = None
+) -> V8Panel:
     """Read every CSV in ``data/stage_a`` into one rectangular panel."""
 
-    data_dir = os.path.join(root, "data", "stage_a")
+    data_dir = os.path.join(_panel_dir(root, panel_root), "stage_a")
     files = sorted(glob.glob(os.path.join(data_dir, "*.csv")))
     if not files:
         raise CommandError(
@@ -106,8 +119,10 @@ def load_panel(root: str, end: Optional[str] = None) -> V8Panel:
     )
 
 
-def load_reference(root: str, ticker: str, index: pd.Index) -> pd.Series:
-    path = os.path.join(root, "data", "tsmom", f"{ticker}.csv")
+def load_reference(
+    root: str, ticker: str, index: pd.Index, panel_root: Optional[str] = None
+) -> pd.Series:
+    path = os.path.join(_panel_dir(root, panel_root), "tsmom", f"{ticker}.csv")
     if not os.path.exists(path):
         raise CommandError(f"missing reference series {path}")
     frame = pd.read_csv(path)
@@ -126,8 +141,13 @@ def load_reference(root: str, ticker: str, index: pd.Index) -> pd.Series:
     return aligned
 
 
-def load_membership(root: str, index: pd.Index, columns: pd.Index) -> Optional[pd.DataFrame]:
-    path = os.path.join(root, "data", "refs", "membership.csv")
+def load_membership(
+    root: str,
+    index: pd.Index,
+    columns: pd.Index,
+    panel_root: Optional[str] = None,
+) -> Optional[pd.DataFrame]:
+    path = os.path.join(_panel_dir(root, panel_root), "refs", "membership.csv")
     if not os.path.exists(path):
         return None
     frame = pd.read_csv(

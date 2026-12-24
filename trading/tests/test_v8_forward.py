@@ -20,11 +20,12 @@ from django.conf import settings
 from django.core.management import call_command
 from django.test import SimpleTestCase
 
-from trading.services import v8_decay, v8_forward
+from trading.services import v8_decay, v8_extended, v8_forward
 from trading.services.engine_v8 import V8Engine
 from trading.services.strategy_v8 import V8Panel
 
 DOC = Path(settings.BASE_DIR) / "docs" / "v8_forward_test.md"
+SWEEP = Path(settings.BASE_DIR) / "results" / "audit_sweep.json"
 
 
 def _equity(n_forward: int, seed: int = 0, drift: float = 0.0005) -> pd.Series:
@@ -58,9 +59,20 @@ class PreRegistrationTests(SimpleTestCase):
             self.assertIn(token, text)
 
     def test_bootstrap_matches_the_sweep_parameters(self):
-        self.assertEqual(v8_forward.N_BOOT, 3000)
+        self.assertEqual(v8_forward.N_BOOT, 2000)
         self.assertEqual(v8_forward.MEAN_BLOCK, 20)
-        self.assertEqual(v8_forward.SEED, 11)
+        self.assertEqual(v8_forward.SEED, 20260101)
+
+    def test_bootstrap_parameters_are_the_published_rebal_7_row(self):
+        rows = json.loads(SWEEP.read_text(encoding="utf-8"))["bootstraps"]
+        row = next(b for b in rows if b["candidate"] == "rebal 7")
+        self.assertEqual(row["n_boot"], v8_forward.N_BOOT)
+        self.assertEqual(row["mean_block"], v8_forward.MEAN_BLOCK)
+        self.assertEqual(row["seed"], v8_forward.SEED)
+        self.assertEqual(row["n"], 2260)
+        self.assertEqual(row["dsharpe"], 0.1065)
+        self.assertEqual(row["p5"], -0.1725)
+        self.assertEqual(row["p_gt0"], 0.7325)
 
 
 class StageTests(SimpleTestCase):
@@ -206,15 +218,97 @@ class CandidateConfigTests(SimpleTestCase):
         )
 
 
+class SampleReturnsTests(SimpleTestCase):
+    def test_sample_returns_skips_the_flat_warmup(self):
+        idx = pd.bdate_range("2017-01-02", periods=5)
+        eq = pd.Series([1.0, 1.0, 1.0, 1.1, 1.21], index=idx)
+        r = v8_forward.sample_returns(eq, start="2017-01-03")
+        self.assertEqual(len(r), 3)
+        self.assertAlmostEqual(float(r.iloc[0]), 0.0, places=9)
+        self.assertAlmostEqual(float(r.iloc[1]), 0.10, places=9)
+        self.assertAlmostEqual(float(r.iloc[2]), 0.10, places=9)
+
+    def test_sample_returns_without_a_start_is_plain_pct_change(self):
+        idx = pd.bdate_range("2017-01-02", periods=3)
+        eq = pd.Series([1.0, 1.1, 1.21], index=idx)
+        r = v8_forward.sample_returns(eq, start=None)
+        self.assertEqual(len(r), 2)
+
+
+class SignConventionTests(SimpleTestCase):
+    def test_forward_dsharpe_is_candidate_minus_incumbent(self):
+        inc = _equity(252, seed=0, drift=0.0005)
+        cand = _equity(252, seed=0, drift=0.0020)
+        report = v8_forward.evaluate_forward(inc, cand, n_boot=50)
+        self.assertGreater(report["forward_dsharpe"], 0.0)
+        self.assertGreater(report["extended_bootstrap"]["dsharpe"], 0.0)
+
+    def test_a_worse_candidate_has_a_negative_dsharpe(self):
+        inc = _equity(252, seed=0, drift=0.0020)
+        cand = _equity(252, seed=0, drift=0.0005)
+        report = v8_forward.evaluate_forward(inc, cand, n_boot=50)
+        self.assertLess(report["forward_dsharpe"], 0.0)
+        self.assertLess(report["extended_bootstrap"]["dsharpe"], 0.0)
+
+
+class ExtendedSampleTests(SimpleTestCase):
+    def _panel(self, dates, values):
+        close = pd.DataFrame({"AAA": values}, index=pd.DatetimeIndex(dates))
+        return V8Panel(close=close, high=close, low=close, volume=close)
+
+    def test_splice_tail_rescales_the_tail_onto_the_research_scale(self):
+        dates = pd.bdate_range("2026-12-14", periods=4)
+        head = self._panel(dates[:3], [10.0, 11.0, 12.0])
+        tail = self._panel(dates, [24.0, 26.0, 28.0, 30.0])
+        refs = {"SPY": pd.Series([1.0, 1.0, 1.0], index=dates[:3])}
+        tail_refs = {"SPY": pd.Series([2.0, 2.0, 2.0, 2.0], index=dates)}
+        panel, out_refs, info = v8_extended.splice_tail(head, refs, tail, tail_refs)
+        self.assertEqual(info["tail_sessions"], 1)
+        self.assertEqual(info["boundary"], str(dates[2].date()))
+        # 12.0 / 28.0 = 3/7 -> the tail close 30.0 becomes 30 * 3/7
+        self.assertAlmostEqual(float(panel.close["AAA"].iloc[-1]), 30.0 * 12.0 / 28.0)
+        self.assertEqual(len(panel.dates), 4)
+        self.assertAlmostEqual(float(out_refs["SPY"].iloc[-1]), 1.0)
+
+    def test_splice_tail_without_new_sessions_is_a_no_op(self):
+        dates = pd.bdate_range("2026-12-14", periods=3)
+        head = self._panel(dates, [10.0, 11.0, 12.0])
+        refs = {"SPY": pd.Series([1.0, 1.0, 1.0], index=dates)}
+        panel, out_refs, info = v8_extended.splice_tail(head, refs, head, refs)
+        self.assertEqual(info["tail_sessions"], 0)
+        self.assertEqual(len(panel.dates), 3)
+        self.assertEqual(len(out_refs["SPY"]), 3)
+
+    def test_splice_tail_without_overlap_raises(self):
+        head_dates = pd.bdate_range("2026-12-14", periods=3)
+        tail_dates = pd.bdate_range("2027-01-04", periods=3)
+        head = self._panel(head_dates, [10.0, 11.0, 12.0])
+        tail = self._panel(tail_dates, [24.0, 26.0, 28.0])
+        refs = {"SPY": pd.Series([1.0, 1.0, 1.0], index=head_dates)}
+        tail_refs = {"SPY": pd.Series([2.0, 2.0, 2.0], index=tail_dates)}
+        with self.assertRaises(ValueError):
+            v8_extended.splice_tail(head, refs, tail, tail_refs)
+
+
 class ForwardCommandTests(SimpleTestCase):
-    def _panel(self, sessions: int) -> V8Panel:
+    def _extended(self, sessions: int):
         dates = pd.bdate_range("2026-12-21", periods=sessions)
         close = pd.DataFrame(1.0, index=dates, columns=["AAA"])
-        return V8Panel(close=close, high=close, low=close, volume=close)
+        panel = V8Panel(close=close, high=close, low=close, volume=close)
+        info = {
+            "sessions": sessions,
+            "first": str(dates[0].date()),
+            "last": str(dates[-1].date()),
+            "csv_last": "2026-12-18",
+            "tail_sessions": sessions,
+        }
+        return panel, {}, info
 
     def test_command_reports_not_due_without_computing(self):
         out = StringIO()
-        with mock.patch.object(V8Engine, "load_panel", return_value=self._panel(10)):
+        with mock.patch.object(
+            v8_extended, "load_extended", return_value=self._extended(10)
+        ):
             call_command("v8_forward_report", "--json", stdout=out)
         payload = json.loads(out.getvalue())
         self.assertEqual(payload["stage"], "not_due")
@@ -224,7 +318,9 @@ class ForwardCommandTests(SimpleTestCase):
 
     def test_command_text_names_the_dates(self):
         out = StringIO()
-        with mock.patch.object(V8Engine, "load_panel", return_value=self._panel(10)):
+        with mock.patch.object(
+            v8_extended, "load_extended", return_value=self._extended(10)
+        ):
             call_command("v8_forward_report", stdout=out)
         text = out.getvalue()
         self.assertIn("V8 forward test", text)
@@ -233,9 +329,26 @@ class ForwardCommandTests(SimpleTestCase):
         self.assertIn("2027-12-21", text)
 
     def test_command_without_a_panel_says_so(self):
-        empty = pd.DataFrame()
-        panel = V8Panel(close=empty, high=empty, low=empty, volume=empty)
         err = StringIO()
-        with mock.patch.object(V8Engine, "load_panel", return_value=panel):
+        with mock.patch.object(
+            v8_extended, "load_extended", side_effect=ValueError("no live price panel")
+        ):
             call_command("v8_forward_report", stderr=err)
-        self.assertIn("no stored price panel", err.getvalue())
+        self.assertIn("no live price panel", err.getvalue())
+
+    def test_command_at_the_decision_date_applies_the_rule(self):
+        out = StringIO()
+        inc = _equity(252, seed=0, drift=0.0005)
+        cand = _equity(252, seed=0, drift=0.0020)
+        fake = mock.Mock(equity=inc)
+        fake_cand = mock.Mock(equity=cand)
+        with mock.patch.object(
+            v8_extended, "load_extended", return_value=self._extended(252)
+        ), mock.patch(
+            "trading.services.strategy_v8.replay", side_effect=[fake, fake_cand]
+        ):
+            call_command("v8_forward_report", "--json", stdout=out)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["stage"], "decision")
+        self.assertEqual(payload["verdict"], payload["rebal_verdict"])
+        self.assertIn("extended_bootstrap", payload)

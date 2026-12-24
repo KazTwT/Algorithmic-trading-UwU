@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from trading.services.strategy_v8 import stats
+from trading.services.strategy_v8 import REBAL_ANCHOR, stats
 
 #: First live V8 cycle (``v8_decay.V8_LIVE_START``); the forward window starts here.
 FORWARD_START = date(2026, 12, 21)
@@ -35,10 +35,13 @@ CLOSE_DSHARPE = -0.30
 CLOSE_CAGR_TRAIL_PP = 5.0
 LIVE_SHARPE_REVIEW = 0.75
 
-#: The same bootstrap the sweep used (``tmp/sweep_audit2.py::paired_boot``).
-N_BOOT = 3000
+#: The same bootstrap the sweep used (``tmp/sweep_audit2.py::paired_boot``,
+#: ``results/audit_sweep.json``): 2,000 draws, mean block 20, seed 20260101.
+#: With these the harness reproduces the published rebal-7 read exactly
+#: (dSharpe +0.1065, p5 -0.1725, P(>0) 0.7325 on the 2,260-session sample).
+N_BOOT = 2000
 MEAN_BLOCK = 20
-SEED = 11
+SEED = 20260101
 
 STAGE_NOT_DUE = "not_due"
 STAGE_INTERIM = "interim"
@@ -109,7 +112,11 @@ def paired_bootstrap(
     mean_block: float = MEAN_BLOCK,
     seed: int = SEED,
 ) -> Dict[str, Any]:
-    """Paired stationary block bootstrap of the Sharpe difference (a - b)."""
+    """Paired stationary block bootstrap of the Sharpe difference (a - b).
+
+    ``evaluate_forward`` passes the candidate first, so ``dsharpe`` is
+    candidate minus incumbent -- the sweep's convention (rebal 7: +0.1065).
+    """
 
     a, b = ra.align(rb, join="inner")
     x = a.to_numpy(dtype=float)
@@ -154,6 +161,25 @@ def window_returns(equity: pd.Series, start: date = FORWARD_START) -> pd.Series:
     return window.pct_change(fill_method=None).dropna()
 
 
+def sample_returns(
+    equity: pd.Series, start: Optional[str] = REBAL_ANCHOR
+) -> pd.Series:
+    """Returns from ``start`` onward, matching ``V8Replay.sample_returns``.
+
+    The replay's equity curve is flat at 1.0 through the warmup, so a plain
+    ``pct_change`` over the whole curve would feed the bootstrap a block of
+    zeros that the sweep never had.  The sweep's sample starts at
+    ``REBAL_ANCHOR``; the first session inside the window has no return of its
+    own, so the series begins one session later.
+    """
+
+    eq = pd.Series(equity).dropna()
+    if start is None:
+        return eq.pct_change(fill_method=None).dropna()
+    window = eq.loc[pd.Timestamp(start) :]
+    return window.pct_change(fill_method=None).iloc[1:].dropna()
+
+
 def forward_stats(equity: pd.Series, start: date = FORWARD_START) -> Dict[str, Any]:
     """``stats()`` on the forward-window returns; zeros when the window is empty."""
 
@@ -172,11 +198,12 @@ def rebal_verdict(
 ) -> str:
     """The pre-registered rule for ``rebal 7``.
 
-    Close first: a decisive forward-window failure (dSharpe <= -0.30 or a CAGR
-    trail > 5pp) closes the candidate whatever the extended-sample bootstrap
-    says.  Otherwise adopt only if the extended-sample dSharpe p5 clears zero,
-    the bar every candidate in the sweep failed.  Otherwise it stays a
-    candidate, which is the default.
+    Both dSharpe figures are candidate minus incumbent.  Close first: a
+    decisive forward-window failure (dSharpe <= -0.30 or a CAGR trail > 5pp)
+    closes the candidate whatever the extended-sample bootstrap says.
+    Otherwise adopt only if the extended-sample dSharpe p5 clears zero, the
+    bar every candidate in the sweep failed.  Otherwise it stays a candidate,
+    which is the default.
     """
 
     trail_pp = (forward_cagr_inc - forward_cagr_cand) * 100.0
@@ -200,6 +227,7 @@ def evaluate_forward(
     cand_equity: pd.Series,
     *,
     live_returns: Optional[pd.Series] = None,
+    start: Optional[str] = REBAL_ANCHOR,
     n_boot: int = N_BOOT,
     seed: int = SEED,
 ) -> Dict[str, Any]:
@@ -208,7 +236,10 @@ def evaluate_forward(
     ``inc_equity`` is the incumbent book's replay equity and ``cand_equity``
     the ``rebal 7`` replay over the same panel.  Both are full-panel curves:
     the caps are estimated on full history and the forward window is only the
-    evaluation slice.  Before the interim date nothing is computed.
+    evaluation slice.  The extended-sample bootstrap runs on the sweep's own
+    sample -- returns from ``start`` (``REBAL_ANCHOR``) onward, not the flat
+    warmup -- so it is the same series the sweep bootstrapped, extended.
+    Before the interim date nothing is computed.
     """
 
     inc = pd.Series(inc_equity).dropna()
@@ -225,6 +256,7 @@ def evaluate_forward(
         "forward_start": str(FORWARD_START),
         "interim_date": str(INTERIM_DATE),
         "decision_date": str(DECISION_DATE),
+        "sample_start": str(start) if start is not None else None,
     }
     if stage == STAGE_NOT_DUE:
         report["verdict"] = VERDICT_NOT_DUE
@@ -235,12 +267,15 @@ def evaluate_forward(
     a = window_returns(inc)
     b = window_returns(cand)
     a, b = a.align(b, join="inner")
+    # dSharpe is candidate minus incumbent, the sweep's convention: the
+    # published rebal-7 figure is +0.1065, and the close rule fires when the
+    # candidate trails by 0.30.
     forward_dsharpe = round(
-        _sharpe(a.to_numpy(dtype=float)) - _sharpe(b.to_numpy(dtype=float)), 4
+        _sharpe(b.to_numpy(dtype=float)) - _sharpe(a.to_numpy(dtype=float)), 4
     )
     boot = paired_bootstrap(
-        inc.pct_change(fill_method=None).dropna(),
-        cand.pct_change(fill_method=None).dropna(),
+        sample_returns(cand, start),
+        sample_returns(inc, start),
         n_boot=n_boot,
         seed=seed,
     )
@@ -301,6 +336,7 @@ __all__ = [
     "forward_stats",
     "paired_bootstrap",
     "rebal_verdict",
+    "sample_returns",
     "stage_for",
     "stationary_idx",
     "window_returns",
