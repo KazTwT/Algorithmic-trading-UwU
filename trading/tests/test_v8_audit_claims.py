@@ -1,9 +1,9 @@
 """Pin the V8 backtest audit claims in ``docs/v8_backtest_audit.md``.
 
-``results/`` is gitignored, so every test here skips on a host that does not
-have the audit artifacts.  On the research host these assertions are the
-regression guard: if a re-run of an audit script moves a number, the document
-is wrong and this fails.
+``results/`` is tracked in git, so these assertions run on every clone; each
+test still skips if its artifact is missing.  They are the regression guard: if
+a re-run of an audit script moves a number, the document is wrong and this
+fails.
 
 The point of the file is that the proof is not prose.  Each class pins one
 section of the document against the JSON artifact that backs it.
@@ -12,6 +12,7 @@ section of the document against the JSON artifact that backs it.
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -371,6 +372,21 @@ class DocTests(_AuditArtifacts):
         self.assertIn("audit_hardcap.json", text)
         self.assertIn("trim every bar", text)
         self.assertIn("0.36\u20130.47pp", text)
+
+    def test_every_artifact_the_doc_names_exists(self):
+        text = self._doc()
+        named = sorted(set(re.findall(r"results/(audit_[a-z0-9_]+\.json)", text)))
+        self.assertGreater(len(named), 10)
+        missing = [n for n in named if not (RESULTS / n).exists()]
+        self.assertEqual(missing, [])
+
+    def test_doc_does_not_claim_results_is_gitignored(self):
+        # results/ is tracked (353 files); only tmp/ is ignored.  The doc used
+        # to say the opposite, which made the proof look unreproducible.
+        text = self._doc()
+        self.assertNotIn("`results/` (gitignored", text)
+        self.assertNotIn("both are\ngitignored", text)
+        self.assertIn("tracked in git", text)
 
 
 class ForwardTestPreRegistrationTests(SimpleTestCase):
