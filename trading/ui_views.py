@@ -1489,6 +1489,23 @@ def _window_suffix(start, end) -> str:
     return ""
 
 
+#: Leading characters a spreadsheet reads as a formula.  A text cell that
+#: starts with one of these is prefixed with a single quote so the export
+#: cannot execute when opened in Excel / Sheets (CSV injection, #344).
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe_cell(value):
+    """Neutralise a spreadsheet formula in a text cell.
+
+    Numbers are left alone so a negative P&L stays numeric; only strings can
+    carry a formula.
+    """
+    if isinstance(value, str) and value.startswith(_CSV_FORMULA_PREFIXES):
+        return "'" + value
+    return value
+
+
 def _csv_response(filename: str, header, rows, *, window: str = "") -> HttpResponse:
     """A ``text/csv`` attachment: one header row, then ``rows``."""
     response = HttpResponse(content_type="text/csv; charset=utf-8")
@@ -1498,7 +1515,7 @@ def _csv_response(filename: str, header, rows, *, window: str = "") -> HttpRespo
     writer = csv.writer(response)
     writer.writerow(header)
     for row in rows:
-        writer.writerow(row)
+        writer.writerow([_csv_safe_cell(cell) for cell in row])
     return response
 
 

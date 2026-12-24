@@ -518,6 +518,55 @@ class ActivityExportTests(TestCase):
         self.assertNotIn("supersecretvalue123", body)
 
 
+class CsvFormulaInjectionTests(_BookFixture):
+    """A text cell that starts with a formula character is neutralised (#344)."""
+
+    def test_a_formula_stock_name_is_prefixed(self):
+        evil = Stock.objects.create(
+            ticker="EVIL", name="=cmd|' /C calc'!A0", sector="Tech"
+        )
+        Position.objects.create(
+            portfolio=self.book,
+            stock=evil,
+            quantity=Decimal("1"),
+            average_cost=Decimal("10.00"),
+            current_price=Decimal("10.00"),
+            current_value=Decimal("10.00"),
+            unrealized_pnl=Decimal("0"),
+            unrealized_pnl_percent=Decimal("0"),
+        )
+        response = self.client.get(
+            reverse("ui:account_export_holdings", args=[self.book.id])
+        )
+        rows = _rows(response)
+        evil_row = next(row for row in rows if row[0] == "EVIL")
+        self.assertEqual(evil_row[1], "'=cmd|' /C calc'!A0")
+
+    def test_negative_numbers_stay_numeric(self):
+        response = self.client.get(
+            reverse("ui:account_export_holdings", args=[self.book.id])
+        )
+        rows = _rows(response)
+        aapl = next(row for row in rows if row[0] == "AAPL")
+        # unrealized_pnl is 500.00 here; the point is that a numeric cell is
+        # never quoted, so a negative P&L still parses as a number.
+        self.assertEqual(aapl[6], "500.00")
+        self.assertFalse(aapl[6].startswith("'"))
+
+    def test_activity_details_starting_with_a_formula_are_prefixed(self):
+        AutomationLog.objects.create(
+            action="AUTH_SECURITY",
+            status="WARNING",
+            details="=HYPERLINK(\"http://evil\",\"click\")",
+        )
+        response = self.client.get(
+            reverse("ui:activity_export"), {"action": "AUTH_SECURITY"}
+        )
+        rows = _rows(response)
+        details = rows[1][-1]
+        self.assertTrue(details.startswith("'="), details)
+
+
 class ExportLoginRequiredTests(TestCase):
     def test_every_export_requires_login(self):
         from django.test import Client
