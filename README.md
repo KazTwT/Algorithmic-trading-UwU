@@ -324,6 +324,8 @@ template/CSS contracts.
   overnight/regular-session asymmetry
 - [docs/troubleshooting.md](docs/troubleshooting.md) - operator runbook for
   daemon, sync, health, overnight, audit and configuration failures
+- [docs/dependencies.md](docs/dependencies.md) - pinned versions, the weekly
+  dependency-rot run and the yearly upgrade window
 - [trading-ui-ux-spec.md](trading-ui-ux-spec.md) - historical UI design reference
 
 ## License

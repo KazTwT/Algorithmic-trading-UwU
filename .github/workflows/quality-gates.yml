@@ -4,6 +4,11 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  schedule:
+    # Weekly dependency-rot check: re-runs the gate against the pinned lock so
+    # a new Python patch, a runner image change or a yanked wheel surfaces
+    # within a week instead of at the next deploy.  See docs/dependencies.md.
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
@@ -21,6 +26,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
+      - name: Dependency freshness report (scheduled runs)
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: python -m pip list --outdated --format=columns
       - name: Django deploy/system checks
         run: python manage.py check
       - name: Migration drift

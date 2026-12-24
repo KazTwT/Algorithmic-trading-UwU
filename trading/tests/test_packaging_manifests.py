@@ -197,3 +197,59 @@ class DependencyManifestTests(SimpleTestCase):
             if line.strip() and not line.startswith("#") and "==" in line
         }
         self.assertTrue(names.issubset(locked), names - locked)
+
+
+class DependencyPinChainTests(SimpleTestCase):
+    """Every file that names a version must agree with the others."""
+
+    def test_python_version_pins_agree(self):
+        root = Path(settings.BASE_DIR)
+        pyversion = (root / ".python-version").read_text(encoding="utf-8").strip()
+        self.assertRegex(pyversion, r"^3\.\d+\.\d+$")
+        major_minor = ".".join(pyversion.split(".")[:2])
+
+        manifest = (root / "render.yaml").read_text(encoding="utf-8")
+        self.assertIn(f"value: {pyversion}", manifest)
+
+        workflow = (
+            root / ".github" / "workflows" / "quality-gates.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn(f'python-version: "{major_minor}"', workflow)
+
+        pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn(f'python_version = "{major_minor}"', pyproject)
+
+    def test_direct_pins_match_the_lock_versions(self):
+        root = Path(settings.BASE_DIR)
+
+        def pins(name):
+            out = {}
+            for line in (root / name).read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "==" not in line:
+                    continue
+                pkg, version = line.split("==", 1)
+                out[pkg.lower().replace("_", "-")] = version
+            return out
+
+        direct = pins("requirements.txt")
+        locked = pins("requirements.lock")
+        for pkg, version in direct.items():
+            with self.subTest(package=pkg):
+                self.assertEqual(locked.get(pkg), version)
+
+    def test_quality_gates_runs_weekly_on_a_schedule(self):
+        root = Path(settings.BASE_DIR)
+        workflow = (
+            root / ".github" / "workflows" / "quality-gates.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("schedule:", workflow)
+        self.assertRegex(workflow, r'cron:\s*"\d+ \d+ \* \* \d"')
+        self.assertIn("pip list --outdated", workflow)
+
+    def test_dependency_doc_covers_the_upgrade_window(self):
+        root = Path(settings.BASE_DIR)
+        doc = (root / "docs" / "dependencies.md").read_text(encoding="utf-8")
+        self.assertIn("Weekly rot check", doc)
+        self.assertIn("Yearly upgrade window", doc)
+        self.assertIn("requirements.lock", doc)
