@@ -31,6 +31,7 @@ from cluster_backtest import (  # noqa: E402
     load_prices,
     month_ends,
 )
+from result_io import append_leaderboard  # noqa: E402
 
 PRICE_CANDIDATES = ("/tmp/v19_sp1500", "data/yahoo_stocks", "/tmp/v19_stocks")
 FUNDAMENTAL_CANDIDATES = ("data/sec_fundamentals/annual.csv",)
@@ -459,8 +460,12 @@ def main(argv: list[str] | None = None) -> int:
             for row in rows
         ]
     )
-    flat.to_csv(leaderboard, mode="a", header=not leaderboard.exists(), index=False)
-    print(f"[insider-lab] kept {len(kept)} variant(s): {[r['variant'] for r in kept]}", flush=True)
+    added = append_leaderboard(leaderboard, flat)
+    print(
+        f"[insider-lab] kept {len(kept)} variant(s): {[r['variant'] for r in kept]}"
+        f" ({added} new leaderboard row(s))",
+        flush=True,
+    )
     return 0
 
 

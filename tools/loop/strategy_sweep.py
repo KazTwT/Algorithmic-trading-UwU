@@ -38,6 +38,7 @@ from cluster_backtest import (  # noqa: E402
     load_prices,
     month_ends,
 )
+from result_io import append_leaderboard  # noqa: E402
 
 PRICE_CANDIDATES = ("/tmp/v19_sp1500", "data/yahoo_stocks", "/tmp/v19_stocks")
 FUNDAMENTAL_CANDIDATES = ("data/sec_fundamentals/annual.csv",)
@@ -384,8 +385,8 @@ def main(argv: list[str] | None = None) -> int:
     leaderboard = out.parent / "leaderboard.csv"
     line = pd.DataFrame(rows)
     line.insert(0, "generated_utc", payload["generated_utc"])
-    header = not leaderboard.exists()
-    line.to_csv(leaderboard, mode="a", header=header, index=False)
+    added = append_leaderboard(leaderboard, line)
+    print(f"[sweep] {added} new leaderboard row(s)", flush=True)
 
     best = max(rows, key=lambda row: row["cagr"]) if rows else None
     if best:
