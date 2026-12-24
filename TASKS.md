@@ -1,3 +1,4 @@
+- [ ] UI-NOTE. Do NOT add an Accounts page or Accounts nav item. Account switching stays in the bottom/profile modal only; `/accounts/` must redirect to Overview.
 # TASKS — v13 / V8 programme
 
 Ordered by priority. Each item is done only when verified.
