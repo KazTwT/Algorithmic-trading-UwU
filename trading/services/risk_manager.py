@@ -245,7 +245,7 @@ class RiskGuardrailService:
             }
 
         sys_settings = SystemSettings.get_settings()
-        threshold_pct = sys_settings.circuit_breaker_drawdown_pct or Decimal("5.00")
+        threshold_pct = sys_settings.circuit_breaker_drawdown_pct or Decimal("10.00")
 
         if calculation_date is None:
             calculation_date = get_eastern_time().date()

@@ -467,8 +467,13 @@ class SystemSettings(models.Model):
 
     # Risk Guardrail & Circuit Breaker Configurations
     circuit_breaker_drawdown_pct = models.DecimalField(
-        max_digits=5, decimal_places=2, default=Decimal("5.00"),
-        help_text="Daily drawdown percentage threshold that triggers emergency circuit breaker (default 5.00%)."
+        max_digits=5, decimal_places=2, default=Decimal("10.00"),
+        help_text=(
+            "Single-day drawdown percentage that halts all BUY orders "
+            "(default 10.00%).  Sized for the leveraged books: the V8 "
+            "headline series has 2.05% daily vol, so 5% was a 2.4-sigma day "
+            "(34 of 2260 sessions) while 10% is 4.9-sigma (2 of 2260)."
+        )
     )
     circuit_breaker_triggered = models.BooleanField(
         default=False,

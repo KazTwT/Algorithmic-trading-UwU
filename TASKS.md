@@ -127,7 +127,7 @@ Audited all 8 app pages + `/ui/` mirror in the local auth-bypassed copy and live
 
 ## P4 — cleanup
 
-- [ ] 22. Audit SystemSettings defaults — all sane
+- [x] 22. Audit SystemSettings defaults — all sane. Two fixes: (a) `evaluate_rapid_fire_ticks` skipped the retired V5 per-position exits only for `v10`, so the live V8 book (`strategy='v8'`, `rapid_fire_enabled=True`) ran ATR/trailing/take-profit/momentum-death every 3s — the source of the 2–3 share DIS/CBOE churn in trades 37–46; now skipped for `v10` and `v8`, guard test covers both engines with a fixture the V5 hard stop would liquidate. (b) `circuit_breaker_drawdown_pct` default 5.00% → 10.00% (V8 daily vol 2.05%: 5% = 2.4σ, 34/2260 sessions; 10% = 4.9σ, 2/2260), docstring's 15% claim corrected, migration `trading/0029`, live row moved 5.00 → 10.00. Audit table in `docs/settings_defaults_audit.md`; `trading/tests/test_settings_defaults.py` pins the defaults; full suite 2032 OK.
 - [ ] 23. Clean up code; full test suite green before and after
 - [ ] 24. Docs: README/PROJECT.md stale after v12/v13; `docs/strategy_v11.md` describes a deleted strategy
 - [ ] 25. CI noise: 8 workflows commit to main every few hours — prune or gate

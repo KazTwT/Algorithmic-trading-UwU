@@ -601,8 +601,9 @@ class AutoTraderService:
     ) -> Dict:
         """
         Emergency Global Circuit Breaker:
-        If the total portfolio value drops by more than 15% in a single day,
-        immediately halt all buying and send an error/warning to AutomationLog.
+        If the total portfolio value drops by more than the configured
+        single-day threshold (default 10%), immediately halt all buying and
+        send an error/warning to AutomationLog.
         Accepts optional pre-evaluated positions and current_value to eliminate redundant DB roundtrips.
         """
         if not self.portfolio:
@@ -701,7 +702,7 @@ class AutoTraderService:
 
         drop_amount = baseline_value - current_value
         drop_pct = (drop_amount / baseline_value) * Decimal("100")
-        threshold_pct = getattr(self.settings, "circuit_breaker_drawdown_pct", Decimal("5.00")) or Decimal("5.00")
+        threshold_pct = getattr(self.settings, "circuit_breaker_drawdown_pct", Decimal("10.00")) or Decimal("10.00")
         is_triggered = drop_pct >= threshold_pct
         reason = ""
 
@@ -2164,15 +2165,17 @@ class AutoTraderService:
                 )
                 TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
-        # V10.1 has exactly one exit: the target computed from session-N close
-        # and executed at session-N+1 open.  The per-position ATR, trailing,
-        # take-profit and momentum-death rules belong to the retired V5 engine;
-        # running them intraday liquidates a V10 holding against its own signal.
-        is_v10 = str(getattr(self.settings, "strategy", "v10")).strip().lower() == "v10"
-        risk_positions = [] if is_v10 else positions
-        if is_v10 and positions:
+        # Both live engines own their exits: V10.1 exits on the target computed
+        # from session-N close and executed at session-N+1 open, V8 on its
+        # rebalance grid.  The per-position ATR, trailing, take-profit and
+        # momentum-death rules belong to the retired V5 engine; running them
+        # intraday liquidates a holding against its own signal.
+        strategy = str(getattr(self.settings, "strategy", "v10")).strip().lower()
+        risk_positions = [] if strategy in ("v10", "v8") else positions
+        if strategy in ("v10", "v8") and positions:
             logger.debug(
-                "[RapidFire] V10.1: skipping retired per-position ATR/take-profit exits."
+                "[RapidFire] %s: skipping retired per-position ATR/take-profit exits.",
+                strategy.upper(),
             )
 
         # Evaluate risk for each active holding (sub-millisecond evaluation with cached momentum & ATR)
