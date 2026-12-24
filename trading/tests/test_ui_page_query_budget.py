@@ -13,6 +13,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -110,29 +111,27 @@ class UniverseQueryBudgetTests(TestCase):
         self.assertIn("100.50", body)
 
 
-class AccountsQueryBudgetTests(TestCase):
+class DeskQueryBudgetTests(TestCase):
+    """The desk renders the switcher for every book without a query per book."""
+
     def setUp(self):
         for i in range(12):
             _book(f"Book {i}", snapshots=3)
 
-    def test_equity_series_is_fetched_in_bulk_not_per_book(self):
+    def _desk_queries(self):
+        cache.clear()
         with CaptureQueriesContext(connection) as queries:
-            response = self.client.get(reverse("ui:accounts"))
-        self.assertEqual(response.status_code, 200)
-        self.assertLessEqual(_count(queries, "equity_snapshots"), 1)
-        self.assertLessEqual(len(queries.captured_queries), 25)
+            self.assertEqual(self.client.get(reverse("ui:desk")).status_code, 200)
+        return queries
 
-    def test_position_totals_are_aggregated_in_sql(self):
-        with CaptureQueriesContext(connection) as queries:
-            self.client.get(reverse("ui:accounts"))
-        self.assertLessEqual(_count(queries, "portfolio_position"), 2)
-
-    def test_a_book_without_snapshots_falls_back_to_performance_metrics(self):
-        _book("Metrics Only", metrics=3)
-        with CaptureQueriesContext(connection) as queries:
-            response = self.client.get(reverse("ui:accounts"))
-        self.assertEqual(response.status_code, 200)
-        self.assertLessEqual(_count(queries, "performance_metrics"), 1)
+    def test_query_count_does_not_grow_with_the_number_of_books(self):
+        small = self._desk_queries()
+        for i in range(12, 24):
+            _book(f"Book {i}", snapshots=3)
+        large = self._desk_queries()
+        self.assertLessEqual(
+            len(large.captured_queries), len(small.captured_queries) + 2
+        )
 
 
 class V10ReplayCacheTests(TestCase):

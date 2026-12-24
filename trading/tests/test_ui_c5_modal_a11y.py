@@ -2,7 +2,7 @@
 
 Escape and the backdrop used to hide a sheet and leave focus on ``<body>``,
 Tab walked straight out of the dialog into the page behind it, the page kept
-scrolling under the backdrop, and the delete sheet on Accounts opened by
+scrolling under the backdrop, and the delete sheet on the account page opened by
 setting ``hidden = false`` directly so it never got the opener restore at all.
 The shared modal script now traps Tab inside the open sheet, locks page scroll
 while a sheet is up, and exposes ``window.uiModal`` so page scripts open
@@ -25,8 +25,8 @@ def _base_html() -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _accounts_html() -> str:
-    path = Path(django_settings.BASE_DIR) / "trading" / "templates" / "ui" / "accounts.html"
+def _account_html() -> str:
+    path = Path(django_settings.BASE_DIR) / "trading" / "templates" / "ui" / "account.html"
     return path.read_text(encoding="utf-8")
 
 
@@ -77,18 +77,18 @@ class ModalA11yScriptTests(TestCase):
 
 class DeleteSheetUsesSharedModalTests(TestCase):
     def setUp(self):
-        self.accounts = _accounts_html()
+        self.account = _account_html()
 
     def test_delete_sheet_opens_through_the_shared_api(self):
-        self.assertIn("window.uiModal.open(modal, btn);", self.accounts)
-        self.assertNotIn("modal.hidden = false;", self.accounts)
+        self.assertIn("window.uiModal.open(modal, btn);", self.account)
+        self.assertNotIn("modal.hidden = false;", self.account)
 
     def test_delete_sheet_keeps_its_cancel_and_form(self):
-        self.assertIn('id="del-modal"', self.accounts)
-        self.assertIn("data-close>Cancel</button>", self.accounts)
-        self.assertIn('id="del-form"', self.accounts)
+        self.assertIn('id="del-modal"', self.account)
+        self.assertIn("data-close>Cancel</button>", self.account)
+        self.assertIn('id="del-form"', self.account)
 
-    def test_accounts_page_renders_the_delete_sheet(self):
+    def test_account_page_renders_the_delete_sheet(self):
         book = Portfolio.objects.create(
             name="Delete Me",
             initial_cash=100000,
@@ -97,7 +97,9 @@ class DeleteSheetUsesSharedModalTests(TestCase):
             is_active=True,
             owner=self.operator,
         )
-        html = self.client.get(reverse("ui:accounts")).content.decode("utf-8")
+        html = self.client.get(
+            reverse("ui:account", args=[book.id])
+        ).content.decode("utf-8")
         self.assertIn('id="del-modal"', html)
         self.assertIn(f'data-id="{book.id}"', html)
         self.assertIn("window.uiModal.open(modal, btn);", html)

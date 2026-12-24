@@ -68,7 +68,6 @@ class SkipLinkTests(TestCase):
         )
         urls = [
             reverse("ui:desk"),
-            reverse("ui:accounts"),
             reverse("ui:account", args=[book.id]),
             reverse("ui:signals"),
             reverse("ui:universe"),
@@ -186,7 +185,7 @@ class LiveRegionTests(TestCase):
     def test_filter_empty_state_is_announced(self):
         js = _js()
         self.assertIn("td.setAttribute('role', 'status');", js)
-        self.assertIn("msg.setAttribute('role', 'status');", js)
+        self.assertIn("No rows match that filter.", js)
 
     def test_settings_saved_line_stays_live(self):
         html = _read("trading", "templates", "ui", "settings.html")

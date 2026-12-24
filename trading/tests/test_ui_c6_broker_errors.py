@@ -48,8 +48,8 @@ class BrokerConnectErrorTests(TestCase):
             self.handler,
         )
 
-    def test_accounts_page_still_posts_the_broker_form_to_snaptrade(self):
-        html = self.client.get(reverse("ui:accounts")).content.decode("utf-8")
+    def test_desk_page_still_posts_the_broker_form_to_snaptrade(self):
+        html = self.client.get(reverse("ui:desk")).content.decode("utf-8")
         self.assertIn('id="broker-form"', html)
         self.assertIn(f'action="{reverse("trading:snaptrade_auth")}"', html)
         self.assertIn('id="broker-err"', html)

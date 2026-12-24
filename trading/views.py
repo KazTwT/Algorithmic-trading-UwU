@@ -1332,11 +1332,11 @@ def snaptrade_callback(request):
     """Handle SnapTrade OAuth callback with resilient state resolution and instant position sync
 
     Every exit lands in the Instrument v12 UI: the new book's account page on
-    success, the accounts page with an ``?err=`` code on failure.  The old
-    pre-v12 success page is gone from the flow.
+    success, the desk with an ``?err=`` code on failure.  The old pre-v12
+    success page is gone from the flow.
     """
     def _fail(code):
-        return redirect(f"{reverse('ui:accounts')}?err={code}")
+        return redirect(f"{reverse('ui:desk')}?err={code}")
 
     try:
         from snaptrade_client import SnapTrade, SnapTradeAuth

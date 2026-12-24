@@ -459,7 +459,7 @@ class UICreateAccountTests(TestCase):
     It used to point at ``trading:create_portfolio``, which renders a legacy
     template -- so the one action on the new UI dropped the user back into the
     old one.  ``ui:create_account`` is the same creation path with a redirect
-    back to ``/ui/accounts/``.
+    back to the desk.
     """
 
     def setUp(self):
@@ -481,7 +481,7 @@ class UICreateAccountTests(TestCase):
         self.assertEqual(response.status_code, 302)
         book = Portfolio.objects.get(name="Second Book")
         self.assertEqual(
-            response.url, f"{reverse('ui:accounts')}?created={book.id}"
+            response.url, f"{reverse('ui:desk')}?created={book.id}"
         )
         self.assertTrue(Portfolio.objects.filter(name="Second Book").exists())
 
@@ -504,7 +504,7 @@ class UICreateAccountTests(TestCase):
             self.client.get(reverse("ui:create_account")).status_code, 405
         )
 
-    def test_accounts_page_posts_to_the_new_route(self):
-        body = self.client.get(reverse("ui:accounts")).content.decode()
+    def test_desk_page_posts_to_the_new_route(self):
+        body = self.client.get(reverse("ui:desk")).content.decode()
         self.assertIn(reverse("ui:create_account"), body)
         self.assertNotIn("/portfolio/create/", body)

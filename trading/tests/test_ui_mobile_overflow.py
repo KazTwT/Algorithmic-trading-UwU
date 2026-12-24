@@ -6,11 +6,12 @@ Three separate causes, all in ``v12.css``:
   ``white-space:nowrap`` — a 38-char detail line made the tracks wider than the
   panel and pushed the whole page sideways (36px at 390, 106px at 320);
 * the portfolio card footer is a nowrap flex row, so the Switch / Delete / Open
-  buttons ran past the card edge at 320;
-* a 120-char account name is both the topbar ``h1`` and the card ``.pf-name``,
+  buttons ran past the card edge at 320 (the card grid was removed with the
+  accounts page; the detail header keeps the unscoped ``.pf-name`` rule);
+* a 120-char account name is both the topbar ``h1`` and the detail ``.pf-name``,
   and neither wrapped (1071px of overflow at 390).
 
-The fix stacks the feed on phones, lets the card footer wrap, and gives the
+The fix stacks the feed on phones, lets the header row wrap, and gives the
 name/title rules ``overflow-wrap:anywhere`` plus ``min-width:0`` on the flex and
 grid parents so they can actually shrink.
 """
@@ -92,14 +93,9 @@ class MobileOverflowCssTests(TestCase):
         self.assertIn("text-align:right", block)
         self.assertIn("minmax(0,34ch)", _rule(desktop, ".fr"))
 
-    def test_portfolio_card_footer_wraps(self):
-        self.assertIn("flex-wrap:wrap", _rule(self.css, ".pf-card .pf-foot"))
-
-    def test_portfolio_card_can_shrink_in_the_grid(self):
-        self.assertIn("min-width:0", _rule(self.css, ".pf-card"))
-
-    def test_long_account_name_wraps_in_the_card(self):
-        self.assertIn("overflow-wrap:anywhere", _rule(self.css, ".pf-card .pf-name"))
+    def test_long_account_name_wraps_in_the_detail_header(self):
+        # The accounts card grid is gone; the detail header still renders
+        # ``.pf-name`` and must wrap a 120-char book name.
         self.assertIn("overflow-wrap:anywhere", _rule(self.css, ".pf-name"))
 
     def test_long_account_name_wraps_in_the_topbar(self):

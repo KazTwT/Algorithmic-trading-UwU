@@ -187,11 +187,11 @@ class AccountBreadcrumbTests(TestCase):
             reverse("ui:account", args=[self.book.id])
         ).content.decode("utf-8")
 
-    def test_breadcrumb_links_back_to_accounts(self):
+    def test_breadcrumb_links_back_to_the_desk(self):
         crumbs = self.body.split('<nav class="crumbs"', 1)[1].split("</nav>", 1)[0]
         self.assertIn('aria-label="Breadcrumb"', self.body)
-        self.assertIn('href="%s"' % reverse("ui:accounts"), crumbs)
-        self.assertIn("Accounts", crumbs)
+        self.assertIn('href="%s"' % reverse("ui:desk"), crumbs)
+        self.assertIn("Overview", crumbs)
 
     def test_current_page_is_the_book_name(self):
         crumbs = self.body.split('<nav class="crumbs"', 1)[1].split("</nav>", 1)[0]
@@ -211,27 +211,22 @@ class PrimaryNavTests(TestCase):
         self.body = self.client.get(reverse("ui:desk")).content.decode("utf-8")
         self.nav = self.body.split('<nav class="nav"', 1)[1].split("</nav>", 1)[0]
 
-    def test_accounts_is_in_the_primary_nav(self):
-        self.assertIn('href="%s"' % reverse("ui:accounts"), self.nav)
-        self.assertIn('aria-label="Accounts"', self.nav)
+    def test_accounts_is_not_in_the_primary_nav(self):
+        self.assertNotIn(reverse("ui:accounts"), self.nav)
+        self.assertNotIn('aria-label="Accounts"', self.nav)
 
-    def test_accounts_is_marked_current_on_the_accounts_page(self):
-        body = self.client.get(reverse("ui:accounts")).content.decode("utf-8")
-        nav = body.split('<nav class="nav"', 1)[1].split("</nav>", 1)[0]
-        self.assertIn('aria-label="Accounts" aria-current="page"', nav)
+    def test_desk_is_marked_current_on_the_desk_page(self):
+        self.assertIn('aria-label="Overview" aria-current="page"', self.nav)
 
     def test_every_nav_item_carries_a_short_phone_label(self):
         items = self.nav.split('class="nav-item')[1:]
-        self.assertEqual(len(items), 6)
+        self.assertEqual(len(items), 5)
         for item in items:
             self.assertIn('class="txt-s"', item)
 
     def test_short_labels_are_hidden_from_screen_readers(self):
         # the link already has an aria-label; the caption is decoration
         self.assertIn('<span class="txt-s" aria-hidden="true">', self.nav)
-
-    def test_accounts_is_desktop_only(self):
-        self.assertIn('class="nav-item nav-extra', self.nav)
 
 
 class MobileLabelCssTests(TestCase):
@@ -257,8 +252,5 @@ class MobileLabelCssTests(TestCase):
         self.assertIn("width:48px", item)
         self.assertIn("height:56px", item)
 
-    def test_accounts_disc_is_hidden_on_the_phone_bar(self):
-        self.assertIn(".nav-extra{display:none}", self.mobile)
-
-    def test_six_discs_still_fit_320(self):
-        self.assertLessEqual(6 * 48 + 5 * 2 + 16, 320)
+    def test_five_discs_still_fit_320(self):
+        self.assertLessEqual(5 * 48 + 4 * 2 + 16, 320)

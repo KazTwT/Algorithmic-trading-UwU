@@ -74,8 +74,8 @@ class EmptyDeskTests(AuthenticatedTestCase):
 
 
 class NewPaperBookFormTests(AuthenticatedTestCase):
-    def _paper_form(self, url_name="ui:desk"):
-        html = self.client.get(reverse(url_name)).content.decode("utf-8")
+    def _paper_form(self, url=None):
+        html = self.client.get(url or reverse("ui:desk")).content.decode("utf-8")
         self.assertIn('id="paper-form"', html)
         return html.split('id="paper-form"', 1)[1].split("</form>", 1)[0]
 
@@ -87,8 +87,9 @@ class NewPaperBookFormTests(AuthenticatedTestCase):
         self.assertIn('name="description"', form)
         self.assertIn("optional", form)
 
-    def test_accounts_page_ships_the_same_form(self):
-        form = self._paper_form("ui:accounts")
+    def test_account_page_ships_the_same_form(self):
+        book = _make_portfolio()
+        form = self._paper_form(reverse("ui:account", args=[book.id]))
         self.assertIn('name="initial_cash"', form)
 
     def test_create_account_reads_the_optional_fields(self):

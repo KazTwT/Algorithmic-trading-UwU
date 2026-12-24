@@ -147,12 +147,11 @@ class UiEasternDisplayTests(TestCase):
         self.assertIn("01 Jul 15:33 EDT", body)  # filled_at
         self.assertNotIn("19:33", body)
 
-    def test_accounts_run_history_and_statusbar_are_eastern(self):
+    def test_activity_run_history_is_eastern(self):
         log = AutomationLog.objects.create(action="CYCLE_RUN", status="SUCCESS")
         AutomationLog.objects.filter(pk=log.pk).update(timestamp=WINTER_UTC)
-        body = self._get(reverse("ui:accounts"))
-        self.assertIn("Last run <b>14:33 EST</b>", body)
-        self.assertIn("20 Dec 14:33 EST", body)
+        body = self._get(reverse("ui:activity"))
+        self.assertIn("20 Dec 2026 14:33", body)
         self.assertNotIn("19:33", body)
 
     def test_settings_updated_at_is_eastern(self):

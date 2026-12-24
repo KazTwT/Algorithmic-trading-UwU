@@ -462,11 +462,7 @@ window.fmtPct = function (v, dp) {
     var cards = Array.prototype.slice.call(document.querySelectorAll('[data-card]'));
     if (!cards.length) return;
     var tbody = cards[0].parentNode;
-    /* the accounts page filters <section class="pf-card"> cards inside the
-       grid, not <tr> rows — a <tr> appended there is invalid and the cards
-       need a block empty state instead */
-    var isRows = cards[0].tagName === 'TR';
-    var thead = isRows ? tbody.parentNode.querySelector('thead') : null;
+    var thead = tbody.parentNode.querySelector('thead');
     var cols = thead ? thead.querySelectorAll('th').length : 1;
     var state = 'all', term = '', noMatch = null;
 
@@ -480,26 +476,13 @@ window.fmtPct = function (v, dp) {
         if (show) shown++;
       });
       if (!shown && !noMatch) {
-        if (isRows) {
-          noMatch = document.createElement('tr');
-          var td = document.createElement('td');
-          td.colSpan = cols;
-          td.className = 'tbl-empty';
-          td.setAttribute('role', 'status');
-          td.textContent = 'No rows match that filter.';
-          noMatch.appendChild(td);
-        } else {
-          noMatch = document.createElement('section');
-          noMatch.className = 'panel span12';
-          var body = document.createElement('div');
-          body.className = 'card-body';
-          var msg = document.createElement('p');
-          msg.className = 'tbl-empty';
-          msg.setAttribute('role', 'status');
-          msg.textContent = 'No accounts match that filter.';
-          body.appendChild(msg);
-          noMatch.appendChild(body);
-        }
+        noMatch = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = cols;
+        td.className = 'tbl-empty';
+        td.setAttribute('role', 'status');
+        td.textContent = 'No rows match that filter.';
+        noMatch.appendChild(td);
         tbody.appendChild(noMatch);
       } else if (shown && noMatch) {
         noMatch.remove();

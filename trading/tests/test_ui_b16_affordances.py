@@ -2,7 +2,6 @@
 
 Four defects this pins down:
 
-* The accounts page offered ``Switch`` on the book you were already looking at.
 * The account switcher sheet had no visible Cancel control, and Escape dropped
   focus to ``<body>`` instead of the button that opened it.
 * The account page showed ``Liquidate all`` in the header and a per-holding
@@ -59,28 +58,30 @@ class AccountAffordanceTestCase(TestCase):
         )
 
 
-class AccountsSwitchAffordanceTests(AccountAffordanceTestCase):
+class SwitcherRowAffordanceTests(AccountAffordanceTestCase):
+    """The switcher sheet marks the book you are on and switches the rest."""
+
     def setUp(self):
         super().setUp()
-        self.html = self.client.get(reverse("ui:accounts")).content.decode("utf-8")
+        html = self.client.get(reverse("ui:desk")).content.decode("utf-8")
+        self.modal = html.split('id="acct-modal"', 1)[1].split(
+            'id="new-acct-modal"', 1
+        )[0]
 
-    def _card(self, name):
-        marker = f'data-name="{name.lower()}"'
-        self.assertIn(marker, self.html)
-        return self.html.split(marker, 1)[1].split("</section>", 1)[0]
+    def _form(self, book):
+        action = f'action="{reverse("ui:switch_account", args=[book.id])}"'
+        self.assertIn(action, self.modal)
+        return self.modal.split(action, 1)[1].split("</form>", 1)[0]
 
-    def test_current_card_has_no_switch_button(self):
-        card = self._card("Main Book")
-        self.assertIn("Current", card)
-        self.assertNotIn(">Switch</button>", card)
-        self.assertNotIn(
-            reverse("ui:switch_account", args=[self.book.id]), card
-        )
+    def test_current_row_is_marked_current(self):
+        form = self._form(self.book)
+        self.assertIn('class="acct-row on"', form)
+        self.assertIn('aria-current="true"', form)
 
-    def test_other_card_keeps_its_switch_button(self):
-        card = self._card("Second Book")
-        self.assertIn(reverse("ui:switch_account", args=[self.other.id]), card)
-        self.assertIn(">Switch</button>", card)
+    def test_other_row_is_a_plain_switch_target(self):
+        form = self._form(self.other)
+        self.assertIn('class="acct-row"', form)
+        self.assertNotIn("aria-current", form)
 
 
 class AccountSwitcherModalTests(AccountAffordanceTestCase):

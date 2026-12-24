@@ -80,10 +80,10 @@ class ActiveAccountTests(TestCase):
         self.assertTrue(theirs.is_active)
         self.assertEqual(theirs.name, "Theirs")
 
-    def test_other_users_book_is_not_on_the_accounts_page(self):
+    def test_other_users_book_is_not_on_the_desk(self):
         self._book(name="Mine", owner=self.user)
         self._book(name="Theirs", owner=self.other)
-        body = self.client.get(reverse("ui:accounts")).content.decode()
+        body = self.client.get(reverse("ui:desk")).content.decode()
         self.assertIn("Mine", body)
         self.assertNotIn("Theirs", body)
 
@@ -100,7 +100,7 @@ class ActiveAccountTests(TestCase):
         session[SESSION_KEY] = second.id
         session.save()
 
-        response = self.client.get(reverse("ui:accounts"))
+        response = self.client.get(reverse("ui:desk"))
         self.assertEqual(response.context["current_account"]["id"], second.id)
 
     def test_target_portfolio_is_the_default_without_a_pointer(self):
@@ -110,7 +110,7 @@ class ActiveAccountTests(TestCase):
         settings_obj.target_portfolio = first
         settings_obj.save(update_fields=["target_portfolio"])
 
-        response = self.client.get(reverse("ui:accounts"))
+        response = self.client.get(reverse("ui:desk"))
         self.assertEqual(response.context["current_account"]["id"], first.id)
 
     def test_stale_pointer_falls_back_to_target(self):
@@ -123,7 +123,7 @@ class ActiveAccountTests(TestCase):
         session[SESSION_KEY] = 999999
         session.save()
 
-        response = self.client.get(reverse("ui:accounts"))
+        response = self.client.get(reverse("ui:desk"))
         self.assertEqual(response.context["current_account"]["id"], first.id)
 
     # ---- switching ---------------------------------------------------
@@ -216,7 +216,7 @@ class ActiveAccountTests(TestCase):
 
     def test_switcher_rows_carry_env_and_cash(self):
         self._book(name="Paper Book", owner=self.user)
-        response = self.client.get(reverse("ui:accounts"))
+        response = self.client.get(reverse("ui:desk"))
         rows = response.context["accounts"]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["env"], "Paper")
@@ -253,22 +253,22 @@ class ActiveAccountTests(TestCase):
         )
         book = Portfolio.objects.get(name="Fresh Paper")
         self.assertEqual(
-            response["Location"], f"{reverse('ui:accounts')}?created={book.id}"
+            response["Location"], f"{reverse('ui:desk')}?created={book.id}"
         )
 
-    def test_accounts_flash_says_auto_trading_was_turned_off(self):
+    def test_created_flash_says_auto_trading_was_turned_off(self):
         book = self._book(name="Fresh Paper", owner=self.user)
-        response = self.client.get(f"{reverse('ui:accounts')}?created={book.id}")
+        response = self.client.get(f"{reverse('ui:desk')}?created={book.id}")
         flash = response.context["flash_ok"]
         self.assertIn("Fresh Paper", flash)
         self.assertIn("Auto-trading was turned off", flash)
         self.assertIn("target portfolio", flash)
 
-    def test_accounts_flash_ignores_an_unknown_or_foreign_id(self):
+    def test_created_flash_ignores_an_unknown_or_foreign_id(self):
         self._book(name="Mine", owner=self.user)
         theirs = self._book(name="Theirs", owner=self.other)
         for query in ("?created=999999", f"?created={theirs.id}", "?created=abc"):
-            response = self.client.get(f"{reverse('ui:accounts')}{query}")
+            response = self.client.get(f"{reverse('ui:desk')}{query}")
             self.assertEqual(response.context["flash_ok"], "", query)
 
     def test_desk_flash_names_the_switched_book(self):
@@ -293,19 +293,6 @@ class ActiveAccountTests(TestCase):
         response = self.client.get(f"{reverse('ui:desk')}?switched={theirs.id}")
         self.assertEqual(response.context["flash_ok"], "")
 
-    def test_accounts_cards_mark_the_target_book(self):
-        first = self._book(name="First", owner=self.user)
-        self._book(name="Second", owner=self.user)
-        settings_obj = SystemSettings.get_settings()
-        settings_obj.target_portfolio = first
-        settings_obj.save(update_fields=["target_portfolio"])
-
-        response = self.client.get(reverse("ui:accounts"))
-        rows = {r["name"]: r for r in response.context["rows"]}
-        self.assertTrue(rows["First"]["is_target"])
-        self.assertFalse(rows["Second"]["is_target"])
-        self.assertIn("Target", response.content.decode())
-
     def test_switcher_rows_mark_the_target_book(self):
         first = self._book(name="First", owner=self.user)
         self._book(name="Second", owner=self.user)
@@ -313,28 +300,29 @@ class ActiveAccountTests(TestCase):
         settings_obj.target_portfolio = first
         settings_obj.save(update_fields=["target_portfolio"])
 
-        response = self.client.get(reverse("ui:accounts"))
+        response = self.client.get(reverse("ui:desk"))
         rows = {r["name"]: r for r in response.context["accounts"]}
         self.assertTrue(rows["First"]["is_target"])
         self.assertFalse(rows["Second"]["is_target"])
+        self.assertIn("Target", response.content.decode())
 
     def test_switch_forms_confirm_only_when_auto_trading_is_on(self):
         self._book(name="First", owner=self.user)
         self._book(name="Second", owner=self.user)
         settings_obj = SystemSettings.get_settings()
 
-        body = self.client.get(reverse("ui:accounts")).content.decode()
+        body = self.client.get(reverse("ui:desk")).content.decode()
         self.assertNotIn("data-confirm=\"Auto-trading is ON", body)
 
         settings_obj.auto_trading_enabled = True
         settings_obj.save(update_fields=["auto_trading_enabled"])
-        body = self.client.get(reverse("ui:accounts")).content.decode()
+        body = self.client.get(reverse("ui:desk")).content.decode()
         self.assertIn("data-confirm=\"Auto-trading is ON", body)
         self.assertIn("the next cycle may trade it", body)
 
     def test_switcher_modal_copy_mentions_the_engine_target(self):
         self._book(name="First", owner=self.user)
-        body = self.client.get(reverse("ui:accounts")).content.decode()
+        body = self.client.get(reverse("ui:desk")).content.decode()
         self.assertIn("makes that book the", body)
         self.assertIn("engine target", body)
 

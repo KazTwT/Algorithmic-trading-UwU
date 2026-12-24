@@ -675,27 +675,6 @@ html[data-theme="light"] .gtick span{color:var(--t2)}
 .eff-foot{margin-top:8px;font-size:var(--fs-11);color:var(--t3);line-height:1.45}
 @media (max-width:560px){.eff-row dt{flex:0 0 100%}}
 
-/* ============ portfolio card ============ */
-.pf-card{padding:20px 24px;display:flex;flex-direction:column;gap:0;position:relative;
-  min-width:0;transition:border-color var(--ease)}
-.pf-card[hidden]{display:none}
-.pf-card:hover{border-color:var(--line-2)}
-.pf-card.on{border-color:var(--t1)}
-.pf-card .pf-top{display:flex;align-items:center;gap:11px}
-.pf-card .pf-top .pf-av{width:32px;height:32px;flex:0 0 32px;border-radius:var(--r-sm);font-size:var(--fs-12)}
-.pf-card .pf-name{font-size:var(--fs-14);font-weight:700;color:var(--t1);letter-spacing:-.01em;line-height:1.2;
-  overflow-wrap:anywhere}
-.pf-card .pf-kind{font-size:var(--fs-11);color:var(--t3);margin-top:2px}
-.pf-card .pf-eq{font-size:var(--fs-28);font-weight:700;letter-spacing:-.035em;line-height:1;margin-top:16px}
-.pf-card .pf-d{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:var(--fs-12);font-weight:700}
-.pf-card .pf-d .pct{color:var(--t3);font-weight:500}
-.pf-card .spark{height:38px;width:100%;margin-top:14px;display:block}
-.pf-card .spark path{fill:none;stroke:var(--pos);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.pf-card .spark.neg path{stroke:var(--neg)}
-.pf-card .pf-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;
-  border-top:1px solid var(--line);font-size:var(--fs-12);color:var(--t3)}
-.pf-card .pf-foot .spacer{flex:1}
-
 /* ============ bar / meter ============ */
 .bar{height:8px;border-radius:4px;background:var(--panel-3);overflow:hidden;display:flex;gap:2px}
 .bar i{display:block;height:100%;border-radius:4px}
@@ -1097,9 +1076,6 @@ html[data-ovl="on"] body{overflow:hidden}
   .rail .txt{display:none}
   .rail .txt-s{display:block;font-size:9px;line-height:1;font-weight:600;letter-spacing:.01em;
     max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* Accounts lives in the desktop rail only: a seventh disc would push the bar
-     past 320px.  The phone reaches /accounts/ from the desk and the switcher. */
-  .nav-extra{display:none}
   /* the popover opens above the bar, full width, instead of beside the rail */
   .acct-pop{left:8px;right:8px;width:auto;bottom:72px}
   .shell{margin-left:0;padding-bottom:108px}

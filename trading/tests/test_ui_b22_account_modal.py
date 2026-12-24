@@ -66,7 +66,6 @@ class AccountModalRenderTests(AuthenticatedTestCase):
         html = self.client.get(reverse("ui:desk")).content.decode("utf-8")
         modal = html.split('id="acct-modal"', 1)[1].split('id="new-acct-modal"', 1)[0]
         self.assertIn("data-close", modal)
-        self.assertIn("Manage accounts", modal)
         self.assertIn("New account", modal)
 
 

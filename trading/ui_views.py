@@ -709,46 +709,6 @@ def _equity_series(portfolio, limit: int = _EQUITY_SERIES_LIMIT):
     return [], []
 
 
-def _equity_series_bulk(portfolio_ids, limit: int = 40):
-    """``{portfolio_id: [values]}`` for many books in two queries.
-
-    Same source order as ``_equity_series``: ``EquitySnapshot`` wins and a
-    book with no snapshots falls back to ``PerformanceMetric``.  A window
-    function keeps the newest ``limit`` rows per portfolio in SQL instead of
-    one query per book (the accounts page listed 20 books = 40 queries).
-    """
-    ids = list(portfolio_ids)
-    if not ids:
-        return {}
-    from django.db.models import F, Window
-    from django.db.models.functions import RowNumber
-
-    def _latest(model, value_field, order_field, wanted):
-        rows = (
-            model.objects.filter(portfolio_id__in=wanted)
-            .annotate(
-                rn=Window(
-                    expression=RowNumber(),
-                    partition_by=[F("portfolio_id")],
-                    order_by=F(order_field).desc(),
-                )
-            )
-            .filter(rn__lte=limit)
-            .order_by("portfolio_id", order_field)
-            .values_list("portfolio_id", value_field)
-        )
-        grouped = {}
-        for pid, value in rows:
-            grouped.setdefault(pid, []).append(float(value))
-        return grouped
-
-    out = _latest(EquitySnapshot, "total_equity", "timestamp", ids)
-    missing = [pid for pid in ids if pid not in out]
-    if missing:
-        out.update(_latest(PerformanceMetric, "total_value", "date", missing))
-    return out
-
-
 def _perf(values, dates):
     """Annualised return and max drawdown from a real equity series.
 
@@ -1283,7 +1243,7 @@ def desk(request):
     account_url = (
         reverse("ui:account", args=[main_portfolio.pk])
         if main_portfolio is not None
-        else reverse("ui:accounts")
+        else reverse("ui:desk")
     )
 
     shell.update(
@@ -1365,7 +1325,8 @@ def desk(request):
             "session_alpha": pct(ctx["session_alpha"]),
             "total_positions_val": money(ctx["total_positions_val"]),
             "total_unrealized_pnl": money(ctx["total_unrealized_pnl"]),
-            "flash_ok": _switched_flash(request),
+            "flash_ok": _switched_flash(request) or _created_flash(request),
+            "flash_error": _FLASH_ERRORS.get(request.GET.get("err"), ""),
         }
     )
     return render(request, "ui/desk.html", shell)
@@ -1401,7 +1362,7 @@ def _is_paper(portfolio) -> bool:
 
 # ``?err=<code>`` is how a redirect back into the v12 UI carries a failure
 # message (the v12 templates do not render Django messages).  The SnapTrade
-# callback uses the three ``broker_*`` codes.
+# callback and a failed delete both land on the desk with one of these codes.
 _FLASH_ERRORS = {
     "revoke": (
         "That account was not deleted: the brokerage authorization could not "
@@ -1422,7 +1383,7 @@ _FLASH_ERRORS = {
 }
 
 
-def _created_flash(request, rows) -> str:
+def _created_flash(request) -> str:
     """Success line for ``?created=<id>`` after ``create_account``.
 
     Creating a book turns auto-trading off globally, so the flash has to say
@@ -1433,11 +1394,11 @@ def _created_flash(request, rows) -> str:
         created_id = int(request.GET.get("created") or "")
     except (TypeError, ValueError):
         return ""
-    row = next((r for r in rows if r["id"] == created_id), None)
-    if row is None:
+    portfolio = owned_portfolios(request.user).filter(pk=created_id).first()
+    if portfolio is None:
         return ""
     return (
-        f"\u201c{row['name']}\u201d was created and is now the target portfolio. "
+        f"\u201c{portfolio.name}\u201d was created and is now the target portfolio. "
         "Auto-trading was turned off \u2014 turn it on in Settings when you are ready."
     )
 
@@ -1627,7 +1588,7 @@ def create_account(request):
     settings_obj.save(update_fields=["auto_trading_enabled"])
     set_active_account(request, portfolio)
 
-    return redirect(f"{reverse('ui:accounts')}?created={portfolio.id}")
+    return redirect(f"{reverse('ui:desk')}?created={portfolio.id}")
 
 
 @login_required
@@ -1688,25 +1649,10 @@ def delete_account(request, portfolio_id):
     portfolio = require_owned(request, portfolio_id)
     ok, _error = delete_book(portfolio)
     if not ok:
-        return redirect(f"{reverse('ui:accounts')}?err=revoke")
+        return redirect(f"{reverse('ui:desk')}?err=revoke")
     if request.session.get(ACTIVE_ACCOUNT_SESSION_KEY) == portfolio.pk:
         clear_active_account(request)
-    return redirect("ui:accounts")
-
-
-def _spark_path(values, width: int = 200, height: int = 38) -> str:
-    """A 26-point sparkline path, or ``""`` when there is no history."""
-    if not values or len(values) < 2:
-        return ""
-    lo, hi = min(values), max(values)
-    span = (hi - lo) or 1.0
-    step = width / (len(values) - 1)
-    pts = []
-    for i, v in enumerate(values):
-        x = i * step
-        y = height - ((v - lo) / span) * (height - 4) - 2
-        pts.append(f"{x:.1f} {y:.1f}")
-    return "M" + " L".join(pts)
+    return redirect("ui:desk")
 
 
 @login_required
@@ -2894,6 +2840,19 @@ def activity(request):
         {key: value for key, value in params.items() if value}
     )
     export_url = reverse("ui:activity_export") + (f"?{query_base}" if query_base else "")
+    # The run-history CSV (cycles, syncs, strategy runs) used to hang off the
+    # accounts page's run-history panel; that page is gone, so the link lives
+    # here next to the audit export and carries the same date window.
+    window_params = urlencode(
+        {
+            key: value.isoformat()
+            for key, value in (("from", filters["from"]), ("to", filters["to"]))
+            if value
+        }
+    )
+    runs_export_url = reverse("ui:accounts_export_runs") + (
+        f"?{window_params}" if window_params else ""
+    )
 
     filtered = any(
         (
@@ -2938,6 +2897,7 @@ def activity(request):
             "to_value": filters["to"].isoformat() if filters["to"] else "",
             "filtered": filtered,
             "export_url": export_url,
+            "runs_export_url": runs_export_url,
         }
     )
     return render(request, "ui/activity.html", shell)

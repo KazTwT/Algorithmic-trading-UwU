@@ -302,11 +302,16 @@ class RunHistoryExportTests(TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[1][1], "CYCLE_RUN")
 
-    def test_the_accounts_page_links_to_it_and_to_the_activity_page(self):
-        html = self.client.get(reverse("ui:accounts")).content.decode("utf-8")
+    def test_the_activity_page_links_to_the_run_history_export(self):
+        html = self.client.get(reverse("ui:activity")).content.decode("utf-8")
         self.assertIn(f'href="{self.url}"', html)
+
+    def test_the_run_history_link_carries_the_date_window(self):
+        html = self.client.get(
+            reverse("ui:activity"), {"from": "2026-02-01", "to": "2026-02-28"}
+        ).content.decode("utf-8")
         self.assertIn(
-            f'href="{reverse("ui:activity")}?group=runs"', html
+            f'href="{self.url}?from=2026-02-01&amp;to=2026-02-28"', html
         )
 
 
