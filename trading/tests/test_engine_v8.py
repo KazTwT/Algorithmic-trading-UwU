@@ -12,6 +12,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
+from unittest import mock
 import os
 
 import numpy as np
@@ -22,7 +23,8 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from portfolio.models import Portfolio, Position
-from trading.models import IndexMembership, PriceData, Stock
+from trading.models import IndexMembership, PriceData, Stock, SystemSettings
+from trading.services.autotrader import AutoTraderService
 from trading.services.engine_v8 import CASH_CUSHION, MIN_UNIVERSE, V8Engine
 from trading.services.market_calendar import is_trading_day
 from trading.services.strategy_v8 import (
@@ -118,9 +120,10 @@ class V8Fixture(TestCase):
     def setUp(self):
         cache.clear()
 
-    def engine(self, decision_date=None, config=None, portfolio=None):
+    def engine(self, decision_date=None, config=None, portfolio=None, settings=None):
         return V8Engine(
             portfolio=self.portfolio if portfolio is None else portfolio,
+            settings=settings if settings is not None else SystemSettings.get_settings(),
             config=config,
             decision_date=decision_date or self.days[-1],
         )
@@ -470,6 +473,114 @@ class V8EnginePlanTests(V8Fixture):
         plan = self.engine().plan()
         self.assertTrue(plan["ready"], plan["message"])
         self.assertEqual(plan["friction"]["state"], "comfortable")
+
+
+class V8EngineCadenceTests(V8Fixture):
+    """The live book trades the backtest's 5-session grid, not the 15-minute clock.
+
+    ``AutoTraderService`` runs every ``execution_interval_minutes`` (15 by
+    default) while the backtest rebalances once every ``rebal`` sessions.  The
+    gate is the only thing standing between the live book and ~26 rebalances a
+    session -- two orders of magnitude more cost drag than the backtest assumes.
+    """
+
+    def test_grid_offset_counts_sessions_since_the_last_rebalance_date(self):
+        engine = self.engine()
+        panel = engine.load_panel()
+        # The fixture's 322-session panel starts on the grid (i0 = 0), so the
+        # decision dates are indices 0, 5, 10, ... and 321 is one past 320.
+        self.assertEqual(engine.rebalance_grid_offset(panel), 1)
+
+    def test_off_grid_session_is_not_due(self):
+        plan = self.engine().plan()
+        self.assertTrue(plan["ready"], plan["message"])
+        self.assertFalse(plan["rebalance_due"])
+        self.assertIn("session(s) past", plan["rebalance_note"])
+
+    def test_grid_session_is_due(self):
+        plan = self.engine(decision_date=self.days[-2]).plan()
+        self.assertTrue(plan["ready"], plan["message"])
+        self.assertTrue(plan["rebalance_due"])
+        self.assertIn("rebalance grid", plan["rebalance_note"])
+
+    def test_a_grid_session_is_traded_once(self):
+        settings = SystemSettings.get_settings()
+        settings.v8_last_rebalance_session = self.days[-2]
+        settings.save(update_fields=["v8_last_rebalance_session", "updated_at"])
+        plan = self.engine(decision_date=self.days[-2]).plan()
+        self.assertTrue(plan["ready"], plan["message"])
+        self.assertFalse(plan["rebalance_due"])
+        self.assertIn("already rebalanced", plan["rebalance_note"])
+
+    def test_the_grid_matches_the_replays_own_plan_dates(self):
+        """The gate must agree with the dates ``replay`` actually rebalanced on."""
+        engine = self.engine()
+        panel = engine.load_panel()
+        result = engine.replay(panel)
+        last_plan = max(result.plans)
+        self.assertEqual(last_plan.date(), self.days[-2])
+        self.assertEqual(engine.rebalance_grid_offset(panel), 1)
+
+
+class V8CycleCadenceTests(V8Fixture):
+    """``_run_v8_cycle`` skips an off-grid cycle instead of rebalancing."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings = SystemSettings.get_settings()
+        self.settings.strategy = "v8"
+        self.settings.execution_mode = "paper"
+        self.settings.auto_trading_enabled = True
+        self.settings.v8_last_rebalance_session = None
+        self.settings.save()
+        self.service = AutoTraderService(portfolio=self.portfolio)
+
+    def _run(self, session):
+        with mock.patch(
+            "trading.services.engine_v8.expected_decision_session",
+            return_value=session,
+        ):
+            return self.service._run_v8_cycle()
+
+    def test_off_grid_cycle_is_skipped_without_executing(self):
+        with mock.patch.object(AutoTraderService, "_execute_plan") as execute:
+            result = self._run(self.days[-1])
+        execute.assert_not_called()
+        self.assertTrue(result["skipped"])
+        self.assertIn("session(s) past", result["message"])
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.v8_last_rebalance_session)
+
+    def test_grid_cycle_executes_and_records_the_decision_session(self):
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", return_value={"success": True}
+        ) as execute:
+            result = self._run(self.days[-2])
+        execute.assert_called_once()
+        self.assertEqual(result, {"success": True})
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.v8_last_rebalance_session, self.days[-2])
+
+    def test_the_same_grid_session_is_not_traded_twice(self):
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", return_value={"success": True}
+        ) as execute:
+            self._run(self.days[-2])
+            second = self._run(self.days[-2])
+        self.assertEqual(execute.call_count, 1)
+        self.assertTrue(second["skipped"])
+        self.assertIn("already rebalanced", second["message"])
+
+    def test_a_cycle_that_lost_the_rebalance_lock_stays_due(self):
+        """Another cycle held the lock, so the target was never applied."""
+        with mock.patch.object(
+            AutoTraderService,
+            "_execute_plan",
+            return_value={"success": True, "rebalance_skipped": True},
+        ):
+            self._run(self.days[-2])
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.v8_last_rebalance_session)
 
 
 class V8PanelDiskCacheTests(V8Fixture):

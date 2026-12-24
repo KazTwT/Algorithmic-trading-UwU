@@ -449,7 +449,7 @@ class AutoTraderService:
                 "[AutoTrader] Rebalance already in progress for portfolio %s; skipping overlapping cycle.",
                 getattr(self.portfolio, "name", "?"),
             )
-            return {"sells": [], "buys": []}
+            return {"sells": [], "buys": [], "skipped": True}
         try:
             # The cache lock only excludes threads in this process.  A web
             # "Run Cycle" request and the autotrader daemon are separate
@@ -464,7 +464,7 @@ class AutoTraderService:
                         "[AutoTrader] Cross-process rebalance lock is held for portfolio %s; skipping overlapping cycle.",
                         getattr(self.portfolio, "name", "?"),
                     )
-                    return {"sells": [], "buys": []}
+                    return {"sells": [], "buys": [], "skipped": True}
                 res = self.order_router.rebalance(
                     target_allocations=target_allocations,
                     portfolio=self.portfolio,
@@ -1620,7 +1620,41 @@ class AutoTraderService:
                 "regime": plan["regime"],
             }
 
-        return self._execute_plan(plan, engine, strategy_label, unpended_count)
+        # The host runs every ``execution_interval_minutes`` (15 by default) but
+        # the backtest rebalances once every ``rebal`` sessions.  Trade the
+        # grid, not the clock: an off-grid cycle is a no-op, not an error.
+        if not plan.get("rebalance_due", True):
+            note = plan.get("rebalance_note") or "not a V8 rebalance session"
+            logger.info("[AutoTrader] %s cycle skipped: %s", strategy_label, note)
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="INFO",
+                details=(
+                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                    f"Strategy: {strategy_label} | {note}"
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=self.portfolio.total_value,
+            )
+            return {
+                "success": True,
+                "skipped": True,
+                "message": note,
+                "strategy": plan.get("strategy", STRATEGY_KEY),
+                "regime": plan["regime"],
+            }
+
+        result = self._execute_plan(plan, engine, strategy_label, unpended_count)
+        # Record the decision session so the next 15-minute cycle does not
+        # trade the same grid date again.  A cycle that lost the rebalance
+        # lock did not apply the target, so it stays due for a retry.
+        if not result.get("rebalance_skipped"):
+            self.settings.v8_last_rebalance_session = plan["as_of"]
+            self.settings.save(
+                update_fields=["v8_last_rebalance_session", "updated_at"]
+            )
+        return result
 
     def _execute_plan(
         self,
@@ -1713,6 +1747,10 @@ class AutoTraderService:
             "sold": sold,
             "total_executed": len(bought) + len(sold),
             "unpended_signals": unpended_count,
+            # True when another cycle held the rebalance lock: the target was
+            # not applied, so a caller that records "this session was traded"
+            # must not.
+            "rebalance_skipped": bool(executed.get("skipped")),
             "timestamp": self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S"),
         }
 

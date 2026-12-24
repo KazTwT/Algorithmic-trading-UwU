@@ -53,6 +53,9 @@ roadmap, or the removed scratch research scripts.
    2.5% a year on negative cash. The engine fails closed: a short cross-section,
    an unproven RTH close, a stale decision session or a book above the $10M
    capacity ceiling returns `ready=False` with a message, never a partial book.
+   The live cycle runs every `execution_interval_minutes` but only trades the
+   grid: an off-grid cycle is a no-op, and a grid session is traded once
+   (`SystemSettings.v8_last_rebalance_session`).
 
 ## How V10.1 decides
 

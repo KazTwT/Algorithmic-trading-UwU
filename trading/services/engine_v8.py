@@ -574,6 +574,54 @@ class V8Engine:
         off = (i0 - pos) % self.config.rebal
         return str(panel.dates[off].date())
 
+    def rebalance_grid_offset(self, panel: V8Panel) -> Optional[int]:
+        """Sessions since the last rebalance-grid decision date.
+
+        The backtest rebalances every ``rebal`` sessions on a grid anchored at
+        ``REBAL_ANCHOR``: the decision dates are ``dates[i0], dates[i0 +
+        rebal], ...`` where ``i0`` is the index of ``start``.  ``0`` means the
+        panel's last session is a decision date; ``None`` means the grid cannot
+        be placed (``replay`` refuses in that case anyway).
+        """
+
+        start = self._rebalance_start(panel, self._spy_calendar())
+        if start is None:
+            return None
+        i0 = int(
+            np.searchsorted(panel.dates.values, np.datetime64(pd.Timestamp(start)))
+        )
+        return (len(panel.dates) - 1 - i0) % self.config.rebal
+
+    def rebalance_due(self, panel: V8Panel, expected: date) -> Tuple[bool, str]:
+        """Whether the live book may trade this decision session.
+
+        The host runs every ``execution_interval_minutes`` (15 by default) but
+        the backtest rebalances once every ``rebal`` sessions.  Without this
+        gate the live book would rebalance ~26 times a session instead of once
+        every five, multiplying the cost drag the backtest assumes
+        (``cost_bps`` per rebalance) by two orders of magnitude.  A grid
+        session is traded once: ``SystemSettings.v8_last_rebalance_session``
+        records the decision session that was executed.
+        """
+
+        offset = self.rebalance_grid_offset(panel)
+        if offset is None:
+            # ``replay`` refuses when the grid cannot be placed, so this is
+            # only reachable on a panel the replay would reject anyway.
+            return True, "rebalance grid unknown"
+        if offset:
+            return False, (
+                f"decision session {expected} is {offset} session(s) past the "
+                f"last {self.config.rebal}-session rebalance date"
+            )
+        last = getattr(self.settings, "v8_last_rebalance_session", None)
+        if last == expected:
+            return False, f"decision session {expected} was already rebalanced"
+        return True, (
+            f"decision session {expected} is on the {self.config.rebal}-session "
+            "rebalance grid"
+        )
+
     def replay(self, panel: Optional[V8Panel] = None) -> Optional[V8Replay]:
         """Replay the book over the stored panel, cached by data fingerprint.
 
@@ -914,10 +962,13 @@ class V8Engine:
         holdings = ", ".join(
             f"{ticker} {selection.weights[ticker]:.0%}" for ticker in selection.picks
         )
+        due, due_note = self.rebalance_due(panel, expected)
         return {
             "ready": True,
             "data_ready": True,
             "decision_ready": True,
+            "rebalance_due": due,
+            "rebalance_note": due_note,
             "message": (
                 f"V8 regime {selection.regime:.0%}: target {holdings} "
                 f"at {selection.gross_weight:.2f}x gross"

@@ -542,6 +542,16 @@ class SystemSettings(models.Model):
     )
 
     last_autotrade_at = models.DateTimeField(null=True, blank=True)
+    v8_last_rebalance_session = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Decision session of the last V8 rebalance.  V8 trades the "
+            "backtest's rebalance grid (every 5 sessions), so a cycle whose "
+            "decision session is off the grid -- or was already traded -- is "
+            "skipped instead of rebalancing on every execution interval."
+        ),
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

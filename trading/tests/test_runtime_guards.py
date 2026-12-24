@@ -229,7 +229,9 @@ class CrossProcessRebalanceLockTests(TestCase):
             with patch.object(service.order_router, "rebalance") as route:
                 result = service.rebalance({})
             route.assert_not_called()
-            self.assertEqual(result, {"sells": [], "buys": []})
+            # ``skipped`` tells the caller the target was never applied, so a
+            # grid-gated engine (V8) must not record the session as traded.
+            self.assertEqual(result, {"sells": [], "buys": [], "skipped": True})
         finally:
             lock.release()
 
