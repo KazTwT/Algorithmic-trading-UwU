@@ -767,26 +767,22 @@ The primary sources used there, and relevant here, are:
    serial-covariance spread proxy used in the microstructure table.
    <https://doi.org/10.1111/j.1540-6261.1984.tb03897.x>
 10. Lou, T. C. G., Polk, C., and Skouras, S. (2019), "A tug of war: Overnight
-    versus intraday expected returns", *Journal of Financial Economics*.
-    Background on the positive overnight / weak intraday return pattern.
+    versus intraday expected returns", *Journal of Financial Economics* 134(1),
+    192-213. Background on the positive overnight / weak intraday return pattern
+    that motivates the close-to-open measurement.
     <https://doi.org/10.1016/j.jfineco.2019.03.011>
 11. Cliff, M. T., and Cooper, M. J. (2008), "Return Differences between Trading
     and Non-Trading Hours: Like Night and Day", SSRN Working Paper 1004081.
     Early evidence that the close-to-open window has a different return.
     <https://doi.org/10.2139/ssrn.1004081>
-12. `docs/strategy_v10_scorecard.md` and `trading/services/strategy_v10.py` for
-    the locked V10.1 rules and the 124-event replay definition; read-only
-    `trading/services/overnight_policy.py` and `overnight_execution.py` for the
-    mode enum, tolerance, spread caps, 20:00-20:30 window and 20:30 deadline.
-11. Lou, T. C. G., Polk, C., and Skouras, S. (2019), "A tug of war: Overnight
-    versus intraday expected returns," *Journal of Financial Economics* 134(1),
-    192-213. The positive overnight / weak intraday return pattern that
-    motivates the close-to-open measurement.
-    <https://doi.org/10.1016/j.jfineco.2019.03.011>
-12. Eaton, G. W., Shkilko, A., and Werner, I. M. (2025), "Nocturnal Trading,"
+12. Eaton, G. W., Shkilko, A., and Werner, I. M. (2025), "Nocturnal Trading",
     SSRN Working Paper 5181159. The study behind NYSE Research's 28-vs-20 bps
     overnight/core spread comparison.
     <https://doi.org/10.2139/ssrn.5181159>
+13. `docs/strategy_v10_scorecard.md` and `trading/services/strategy_v10.py` for
+    the locked V10.1 rules and the 124-event replay definition; read-only
+    `trading/services/overnight_policy.py` and `overnight_execution.py` for the
+    mode enum, tolerance, spread caps, 20:00-20:30 window and 20:30 deadline.
 
 All URLs were retrieved on 2026-12-01. This is a research note; it does not
 override the locked strategy, the scorecard, or the operator's risk policy.

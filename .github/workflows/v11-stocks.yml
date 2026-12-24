@@ -2,12 +2,14 @@ name: V11 stock universe
 
 # Seeds a large-cap stock snapshot on loop/v11-stocks, then runs the V11
 # improvement loop over stocks + ETFs. Research only: never merges, never trades.
+#
+# Manual only since 2026-12-24: the loop reached its PLATEAU marker, so the
+# agent block is skipped and the 4-hourly schedule only re-committed the same
+# snapshot to loop/v11-stocks. Dispatch it by hand to refresh the snapshot
+# (cluster-backtest and crowded-backtest read data/yahoo_stocks from that
+# branch).
 
 on:
-  schedule:
-    # Continuous research: one block every four hours until the brief writes
-    # the PLATEAU marker. concurrency keeps them from overlapping.
-    - cron: "0 */4 * * *"
   workflow_dispatch:
     inputs:
       turns:
