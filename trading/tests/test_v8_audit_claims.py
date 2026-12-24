@@ -20,6 +20,7 @@ from django.test import SimpleTestCase
 
 RESULTS = Path(settings.BASE_DIR) / "results"
 DOC = Path(settings.BASE_DIR) / "docs" / "v8_backtest_audit.md"
+FORWARD_DOC = Path(settings.BASE_DIR) / "docs" / "v8_forward_test.md"
 
 
 class _AuditArtifacts(SimpleTestCase):
@@ -329,3 +330,37 @@ class DocTests(_AuditArtifacts):
         self.assertIn("29.62%", text)
         self.assertIn("knife-edge", text)
         self.assertIn("rank buffer", text)
+
+
+class ForwardTestPreRegistrationTests(SimpleTestCase):
+    """The forward test is pre-registered, not decided after the fact.
+
+    ``docs/v8_forward_test.md`` fixes the two candidates, the window, the
+    evaluation dates and the decision bar before any forward data is read.
+    Editing it after the first read is a new pre-registration, so these
+    assertions are the guard against a quiet rewrite.
+    """
+
+    def _doc(self):
+        if not FORWARD_DOC.exists():
+            self.skipTest("docs/v8_forward_test.md is not on this host")
+        return FORWARD_DOC.read_text(encoding="utf-8")
+
+    def test_candidates_and_window_are_named(self):
+        text = self._doc()
+        self.assertIn("rebal 7", text)
+        self.assertIn("signal_window = 60", text)
+        self.assertIn("2026-12-21", text)
+        self.assertIn("2027-06-23", text)
+        self.assertIn("2027-12-21", text)
+
+    def test_decision_bar_is_the_sweep_bar(self):
+        text = self._doc()
+        self.assertIn("p5 > 0", text)
+        self.assertIn("\u22120.30", text)
+        self.assertIn("0.75", text)
+
+    def test_pre_registered_before_the_first_read(self):
+        text = self._doc()
+        self.assertIn("Pre-registered **2026-12-24**", text)
+        self.assertIn("No evaluation before the interim date", text)

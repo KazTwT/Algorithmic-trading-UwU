@@ -364,6 +364,8 @@ template/CSS contracts.
   look-ahead, data, rebuild, frictions, survivorship and decomposition
 - [docs/v8_kill_criteria.md](docs/v8_kill_criteria.md) - the written V8 decay
   criteria (drawdown, tracking gap, slippage drift, capacity) and what to do
+- [docs/v8_forward_test.md](docs/v8_forward_test.md) - the pre-registered V8
+  forward test: `rebal 7` and the 60-day t-stat window, window, dates and bar
 - [docs/settings_defaults_audit.md](docs/settings_defaults_audit.md) - every
   `SystemSettings` default checked against both live engines
 - [docs/strategy_v10_scorecard.md](docs/strategy_v10_scorecard.md) - locked
