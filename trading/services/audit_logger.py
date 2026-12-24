@@ -15,13 +15,12 @@ import json
 import logging
 import os
 import re
-import sys
 import threading
 import time
 import uuid
 import hashlib
 from copy import copy
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -1189,16 +1188,6 @@ def log_fill_event(
         },
     }
     return get_audit_logger().log_event(event_type="FILL_EXECUTED", trade=trade, data=data)
-
-
-def verify_audit_log(file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
-    """Public helper to verify audit trail cryptographic integrity."""
-    return get_audit_logger().verify_audit_trail(file_path=file_path)
-
-
-def replay_audit_log(file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
-    """Public helper to replay and reconstruct ledger states from audit trail."""
-    return get_audit_logger().replay_audit_trail(file_path=file_path)
 
 
 # =====================================================================

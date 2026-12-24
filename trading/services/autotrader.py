@@ -1,10 +1,8 @@
 import logging
-import math
 import re
 import time
-import uuid
 from decimal import Decimal
-from datetime import datetime, timedelta, date
+from datetime import timedelta, date
 from typing import Any, Dict, List, Optional, Tuple
 import concurrent.futures
 import threading
@@ -275,11 +273,8 @@ class AutoTraderService:
         self._refresh_execution_context()
         from trading.services.order_router import get_order_router
         self.order_router = get_order_router(self.portfolio)
-        self._peak_price_cache = {}
-        self._atr_cache = {}
         self._circuit_breaker_baseline = {}
         self._live_price_cache = {}
-        self._strat_info_cache = {}
 
     def _refresh_execution_context(self) -> None:
         """Re-bind the broker executor after settings/portfolio may have changed.
@@ -783,226 +778,6 @@ class AutoTraderService:
             "current_value": current_value,
             "reason": reason,
         }
-
-    def evaluate_position_risk(
-        self,
-        pos: Position,
-        current_price: Optional[Decimal] = None,
-        calculation_date: Optional[date] = None,
-    ) -> Optional[Dict]:
-        """
-        Unified risk evaluation rule engine for a single portfolio position:
-        Evaluates:
-        - Take-Profit target (+profit_target_pct)
-        - Dynamic ATR Chandelier Trailing Stop
-        - Hard Stop-Loss (-stop_loss_pct or 2*ATR)
-        - Bear Market Panic Breakdown
-        - Momentum Death (break below 20-day SMA while losing money)
-
-        Returns a dictionary with exit signal details if an exit is triggered, or None.
-        """
-        if calculation_date is None:
-            calculation_date = timezone.now().date()
-
-        stock = pos.stock
-        cur_p = Decimal(str(current_price)) if current_price is not None else (
-            pos.current_price or stock.latest_close_price or pos.average_cost
-        )
-        if not cur_p or cur_p <= Decimal("0"):
-            logger.warning(
-                "[AutoTrader] Cannot evaluate risk for %s: no usable price.",
-                stock.ticker,
-            )
-            return None
-
-        if pos.quantity < 0:
-            # V10.1 never opens a short. A legacy short left in the book is not
-            # something this strategy will manage, so it is reported for the
-            # operator to cover rather than guessed at by the risk loop.
-            logger.warning(
-                "[AutoTrader] Short position %s is outside Strategy V10.1; cover it manually.",
-                stock.ticker,
-            )
-            return None
-
-        prior_price = pos.current_price
-        # Update position valuation if price changed
-        if pos.current_price != cur_p or pos.current_value == Decimal("0"):
-            pos.update_current_value(cur_p)
-
-        pnl_pct = pos.unrealized_pnl_percent if pos.unrealized_pnl_percent is not None else Decimal("0")
-        
-        strat_key = (stock.id, calculation_date)
-        if hasattr(self, "_strat_info_cache") and strat_key in self._strat_info_cache:
-            strat_info = self._strat_info_cache[strat_key]
-        else:
-            strat_info = self.momentum_calculator.calculate_multi_strategy_momentum_for_stock(stock, calculation_date) or {}
-            if hasattr(self, "_strat_info_cache"):
-                self._strat_info_cache[strat_key] = strat_info
-
-        # Days held and entry date
-        entry_date = pos.created_at.date() if pos.created_at else (calculation_date - timedelta(days=60))
-
-        # Peak price since entry (cached per position/date to eliminate repeated DB scans)
-        peak_cache_key = (stock.id, entry_date, calculation_date)
-        if not hasattr(self, "_peak_price_cache"):
-            self._peak_price_cache = {}
-
-        if peak_cache_key in self._peak_price_cache:
-            hist_peak = self._peak_price_cache[peak_cache_key]
-        else:
-            price_highs = list(
-                stock.price_data.filter(date__gte=entry_date, date__lte=calculation_date)
-                .order_by("-close")
-                .values_list("close", flat=True)[:1]
-            )
-            hist_peak = price_highs[0] if (price_highs and price_highs[0] is not None) else None
-            self._peak_price_cache[peak_cache_key] = hist_peak
-
-        peak_price = hist_peak or prior_price or pos.current_price or cur_p
-        if peak_price is None or peak_price <= Decimal("0"):
-            peak_price = cur_p
-        if cur_p > peak_price:
-            peak_price = cur_p
-        if prior_price and prior_price > peak_price:
-            peak_price = prior_price
-
-        drawdown_from_peak = ((Decimal(str(peak_price)) - Decimal(str(cur_p))) / Decimal(str(peak_price))) * Decimal("100") if peak_price > Decimal("0") else Decimal("0")
-        peak_pnl_pct = ((Decimal(str(peak_price)) - Decimal(str(pos.average_cost))) / Decimal(str(pos.average_cost))) if pos.average_cost > Decimal("0") else Decimal("0")
-
-        # Calculate 14-period daily ATR (cached per stock/date)
-        atr_cache_key = (stock.id, calculation_date)
-        if not hasattr(self, "_atr_cache"):
-            self._atr_cache = {}
-
-        if atr_cache_key in self._atr_cache:
-            price_history = self._atr_cache[atr_cache_key]
-        else:
-            price_history = list(
-                stock.price_data.filter(date__lte=calculation_date)
-                .order_by("-date")[:15]
-                .values("close", "high", "low")
-            )
-            price_history.reverse()
-            self._atr_cache[atr_cache_key] = price_history
-
-        cur_p_float = float(cur_p)
-        atr_14 = cur_p_float * 0.05
-        if len(price_history) >= 15:
-            trs = []
-            for i in range(1, 15):
-                h_val = price_history[i]["high"] or price_history[i]["close"] or cur_p
-                l_val = price_history[i]["low"] or price_history[i]["close"] or cur_p
-                pc_val = price_history[i-1]["close"] or cur_p
-                h = float(h_val)
-                l = float(l_val)
-                pc = float(pc_val)
-                trs.append(max(h - l, abs(h - pc), abs(l - pc)))
-            if trs:
-                atr_14 = sum(trs) / float(len(trs))
-
-        atr_pct = Decimal(str(atr_14 / cur_p_float)) if cur_p_float > 0 else Decimal("0.05")
-
-        # Thresholds
-        stop_loss_threshold = -abs(Decimal(str(self.settings.stop_loss_pct)))
-        take_profit_threshold = abs(Decimal(str(self.settings.profit_target_pct)))
-        trailing_stop_threshold = abs(Decimal(str(self.settings.trailing_stop_pct)))
-
-        # Dynamic Asymmetric Chandelier Ratchet Trailing Stop
-        # Multi-bagger runners ratchet stops strictly tighter to lock in compounding gains
-        if peak_pnl_pct >= Decimal("3.00"):
-            dynamic_trail_pct = min(Decimal("20.0"), max(Decimal("6.0"), atr_pct * Decimal("1.8") * Decimal("100")))
-        elif peak_pnl_pct >= Decimal("1.00"):
-            dynamic_trail_pct = min(Decimal("25.0"), max(Decimal("6.0"), atr_pct * Decimal("2.2") * Decimal("100")))
-        elif peak_pnl_pct >= Decimal("0.30"):
-            dynamic_trail_pct = min(Decimal("30.0"), max(Decimal("5.0"), atr_pct * Decimal("2.8") * Decimal("100")))
-        else:
-            dynamic_trail_pct = min(Decimal("32.0"), max(Decimal("4.0"), atr_pct * Decimal("3.0") * Decimal("100")))
-
-        r_1m_val = float(strat_info.get("r_1m") or 0.0)
-        sma_20_val = Decimal(str(strat_info.get("sma_20") or "0.0"))
-        trend_bullish_val = bool(strat_info.get("trend_bullish", True))
-
-        sell_reason = None
-        trigger_type = "HOLD"
-
-        # EXIT 1: Take Profit Target (Optional / Conditional)
-        # Momentum runners compound with trailing ratchet stops rather than getting prematurely liquidated
-        score_val = float(strat_info.get("score") or 0.0)
-        strat = getattr(self.settings, "strategy", "v5")
-        is_momentum_runner = (strat != "short_alpha") and ((score_val >= 25.0 and r_1m_val > 0.0) or peak_pnl_pct >= Decimal("0.30"))
-
-        # Position Hardware / Software Shadow-Stop Check (e.g. from OTO/Bracket, Ratchet, or current_stop_price)
-        pos_stop = getattr(pos, "current_stop_price", None)
-        if not pos_stop and self.portfolio:
-            cached_s = cache.get(f"v5_stop_price_{self.portfolio.id}_{stock.ticker}")
-            if cached_s:
-                try:
-                    pos_stop = Decimal(str(cached_s))
-                except Exception:
-                    pass
-
-        port_val = getattr(self.portfolio, "total_value", None)
-
-        # EXIT 1: Hardware / Software Shadow Stop-Loss (Specific Stop Breach)
-        if pos_stop and pos_stop > Decimal("0") and cur_p <= pos_stop:
-            sell_reason = f"[Shadow Stop Loss] Price ${cur_p:.2f} breached position stop price ${pos_stop:.2f}. Liquidating."
-            trigger_type = "STOP_LOSS"
-
-        # EXIT 0: Waterline Floor Defense ($100,500.00 real-time panic threshold)
-        elif port_val and port_val <= Decimal("100500.00") and pnl_pct < Decimal("0.0"):
-            is_noise_grace = False
-            if pos.created_at:
-                sec_held = (timezone.now() - pos.created_at).total_seconds()
-                if sec_held <= 120 * 60:
-                    noise_pct = max(Decimal("1.2"), atr_pct * Decimal("100.0"))
-                    if pnl_pct > -noise_pct:
-                        is_noise_grace = True
-            if not is_noise_grace:
-                sell_reason = f"[Waterline Floor Defense] Strictly protecting $100k floor (Equity ${port_val:.2f} <= $100,500.00). Pruning losing position ({pnl_pct:.2f}%)."
-                trigger_type = "CAPITAL_FLOOR_DEFENSE"
-
-        elif not is_momentum_runner and take_profit_threshold > Decimal("0") and pnl_pct >= take_profit_threshold:
-            sell_reason = f"[Take Profit Target] Locked {pnl_pct:.2f}% gain (reached {take_profit_threshold:.2f}% profit target). Liquidating."
-            trigger_type = "TAKE_PROFIT"
-
-        # EXIT 2: Chandelier Trailing Stop
-        elif drawdown_from_peak >= dynamic_trail_pct:
-            sell_reason = f"[ATR Trailing Stop] Locked {pnl_pct:.2f}% gain (trailed {drawdown_from_peak:.1f}% > ATR trail {dynamic_trail_pct:.1f}%)."
-            trigger_type = "TRAILING_STOP"
-
-        # EXIT 3: Hard Stop-Loss (Dynamic ATR limit or user threshold)
-        elif pnl_pct <= -max(Decimal("5.0"), atr_pct * Decimal("2.0") * Decimal("100")):
-            sell_reason = f"[ATR Hard Stop] Position down {pnl_pct:.2f}% (exceeds ATR limit). Liquidating."
-            trigger_type = "STOP_LOSS"
-        elif pnl_pct <= stop_loss_threshold:
-            sell_reason = f"[Stop Loss] Position down {pnl_pct:.2f}% (breached {stop_loss_threshold:.2f}% threshold). Liquidating."
-            trigger_type = "STOP_LOSS"
-
-        # EXIT 4: Bear market panic
-        elif not trend_bullish_val and pnl_pct < Decimal("-1.0") and r_1m_val < -0.05:
-            sell_reason = f"[Bear Market Panic] S&P 500 downtrend & stock crashing. Exiting early."
-            trigger_type = "BEAR_PANIC"
-
-        # EXIT 5: Momentum death
-        elif pnl_pct < Decimal("0") and sma_20_val > Decimal("0") and cur_p < sma_20_val * Decimal("0.97") and r_1m_val < -0.03:
-            sell_reason = f"[Momentum Death] Stock broke below 20-SMA while losing money. Cutting."
-            trigger_type = "MOMENTUM_DEATH"
-
-        if sell_reason:
-            return {
-                "action": "SELL",
-                "stock": stock,
-                "position": pos,
-                "quantity": pos.quantity,
-                "current_price": cur_p,
-                "current_value": pos.current_value,
-                "pnl_pct": pnl_pct,
-                "reason": sell_reason,
-                "trigger_type": trigger_type,
-            }
-
-        return None
 
     def _mark_trade_source(self, trade, source: str):
         """Tag automatically generated trades so history never calls them manual."""
@@ -2167,79 +1942,9 @@ class AutoTraderService:
 
         # Both live engines own their exits: V10.1 exits on the target computed
         # from session-N close and executed at session-N+1 open, V8 on its
-        # rebalance grid.  The per-position ATR, trailing, take-profit and
-        # momentum-death rules belong to the retired V5 engine; running them
-        # intraday liquidates a holding against its own signal.
-        strategy = str(getattr(self.settings, "strategy", "v10")).strip().lower()
-        risk_positions = [] if strategy in ("v10", "v8") else positions
-        if strategy in ("v10", "v8") and positions:
-            logger.debug(
-                "[RapidFire] %s: skipping retired per-position ATR/take-profit exits.",
-                strategy.upper(),
-            )
-
-        # Evaluate risk for each active holding (sub-millisecond evaluation with cached momentum & ATR)
-        for pos in risk_positions:
-            # Skip if there is an in-flight pending sell for this position
-            if Trade.objects.filter(
-                portfolio=self.portfolio,
-                stock=pos.stock,
-                trade_type="SELL",
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
-            ).exists():
-                continue
-            tick_p = ticks.get(pos.stock.ticker, pos.current_price)
-            risk_res = self.evaluate_position_risk(pos, current_price=tick_p, calculation_date=calculation_date)
-            if risk_res and risk_res["action"] == "SELL":
-                # Instant rapid-fire market liquidation triggered by risk rule
-                trig = risk_res.get("trigger_type", "MARKET")
-                sig = TradingSignal.objects.create(
-                    stock=pos.stock,
-                    signal_date=calculation_date,
-                    signal_type="SELL",
-                    order_type="MARKET",
-                    stop_price=risk_res["current_price"] if trig in ("STOP_LOSS", "TRAILING_STOP") else None,
-                    limit_price=risk_res["current_price"] if trig == "TAKE_PROFIT" else None,
-                    trail_percent=Decimal(str(self.settings.trailing_stop_pct)) if trig == "TRAILING_STOP" else None,
-                    target_quantity=pos.quantity,
-                    target_value=pos.current_value,
-                    reason=f"[RAPID-FIRE: {trig}] {risk_res['reason']}",
-                )
-                try:
-                    trade = self._execute_sell(sig, pos, price=risk_res["current_price"])
-                    if trade and trade.status in ("FILLED", "SUBMITTED", "PENDING"):
-                        fill_qty = trade.filled_quantity or pos.quantity
-                        fill_prc = float(trade.filled_price or risk_res["current_price"])
-                        trade_freed = Decimal(str(fill_qty)) * Decimal(str(fill_prc))
-                        executed_exits.append({
-                            "ticker": pos.stock.ticker,
-                            "quantity": fill_qty,
-                            "price": fill_prc,
-                            "pnl_pct": float(risk_res["pnl_pct"]),
-                            "trigger": risk_res["trigger_type"],
-                            "reason": risk_res["reason"],
-                        })
-                        total_freed_capital += trade_freed
-
-                        # Publish immediately to NotificationPublisher for zero-drop streaming
-                        try:
-                            from trading.services.notification_service import get_notification_publisher
-                            get_notification_publisher().publish_trade(trade)
-                        except Exception as ne:
-                            logger.debug(f"[RapidFire] Notification publish note: {ne}")
-
-                        # Log immediately to AutomationLog
-                        action_choice = risk_res["trigger_type"] if risk_res["trigger_type"] in ("STOP_LOSS", "TAKE_PROFIT") else "ORDER_EXEC"
-                        AutomationLog.objects.create(
-                            action=action_choice,
-                            status="SUCCESS",
-                            details=f"[RAPID-FIRE] Liquidated {fill_qty} shares of {pos.stock.ticker} @ ${fill_prc:.2f}. Trigger: {risk_res['trigger_type']} | {risk_res['reason']}",
-                            signals_count=1,
-                            trades_count=1,
-                            total_value=trade_freed,
-                        )
-                except Exception as e:
-                    logger.error(f"[RapidFire] Order execution failed for {pos.stock.ticker}: {e}")
+        # rebalance grid.  The retired V5 per-position ATR/trailing/take-profit
+        # rule engine is gone (TASKS 23); nothing here may liquidate a holding
+        # against its own signal.
 
         # If any exits occurred, refresh portfolio total
         if executed_exits:

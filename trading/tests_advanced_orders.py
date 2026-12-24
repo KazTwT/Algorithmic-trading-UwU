@@ -10,7 +10,6 @@ Guarantees:
 """
 
 from decimal import Decimal
-from datetime import timedelta
 from unittest.mock import patch, MagicMock
 from django.core.cache import cache
 from django.test import Client, override_settings
@@ -19,8 +18,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade
-from trading.models import Stock, PriceData, SystemSettings, TradingSignal, AutomationLog
-from trading.services.order_router import OrderRouterService, get_order_router
+from trading.models import Stock, PriceData, SystemSettings, TradingSignal
+from trading.services.order_router import get_order_router
 from trading.services.risk_manager import get_risk_manager, RiskViolationError
 from trading.services.autotrader import AutoTraderService
 from trading.services.snaptrade_client import TradingExecutor
@@ -1582,28 +1581,6 @@ class OrderExecutionAuditorTests(TestCase):
                 price=Decimal("150.00"),
             )
         self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
-
-    def test_software_shadow_stop_triggers_reliably_in_autotrader(self):
-        """Verify software shadow-stops trigger reliably in autotrader.py when position stop price is breached."""
-        from trading.services.autotrader import AutoTraderService
-        # Setup position with an explicit shadow stop price
-        Trade.record_filled_trade(
-            portfolio=self.portfolio,
-            stock=self.stock_nvda,
-            trade_type="BUY",
-            quantity=10,
-            price=Decimal("100.00"),
-        )
-        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_nvda)
-        setattr(pos, "current_stop_price", Decimal("95.00"))
-
-        autotrader = AutoTraderService(self.portfolio)
-        # Price drops to $94.00, breaching shadow stop of $95.00
-        risk_res = autotrader.evaluate_position_risk(pos, current_price=Decimal("94.00"))
-        self.assertIsNotNone(risk_res)
-        self.assertEqual(risk_res["action"], "SELL")
-        self.assertEqual(risk_res["trigger_type"], "STOP_LOSS")
-        self.assertIn("Shadow Stop Loss", risk_res["reason"])
 
 
 class AlpacaAdvancedOrderExecutionTests(TestCase):

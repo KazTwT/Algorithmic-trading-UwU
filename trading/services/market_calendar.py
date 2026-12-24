@@ -1,4 +1,4 @@
-﻿"""
+"""
 Market Calendar & Trading Session Service
 Provides authoritative US equity market session status (NYSE/NASDAQ 9:30 AM - 4:00 PM ET).
 Prevents off-hours order accumulation and opening bell queue floods.

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from django.conf import settings
 from django.db import models
@@ -1102,17 +1102,6 @@ class PerformanceMetric(models.Model):
         indexes = [
             models.Index(fields=["portfolio", "date"]),
         ]
-
-
-from django.db.models.signals import post_delete
-from django.dispatch import receiver
-
-
-@receiver(post_delete, sender=Portfolio)
-def clear_signals_on_portfolio_delete(sender, instance, **kwargs):
-    # Signals are a global queue without portfolio ownership; leave them for
-    # the remaining active portfolios (or the operator) to clear.
-    return
 
 
 class EquitySnapshot(models.Model):

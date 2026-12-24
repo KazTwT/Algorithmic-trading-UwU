@@ -1,4 +1,4 @@
-﻿"""The V8 decay monitor and its written kill criteria.
+"""The V8 decay monitor and its written kill criteria.
 
 ``v8_decay`` is the read-only report that answers three questions: is the live
 book tracking the replay, are fills costing more than the cost model says, and

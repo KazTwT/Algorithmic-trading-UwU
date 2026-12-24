@@ -2911,7 +2911,6 @@ def add_custom_stock(request):
                 return redirect('trading:universe')
             return JsonResponse({'success': False, 'error': msg})
 
-    import time
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
 
     client = get_massive_client()
@@ -4014,62 +4013,6 @@ def save_settings(request):
             return JsonResponse({"success": False, "error": err_msg})
         messages.error(request, err_msg)
         return redirect("trading:settings")
-
-
-def api_risk_status(request):
-    """API endpoint providing real-time risk control status, circuit breaker, kill switch, and margin metrics."""
-    from trading.services.risk_manager import get_risk_manager
-    risk_mgr = get_risk_manager()
-    s = SystemSettings.get_settings()
-    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-
-    portfolio_id = request.GET.get('portfolio_id')
-    portfolio = None
-    if portfolio_id:
-        portfolio = Portfolio.objects.filter(id=portfolio_id).first()
-    if not portfolio:
-        portfolio = s.target_portfolio or Portfolio.objects.filter(is_active=True).first()
-
-    cb_data = risk_mgr.check_circuit_breaker(portfolio, log_alert=False) if portfolio else {}
-
-    total_positions_val = sum(p.current_value for p in portfolio.positions.filter(quantity__gt=0)) if portfolio else Decimal("0.00")
-    total_short_val = sum(abs(p.current_value) for p in portfolio.positions.filter(quantity__lt=0)) if portfolio else Decimal("0.00")
-    total_equity = portfolio.total_value if portfolio else Decimal("0.00")
-    margin_ratio = (total_positions_val / total_equity) if total_equity > Decimal("0") else Decimal("0.00")
-    short_ratio = ((total_short_val / total_equity) * Decimal("100")) if total_equity > Decimal("0") else Decimal("0.00")
-
-    return JsonResponse({
-        "success": True,
-        "kill_switch": {
-            "active": is_killed,
-            "reason": kill_reason,
-            "activated_at": s.kill_switch_activated_at.isoformat() if s.kill_switch_activated_at else None,
-        },
-        "circuit_breaker": {
-            "triggered": s.circuit_breaker_triggered or cb_data.get("triggered", False),
-            "triggered_at": s.circuit_breaker_triggered_at.isoformat() if s.circuit_breaker_triggered_at else None,
-            "threshold_pct": float(s.circuit_breaker_drawdown_pct),
-            "current_drawdown_pct": float(cb_data.get("drop_pct", Decimal("0"))),
-            "baseline_value": float(cb_data.get("baseline_value", Decimal("0"))),
-            "current_value": float(cb_data.get("current_value", Decimal("0"))),
-        },
-        "margin": {
-            "max_margin_ratio": float(s.max_portfolio_margin_ratio),
-            "current_margin_ratio": float(round(margin_ratio, 2)),
-            "open_positions_value": float(total_positions_val),
-            "total_equity": float(total_equity),
-        },
-        "position_sizing": {
-            "max_capital_per_stock": float(s.max_capital_per_stock),
-            "max_position_pct_portfolio": float(s.max_position_pct_portfolio),
-        },
-        "portfolio": {
-            "id": portfolio.id if portfolio else None,
-            "name": portfolio.name if portfolio else "None",
-            "cash": float(portfolio.current_cash) if portfolio else 0.0,
-            "total_value": float(portfolio.total_value) if portfolio else 0.0,
-        } if portfolio else None,
-    })
 
 
 def api_toggle_kill_switch(request):

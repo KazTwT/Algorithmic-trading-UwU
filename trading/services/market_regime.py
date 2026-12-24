@@ -3,9 +3,9 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass, asdict
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, Optional, Any
 
 import numpy as np
 from django.core.cache import cache
@@ -507,15 +507,6 @@ class MarketRegimeService:
 
 
 _DEFAULT_SERVICE = MarketRegimeService()
-
-
-def get_market_regime(
-    calculation_date: Optional[date] = None, force_refresh: bool = False
-) -> MarketRegimeResult:
-    """Convenience helper to retrieve current macro market regime."""
-    return _DEFAULT_SERVICE.get_regime(
-        calculation_date=calculation_date, force_refresh=force_refresh
-    )
 
 
 def get_market_regime_service() -> MarketRegimeService:

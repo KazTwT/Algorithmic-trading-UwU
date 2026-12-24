@@ -11,7 +11,7 @@ import logging
 import threading
 from datetime import datetime
 from decimal import Decimal
-from typing import Dict, List, Optional, Any, Union
+from typing import Dict, Optional, Any, Union
 from django.conf import settings
 from django.utils import timezone
 
@@ -131,7 +131,7 @@ class StateEngine:
 
         # Capture Portfolio & Positions
         try:
-            from portfolio.models import Portfolio, Position, Trade
+            from portfolio.models import Portfolio
             ports = Portfolio.objects.filter(is_active=True)
             if portfolio_id:
                 ports = ports.filter(id=portfolio_id)
@@ -225,13 +225,3 @@ class StateEngine:
         if len(curve) > 500:
             state["equity_curves"][p_key] = curve[-500:]
         self.save_raw_state(state)
-
-
-_state_engine_instance: Optional[StateEngine] = None
-
-
-def get_state_engine() -> StateEngine:
-    global _state_engine_instance
-    if _state_engine_instance is None:
-        _state_engine_instance = StateEngine()
-    return _state_engine_instance

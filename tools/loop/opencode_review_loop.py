@@ -1,4 +1,4 @@
-﻿"""Run a bounded OpenCode coding/review loop using the existing TokenRouter login."""
+"""Run a bounded OpenCode coding/review loop using the existing TokenRouter login."""
 
 import argparse
 import ctypes
