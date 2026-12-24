@@ -73,6 +73,43 @@ class HeadlineTests(_AuditArtifacts):
         self.assertAlmostEqual(c["peak_fill_name"], 0.927, places=3)
 
 
+class HardCapTests(_AuditArtifacts):
+    """Fill-time cap check: the caveat is priced, not just named."""
+
+    ARTIFACTS = ("audit_hardcap.json",)
+
+    def test_baseline_reproduces_the_headline(self):
+        m = self.art["audit_hardcap.json"]["variants"]["none"]["metrics"]
+        self.assertAlmostEqual(m["cagr"], 0.538043, places=5)
+        self.assertAlmostEqual(m["sharpe"], 1.485934, places=5)
+        self.assertAlmostEqual(m["maxdd"], -0.258460, places=5)
+        self.assertAlmostEqual(m["vol"], 0.325166, places=5)
+
+    def test_capped_variants_hold_the_caps(self):
+        v = self.art["audit_hardcap.json"]["variants"]
+        for tag in ("scale", "trim", "daily"):
+            self.assertEqual(v[tag]["info"]["over_cap_fills"], 0, msg=tag)
+            self.assertLessEqual(v[tag]["info"]["peak_fill_lev"], 3.5 + 1e-9,
+                                 msg=tag)
+        self.assertAlmostEqual(v["trim"]["info"]["peak_fill_name"], 0.875,
+                               places=6)
+        self.assertAlmostEqual(v["daily"]["info"]["peak_fill_name"], 0.875,
+                               places=6)
+        self.assertEqual(v["daily"]["info"]["days_over_cap"], 0)
+        self.assertLessEqual(v["daily"]["info"]["peak_lev"], 3.5 + 1e-9)
+
+    def test_cap_cost_is_small(self):
+        d = self.art["audit_hardcap.json"]["delta"]
+        for tag in ("scale", "trim", "daily"):
+            self.assertGreater(d[tag]["cagr_pp"], -0.5, msg=tag)
+            self.assertLess(d[tag]["cagr_pp"], 0.0, msg=tag)
+            self.assertGreater(d[tag]["sharpe"], -0.005, msg=tag)
+            self.assertAlmostEqual(d[tag]["maxdd_pp"], 0.0, places=6, msg=tag)
+        self.assertAlmostEqual(d["scale"]["cagr_pp"], -0.356, places=3)
+        self.assertAlmostEqual(d["trim"]["cagr_pp"], -0.365, places=3)
+        self.assertAlmostEqual(d["daily"]["cagr_pp"], -0.474, places=3)
+
+
 class LookaheadTests(_AuditArtifacts):
     ARTIFACTS = ("audit_lookahead.json",)
 
@@ -310,7 +347,8 @@ class PublishedConfigTests(SimpleTestCase):
 
 
 class DocTests(_AuditArtifacts):
-    ARTIFACTS = ("audit_decomp.json", "audit_haircut.json", "audit_rebuild.json")
+    ARTIFACTS = ("audit_decomp.json", "audit_haircut.json", "audit_rebuild.json",
+                 "audit_hardcap.json")
 
     def _doc(self):
         if not DOC.exists():
@@ -330,6 +368,9 @@ class DocTests(_AuditArtifacts):
         self.assertIn("29.62%", text)
         self.assertIn("knife-edge", text)
         self.assertIn("rank buffer", text)
+        self.assertIn("audit_hardcap.json", text)
+        self.assertIn("trim every bar", text)
+        self.assertIn("0.36\u20130.47pp", text)
 
 
 class ForwardTestPreRegistrationTests(SimpleTestCase):

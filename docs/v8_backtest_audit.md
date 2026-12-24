@@ -13,7 +13,8 @@ bottom) and pinned by `trading/tests/test_v8_audit_claims.py`.
 price panel is real, an independent rebuild reproduces it to 0.00pp, and the
 frictions are modelled at or above retail cost. Two honest caveats are carried
 forward: survivorship bias is *present* in the panel (measured, ~0pp effect),
-and the book is not hard-capped at 3.50x after fills (peak 3.87x).
+and the book is not hard-capped at 3.50x after fills (peak 3.87x) — enforcing
+the cap at the fill bar costs 0.36–0.47pp of CAGR and ≤0.004 Sharpe.
 
 ## 1. No look-ahead
 
@@ -73,6 +74,20 @@ Caveat carried forward: decision-time gross is capped at 3.50x and the name cap
 at 0.875, but fills drift. Peak holdings leverage is **3.87x**, peak single
 name **0.927**, on 18 fills. The book is not hard-capped.
 
+`results/audit_hardcap.json` prices that caveat: the headline re-run with the
+cap enforced at the fill bar.
+
+| Variant | CAGR | Sharpe | maxDD | vol | peak lev | peak name | days over |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| none (headline) | 53.80% | 1.486 | −25.85% | 32.52% | 3.87x | 0.927 | 85 |
+| scale at fill | 53.45% | 1.482 | −25.85% | 32.44% | 3.87x | 0.909 | 53 |
+| trim at fill | 53.44% | 1.482 | −25.85% | 32.42% | 3.86x | 0.875 | 51 |
+| trim every bar | 53.33% | 1.484 | −25.85% | 32.32% | 3.50x | 0.875 | 0 |
+
+Hard-capping costs **0.36–0.47pp of CAGR and ≤0.004 Sharpe**; maxDD is
+unchanged. The caveat is immaterial. The live book already enforces both caps
+at order time (`risk_manager._v8_limits`: 3.50x gross, 0.875 per name).
+
 ## 4. Honest frictions
 
 `results/audit_haircut.json`, `results/audit_costs_fixed.json`
@@ -130,8 +145,11 @@ drawdown.
 
 - **Survivorship is not zero.** It is measured at ~0pp with a −6.85/+2.77pp
   range. The honest number is "about 54%", not "exactly 53.80%".
-- **The book is not hard-capped.** Peak leverage 3.87x, peak name 0.927 on 18
-  fills. A live book needs a fill-time cap check.
+- **The book is not hard-capped in the backtest.** Peak leverage 3.87x, peak
+  name 0.927 on 18 fills. Enforcing the caps at the fill bar costs 0.36pp
+  (scale) to 0.47pp (trim every bar) of CAGR and ≤0.004 Sharpe, maxDD
+  unchanged (`results/audit_hardcap.json`); the live book already caps at
+  order time.
 - **The panel is clean on disk, not permanently.** 39 stale post-delisting
   prints were dropped from 13 files and the refresh trims them again, but a
   fresh Yahoo pull can always add a new one. `v8_trend.mask_stale_prints` is

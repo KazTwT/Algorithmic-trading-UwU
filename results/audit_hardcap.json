@@ -1,0 +1,137 @@
+{
+  "claim": {
+    "cagr": 53.8,
+    "sharpe": 1.486,
+    "maxdd": -25.85,
+    "vol": 32.52
+  },
+  "variants": {
+    "none": {
+      "metrics": {
+        "cagr": 0.538043283122793,
+        "sharpe": 1.4859341127221952,
+        "maxdd": -0.2584604973658614,
+        "vol": 0.3251660211488903,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 4750961.4550583465
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.4850347576413985,
+        "turnover_per_rebal": 0.6519873146604859,
+        "avg_lev": 1.4744912086229076,
+        "peak_lev": 3.865719875024664,
+        "peak_fill_lev": 3.6372057238513316,
+        "peak_fill_name": 0.9269868991536507,
+        "days_over_cap": 85,
+        "over_cap_fills": 18
+      }
+    },
+    "scale": {
+      "metrics": {
+        "cagr": 0.5344854545961644,
+        "sharpe": 1.481717326202269,
+        "maxdd": -0.25846049736586174,
+        "vol": 0.32435858212880286,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 4653303.773585018
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.4850347576413985,
+        "turnover_per_rebal": 0.6505311519991427,
+        "avg_lev": 1.472338279085571,
+        "peak_lev": 3.866216392030425,
+        "peak_fill_lev": 3.5,
+        "peak_fill_name": 0.9086322110557042,
+        "days_over_cap": 53,
+        "over_cap_fills": 0
+      }
+    },
+    "trim": {
+      "metrics": {
+        "cagr": 0.5343919532598682,
+        "sharpe": 1.4819607483347172,
+        "maxdd": -0.2584604973658605,
+        "vol": 0.3242417754456618,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 4650761.519728266
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.4850347576413985,
+        "turnover_per_rebal": 0.6503575953519599,
+        "avg_lev": 1.4720757387793308,
+        "peak_lev": 3.860785768620406,
+        "peak_fill_lev": 3.5,
+        "peak_fill_name": 0.875,
+        "days_over_cap": 51,
+        "over_cap_fills": 0
+      }
+    },
+    "daily": {
+      "metrics": {
+        "cagr": 0.5333011341126417,
+        "sharpe": 1.4836750206523734,
+        "maxdd": -0.25846049736586085,
+        "vol": 0.32316292202427294,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 4621193.746617826
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.4850347576413985,
+        "turnover_per_rebal": 0.6443442760129958,
+        "avg_lev": 1.4690126732862534,
+        "peak_lev": 3.5000000000000004,
+        "peak_fill_lev": 3.4999650818737993,
+        "peak_fill_name": 0.8749996974853027,
+        "days_over_cap": 0,
+        "over_cap_fills": 0
+      }
+    }
+  },
+  "delta": {
+    "scale": {
+      "cagr_pp": -0.356,
+      "sharpe": -0.0042,
+      "maxdd_pp": -0.0,
+      "vol_pp": -0.081,
+      "peak_lev": 3.8662,
+      "peak_fill_lev": 3.5,
+      "peak_fill_name": 0.9086,
+      "days_over_cap": 53,
+      "over_cap_fills": 0
+    },
+    "trim": {
+      "cagr_pp": -0.365,
+      "sharpe": -0.004,
+      "maxdd_pp": 0.0,
+      "vol_pp": -0.092,
+      "peak_lev": 3.8608,
+      "peak_fill_lev": 3.5,
+      "peak_fill_name": 0.875,
+      "days_over_cap": 51,
+      "over_cap_fills": 0
+    },
+    "daily": {
+      "cagr_pp": -0.474,
+      "sharpe": -0.0023,
+      "maxdd_pp": 0.0,
+      "vol_pp": -0.2,
+      "peak_lev": 3.5,
+      "peak_fill_lev": 3.5,
+      "peak_fill_name": 0.875,
+      "days_over_cap": 0,
+      "over_cap_fills": 0
+    }
+  }
+}
