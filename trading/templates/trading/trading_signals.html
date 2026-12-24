@@ -1134,7 +1134,7 @@
         const priceText = price ? `$${parseFloat(price).toFixed(2)}` : 'latest close unavailable';
         document.getElementById('modalOrderSummary').innerHTML = `
             <div><strong>${escapeHtml(ticker)}</strong> | Action: <span class="${escapeHtml(type === 'BUY' ? 'text-success fw-bold' : 'text-danger fw-bold')}">${escapeHtml(type)}</span></div>
-            <div>Latest Price: ${escapeHtml(priceText)} | Target Shares: ~${escapeHtml(qty || 0)} (Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / stock)</div>
+            <div>Latest Price: ${escapeHtml(priceText)} | Target Shares: ~${escapeHtml(qty || 0)} (Max $${escapeHtml({{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }})} / stock)</div>
         `;
         const modal = new bootstrap.Modal(document.getElementById('tradeModal'));
         modal.show();

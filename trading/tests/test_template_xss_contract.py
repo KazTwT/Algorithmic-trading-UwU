@@ -73,6 +73,23 @@ class TemplateXssContractTests(SimpleTestCase):
         self.assertEqual(failures, [])
 
 
+class DjangoTemplateVarInJsSinkTests(SimpleTestCase):
+    """#343: a Django ``{{ var }}`` inside a JS template literal is a sink too.
+
+    The repo-wide contract above cannot see it: the nested braces stop the
+    ``${...}`` regex, so the value slipped through unescaped.
+    """
+
+    def test_signals_modal_summary_escapes_max_capital_per_stock(self):
+        text = (TEMPLATE_ROOT / "trading" / "trading_signals.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "escapeHtml({{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }})",
+            text,
+        )
+
+
 class MarketDiscoveryXssTests(SimpleTestCase):
     """#196: provider tickers from discovery are DOM text, never HTML."""
 
