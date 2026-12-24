@@ -1,6 +1,6 @@
 {
   "status": "RAN",
-  "generated_utc": "2026-12-17T11:55:45Z",
+  "generated_utc": "2026-12-24T12:47:27Z",
   "params": {
     "position_pct_nav": 0.05,
     "max_positions": 20,
@@ -157,11 +157,11 @@
         "champion": {
           "pre_tax_cagr": 0.12080454470041246,
           "pre_tax_max_drawdown": -0.26540176748159583,
-          "after_tax_cagr": 0.07292938929335202,
-          "after_tax_max_drawdown": -0.2779540741630736,
-          "realized_after_tax_cagr": 0.07292938929335202,
+          "after_tax_cagr": 0.0708562151417822,
+          "after_tax_max_drawdown": -0.2779540741630738,
+          "realized_after_tax_cagr": 0.0708562151417822,
           "avg_names": 3.0,
-          "taxes_paid": 0.21380796166426203,
+          "taxes_paid": 0.21805664007933306,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": false
@@ -184,11 +184,11 @@
         "champion": {
           "pre_tax_cagr": 0.018621994806214293,
           "pre_tax_max_drawdown": -0.2765543107577022,
-          "after_tax_cagr": -0.028399005863048,
-          "after_tax_max_drawdown": -0.3011716863808199,
-          "realized_after_tax_cagr": -0.028399005863048,
+          "after_tax_cagr": -0.02847543611860892,
+          "after_tax_max_drawdown": -0.3011730967258892,
+          "realized_after_tax_cagr": -0.02847543611860892,
           "avg_names": 3.0,
-          "taxes_paid": 0.22511156459857173,
+          "taxes_paid": 0.22488095954547413,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": true
@@ -211,11 +211,11 @@
         "champion": {
           "pre_tax_cagr": 0.2909625401105982,
           "pre_tax_max_drawdown": -0.5003663963348475,
-          "after_tax_cagr": 0.22159683126588559,
-          "after_tax_max_drawdown": -0.5214821504411706,
-          "realized_after_tax_cagr": 0.23093270156608425,
+          "after_tax_cagr": 0.2215960712108167,
+          "after_tax_max_drawdown": -0.5214838359864777,
+          "realized_after_tax_cagr": 0.2309319294927379,
           "avg_names": 3.0,
-          "taxes_paid": 0.30466333434758497,
+          "taxes_paid": 0.30465718481723914,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": false
@@ -286,11 +286,11 @@
       "champion": {
         "pre_tax_cagr": 0.283128263525134,
         "pre_tax_max_drawdown": -0.2509645383153456,
-        "after_tax_cagr": 0.24368079115060404,
+        "after_tax_cagr": 0.24386996452513054,
         "after_tax_max_drawdown": -0.2509645383153456,
-        "realized_after_tax_cagr": 0.2600548563234706,
+        "realized_after_tax_cagr": 0.26013746332047316,
         "avg_names": 3.0,
-        "taxes_paid": 0.14852616117013917,
+        "taxes_paid": 0.14863684933449062,
         "years": 2.915811088295688
       }
     },
@@ -982,11 +982,11 @@
         "champion": {
           "pre_tax_cagr": 0.11427800872718974,
           "pre_tax_max_drawdown": -0.26760721502144413,
-          "after_tax_cagr": 0.06654673317345039,
-          "after_tax_max_drawdown": -0.280140664957782,
-          "realized_after_tax_cagr": 0.06654673317345039,
+          "after_tax_cagr": 0.06447813196240881,
+          "after_tax_max_drawdown": -0.2801406649577821,
+          "realized_after_tax_cagr": 0.06447813196240881,
           "avg_names": 3.0,
-          "taxes_paid": 0.21173503872417881,
+          "taxes_paid": 0.21597541680277144,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": false
@@ -1009,11 +1009,11 @@
         "champion": {
           "pre_tax_cagr": 0.010205627323310429,
           "pre_tax_max_drawdown": -0.27872627557455654,
-          "after_tax_cagr": -0.03640801613229505,
-          "after_tax_max_drawdown": -0.30522196208509644,
-          "realized_after_tax_cagr": -0.03640801613229505,
+          "after_tax_cagr": -0.036482515916588354,
+          "after_tax_max_drawdown": -0.30522337528562626,
+          "realized_after_tax_cagr": -0.036482515916588354,
           "avg_names": 3.0,
-          "taxes_paid": 0.21978763353064903,
+          "taxes_paid": 0.2195600059563199,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": true
@@ -1036,11 +1036,11 @@
         "champion": {
           "pre_tax_cagr": 0.28196750805433957,
           "pre_tax_max_drawdown": -0.5048529744575281,
-          "after_tax_cagr": 0.21305159345193303,
-          "after_tax_max_drawdown": -0.527376378194806,
-          "realized_after_tax_cagr": 0.2222183571745764,
+          "after_tax_cagr": 0.21305110950370287,
+          "after_tax_max_drawdown": -0.5273780681793745,
+          "realized_after_tax_cagr": 0.22221786321518056,
           "avg_names": 3.0,
-          "taxes_paid": 0.2996075938651891,
+          "taxes_paid": 0.29960172420867387,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": false
@@ -1111,11 +1111,11 @@
       "champion": {
         "pre_tax_cagr": 0.27336695021784707,
         "pre_tax_max_drawdown": -0.25208977936945365,
-        "after_tax_cagr": 0.23413252192334233,
+        "after_tax_cagr": 0.234318148381651,
         "after_tax_max_drawdown": -0.25208977936945365,
-        "realized_after_tax_cagr": 0.25042166140903444,
+        "realized_after_tax_cagr": 0.2505009120019499,
         "avg_names": 3.0,
-        "taxes_paid": 0.14609880927477098,
+        "taxes_paid": 0.1462077547926619,
         "years": 2.915811088295688
       }
     },
