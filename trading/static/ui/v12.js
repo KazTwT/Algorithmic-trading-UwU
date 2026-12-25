@@ -293,19 +293,6 @@ window.fmtPct = function (v, dp) {
   return (v > 0 ? '+' : '') + Number(v).toFixed(dp) + '%';
 };
 
-/* portfolio switcher — a <details> menu, so it works with zero JS.
-   This only closes it on outside click / Escape. */
-(function () {
-  document.querySelectorAll('[data-menu]').forEach(function (d) {
-    document.addEventListener('click', function (e) {
-      if (d.open && !d.contains(e.target)) d.open = false;
-    });
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); }
-    });
-  });
-})();
-
 /* ---------- 4. page behaviour ----------------------------------------------
    Every handler below is opt-in via a data- attribute, so a page that ships none
    of them costs nothing. Nothing here runs on load except the chart init. */
@@ -1155,7 +1142,7 @@ window.fmtPct = function (v, dp) {
       set('r-sortino', isV8
         ? ('vol ' + (r.vol_pct == null ? '—' : Number(r.vol_pct).toFixed(2) + '%'))
         : ('sortino ' + (r.sortino_ratio == null ? '—' : Number(r.sortino_ratio).toFixed(2))));
-      set('r-dd', pct(-Math.abs(r.max_drawdown_pct)));
+      set('r-dd', r.max_drawdown_pct == null ? '—' : pct(-Math.abs(r.max_drawdown_pct)));
       set('r-winrate', isV8
         ? ('avg gross ' + Number(info.avg_gross || 0).toFixed(2) + 'x')
         : ('win rate ' + Number(r.win_rate_pct).toFixed(1) + '%'));
@@ -1235,6 +1222,7 @@ window.fmtPct = function (v, dp) {
       var curve = r.equity_curve || [];
       var host = document.getElementById('sim-chart');
       if (host && curve.length > 1) {
+        host.hidden = false;
         var vals = curve.map(function (p) { return Number(p.equity); });
         var dates = curve.map(function (p) { return parseDate(String(p.date)); });
         var base = Number(r.initial_capital);
@@ -1251,10 +1239,19 @@ window.fmtPct = function (v, dp) {
             dates: dates,
             base: base
           });
+          /* the theme switch redraws through this hook — without it the sim
+             chart keeps the old theme's --pos fill */
+          window.__redrawChart = chart.redraw;
         }
         var simSvg = host.querySelector('svg');
         if (simSvg) simSvg.setAttribute('aria-label',
           'Simulated equity, ' + r.duration_days + ' sessions, final ' + money(r.final_equity));
+      } else if (host) {
+        /* a one-point window has no curve to draw — hide the box instead of
+           leaving the previous run's line under the new numbers */
+        host.hidden = true;
+        var staleSvg = host.querySelector('svg');
+        if (staleSvg) staleSvg.innerHTML = '';
       }
 
       if (empty) {
