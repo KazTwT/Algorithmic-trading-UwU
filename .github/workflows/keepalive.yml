@@ -11,4 +11,4 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Ping healthz
-        run: curl -fsS -m 20 https://algorithmic-trading-bot-xpd7.onrender.com/healthz/ > /dev/null
+        run: curl -fsS -m 20 https://algorithmic-trading-bot-uxw8.onrender.com/healthz/ > /dev/null
