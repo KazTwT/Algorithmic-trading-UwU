@@ -28,6 +28,18 @@ live panel over the forward window.
 - Decision point: **252 sessions → 2027-12-21**.
 - No evaluation before the interim date, and no peeking at partial windows.
 
+*Amended 2026-12-25, before any forward read. The 5-session rebalance cadence
+gate (`V8Engine.rebalance_due()`) landed 2026-12-24 (`18124327`), so the first
+four forward sessions (2026-12-21..2026-12-24) ran off-grid: the live book
+rebalanced on every cycle instead of once per grid session. In that window the
+ledger shows 26 rejected MSI buy attempts on 12-21, the target build split
+across 12-22 and 12-24, 8 churn fills of 2-3 shares on 12-23 (7 DIS, 1 CBOE),
+three `BROKER-IMPORT-*` manual BUY rows for pre-existing Alpaca positions, and
+11 slippage-cap breaches at 41-171 bps against the 25 bps cap. The `rebal 7`
+evaluation is a replay on the extended panel and is unaffected. The live book's
+realised Sharpe and the K2 tracking gap include those four sessions; they are
+not excluded and the bar does not move.*
+
 ## Method
 
 *Amended 2026-12-24, before any forward read (the first read is the interim at
