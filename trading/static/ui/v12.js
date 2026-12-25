@@ -722,6 +722,19 @@ window.fmtPct = function (v, dp) {
 
   /* ---- 4e. switches ----------------------------------------------------- */
   Array.prototype.forEach.call(document.querySelectorAll('[data-switch]'), function (btn) {
+    /* The two reading-preference switches are rendered from the session copy
+       (pref_eli5 / pref_dev), but the root attribute — which the first-paint
+       script sets from localStorage — is what actually applies.  A device
+       whose localStorage says "on" while the session says off showed the
+       switch off with the feature on, so the switch follows the root. */
+    var prefName = btn.getAttribute('data-switch');
+    if (prefName === 'eli5') {
+      btn.setAttribute('aria-checked',
+        document.documentElement.getAttribute('data-eli5') === 'on' ? 'true' : 'false');
+    } else if (prefName === 'developer_mode') {
+      btn.setAttribute('aria-checked',
+        document.documentElement.getAttribute('data-dev') !== 'off' ? 'true' : 'false');
+    }
     btn.addEventListener('click', function () {
       var on = btn.getAttribute('aria-checked') !== 'true';
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -968,22 +981,17 @@ window.fmtPct = function (v, dp) {
     /* ---- dirty state ---------------------------------------------------
        Settings is a modal: the X, Cancel and the browser Back button all
        leave the page, and every one of them used to drop the edits without a
-       word.  Compare the form and the reading preferences against the values
-       the page loaded with, disable Save while nothing changed, and make
-       leaving ask first. */
+       word.  Compare the form against the values the page loaded with,
+       disable Save while nothing changed, and make leaving ask first.
+       Reading preferences are not part of this: they apply and persist the
+       moment they change, so they are never "unsaved" — Cancel still puts
+       them back through revertPrefs(). */
     var leaving = false;
     var saving = false;
     var lastDirty = null;
     var savedHtml = saved ? saved.innerHTML : '';
 
-    function prefsDirty() {
-      return (root.getAttribute('data-theme') === 'light' ? 'light' : 'dark') !== prefStart.theme
-        || (root.getAttribute('data-eli5') === 'on') !== prefStart.eli5
-        || (root.getAttribute('data-dev') !== 'off') !== prefStart.dev;
-    }
-
     function isDirty() {
-      if (prefsDirty()) return true;
       var now = snapshot();
       return Object.keys(initial).some(function (name) {
         return (initial[name] || '') !== (now[name] || '');

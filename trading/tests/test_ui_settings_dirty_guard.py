@@ -2,10 +2,11 @@
 
 Settings is a modal: the X, the Cancel button and the browser Back button all
 leave the page, and every one of them used to drop the edits without a word.
-The form now diffs itself against the values the page loaded with (plus the
-reading preferences, which apply the moment they change), disables Save while
-nothing changed, shows an "Unsaved changes" note in the footer, and confirms
-before Cancel / close / Back leave the page.  A successful save sets
+The form now diffs itself against the values the page loaded with, disables
+Save while nothing changed, shows an "Unsaved changes" note in the footer, and
+confirms before Cancel / close / Back leave the page.  Reading preferences are
+not part of that diff: they apply and persist the moment they change, so they
+are never unsaved (Cancel still restores them).  A successful save sets
 ``leaving`` first so the reload it triggers is not blocked by the guard.
 """
 
@@ -51,12 +52,12 @@ class SettingsDirtyGuardTests(TestCase):
         self.assertIn("function isDirty()", block)
         self.assertIn("Object.keys(initial).some", block)
 
-    def test_reading_preferences_count_as_unsaved(self):
+    def test_reading_preferences_are_not_unsaved_changes(self):
+        """They apply and persist immediately, so Save has nothing to apply."""
         block = _settings_block()
-        self.assertIn("function prefsDirty()", block)
-        self.assertIn("prefStart.theme", block)
-        self.assertIn("prefStart.eli5", block)
-        self.assertIn("prefStart.dev", block)
+        self.assertNotIn("prefsDirty", block)
+        self.assertIn("function isDirty()", block)
+        self.assertIn("var now = snapshot();", block)
 
     def test_save_is_disabled_while_nothing_changed(self):
         block = _settings_block()
