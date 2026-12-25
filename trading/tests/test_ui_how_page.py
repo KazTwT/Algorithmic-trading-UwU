@@ -22,7 +22,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.urls import reverse
 
-from trading.services import v8_flat, v8_friction
+from trading.services import v8_flat, v8_friction, v8_opportunity
 from trading.tests.support import AuthenticatedTestCase
 
 
@@ -194,6 +194,79 @@ class HowPageTests(AuthenticatedTestCase):
         self.assertAlmostEqual(
             v8_flat.REGIME_OFF_PCT, audit["lev"]["regime_off"], places=1
         )
+
+    # -- what the flat stretches cost ----------------------------------------
+
+    def test_opportunity_cost_panel_renders_the_published_numbers(self):
+        html = self._how().content.decode("utf-8")
+        self.assertIn("What the flat stretches cost", html)
+        self.assertIn(f"{v8_opportunity.BOOK_CAGR:.2f}%", html)
+        self.assertIn(f"{v8_opportunity.BOOK_SHARPE:.3f}", html)
+        self.assertIn(f"{v8_opportunity.BOOK_UNDERWATER_PCT}%", html)
+        for row in v8_opportunity.BENCHMARKS:
+            with self.subTest(series=row["name"]):
+                self.assertIn(row["name"], html)
+                self.assertIn(f"{row['cagr']:.2f}%", html)
+        for row in v8_opportunity.WORST_ROLLING:
+            with self.subTest(window=row["label"]):
+                self.assertIn(row["label"], html)
+                self.assertIn(f"{row['min']:.2f}%", html)
+                self.assertIn(row["date"], html)
+        self.assertIn(f"{v8_opportunity.LONGEST_SESSIONS} sessions", html)
+        self.assertIn(f"{v8_opportunity.CASH_WEIGHT_PCT}%", html)
+
+    def test_opportunity_cost_numbers_match_the_audit_json_when_present(self):
+        """``results/`` is gitignored, so this is a local-only cross-check."""
+        path = Path(settings.BASE_DIR) / "results" / "opportunity_cost.json"
+        if not path.exists():
+            self.skipTest("results/opportunity_cost.json is not on this host")
+        audit = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(v8_opportunity.SESSIONS, audit["n"])
+        self.assertEqual(v8_opportunity.START, audit["start"])
+        self.assertEqual(v8_opportunity.END, audit["end"])
+        self.assertAlmostEqual(
+            v8_opportunity.BOOK_CAGR, audit["book"]["cagr"], places=1
+        )
+        self.assertAlmostEqual(
+            v8_opportunity.BOOK_SHARPE, audit["book"]["sharpe"], places=3
+        )
+        self.assertAlmostEqual(
+            v8_opportunity.BOOK_MAXDD, audit["book"]["maxdd"], places=2
+        )
+        self.assertAlmostEqual(
+            v8_opportunity.BOOK_UNDERWATER_PCT,
+            audit["book"]["time_underwater_pct"],
+            places=1,
+        )
+        for row in v8_opportunity.BENCHMARKS:
+            with self.subTest(series=row["name"]):
+                ref = audit["benchmarks"][row["name"]]
+                self.assertAlmostEqual(row["cagr"], ref["cagr"], places=1)
+                self.assertAlmostEqual(row["sharpe"], ref["sharpe"], places=3)
+                self.assertAlmostEqual(row["maxdd"], ref["maxdd"], places=2)
+                self.assertAlmostEqual(row["underwater"], ref["time_underwater_pct"], places=1)
+        for row, key in zip(v8_opportunity.WORST_ROLLING, ("3m", "6m", "12m")):
+            with self.subTest(window=key):
+                ref = audit["worst_rolling"][key]
+                self.assertAlmostEqual(row["min"], ref["min"], places=2)
+                self.assertEqual(row["date"], ref["min_date"])
+                self.assertAlmostEqual(row["spy"], ref["same_window"]["SPY"], places=2)
+                self.assertAlmostEqual(row["bills"], ref["same_window"]["T-bills"], places=2)
+        cash = audit["time_in_cash"]
+        self.assertAlmostEqual(v8_opportunity.LEV_MEAN, cash["mean_lev"], places=2)
+        self.assertAlmostEqual(v8_opportunity.CASH_WEIGHT_PCT, cash["cash_weight_pct"], places=1)
+        self.assertAlmostEqual(v8_opportunity.LEV_LT_ONE_PCT, cash["lev_lt_1_pct"], places=1)
+        self.assertAlmostEqual(v8_opportunity.LEV_LT_HALF_PCT, cash["lev_lt_half_pct"], places=1)
+        longest = audit["longest_underwater"][0]
+        self.assertEqual(v8_opportunity.LONGEST_SESSIONS, longest["sessions"])
+        self.assertEqual(v8_opportunity.LONGEST_PEAK, longest["peak"])
+        self.assertEqual(v8_opportunity.LONGEST_RECOVERED, longest["recovered"])
+        self.assertAlmostEqual(
+            v8_opportunity.LONGEST_DEPTH_PCT, abs(longest["depth"]), places=2
+        )
+        self.assertEqual(v8_opportunity.MONTHS, audit["monthly"]["months"])
+        self.assertEqual(v8_opportunity.MONTHS_NEGATIVE, audit["monthly"]["negative"])
+        self.assertEqual(v8_opportunity.MONTHS_FLAT, audit["monthly"]["flat"])
 
     # -- the state ladder is a display, not a control ------------------------
 

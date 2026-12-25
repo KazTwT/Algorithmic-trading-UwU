@@ -285,6 +285,81 @@
       <div class="card-body">
         <div class="card-head">
           <div>
+            <div class="card-title">What the flat stretches cost</div>
+            <div class="card-sub">The <b>V8 research book</b> is underwater most of the time and holds cash a quarter of NAV. That is the price of the gate.</div>
+          </div>
+          <span class="chip">{{ opportunity.SESSIONS }} sessions &middot; {{ opportunity.START }} &rarr; {{ opportunity.END }}</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Series</th><th class="num">CAGR</th><th class="num">Sharpe</th>
+              <th class="num">Max DD</th><th class="num">Vol</th><th class="num">Time underwater</th>
+            </tr></thead>
+            <tbody>
+              <tr>
+                <td class="strong">This book</td>
+                <td class="num strong">{{ opportunity.BOOK_CAGR|floatformat:2 }}%</td>
+                <td class="num">{{ opportunity.BOOK_SHARPE|floatformat:3 }}</td>
+                <td class="num down">&minus;{{ opportunity.BOOK_MAXDD|floatformat:2|cut:"-" }}%</td>
+                <td class="num">{{ opportunity.BOOK_VOL|floatformat:2 }}%</td>
+                <td class="num">{{ opportunity.BOOK_UNDERWATER_PCT|floatformat:1 }}%</td>
+              </tr>
+              {% for row in opportunity.BENCHMARKS %}
+              <tr>
+                <td>{{ row.name }}</td>
+                <td class="num">{{ row.cagr|floatformat:2 }}%</td>
+                <td class="num">{{ row.sharpe|floatformat:3 }}</td>
+                <td class="num">{% if row.maxdd %}&minus;{{ row.maxdd|floatformat:2|cut:"-" }}%{% else %}0.00%{% endif %}</td>
+                <td class="num">{{ row.vol|floatformat:2 }}%</td>
+                <td class="num">{{ row.underwater|floatformat:1 }}%</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Worst rolling window</th><th class="num">This book</th><th>Ended</th>
+              <th class="num">SPY</th><th class="num">QQQ</th><th class="num">T-bills</th><th class="num">60/40</th>
+            </tr></thead>
+            <tbody>
+              {% for row in opportunity.WORST_ROLLING %}
+              <tr>
+                <td class="strong">{{ row.label }}</td>
+                <td class="num down">{{ row.min|floatformat:2 }}%</td>
+                <td>{{ row.date }}</td>
+                <td class="num">{{ row.spy|floatformat:2 }}%</td>
+                <td class="num">{{ row.qqq|floatformat:2 }}%</td>
+                <td class="num">{{ row.bills|floatformat:2 }}%</td>
+                <td class="num">{{ row.sixty_forty|floatformat:2 }}%</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="card-sub" style="margin-top:14px">
+          The book sits below its prior high-water mark <b>{{ opportunity.BOOK_UNDERWATER_PCT }}%</b> of the time:
+          <b>{{ opportunity.UNDERWATER_5_PCT }}%</b> of sessions are more than 5% under water and
+          <b>{{ opportunity.UNDERWATER_10_PCT }}%</b> more than 10%. Its longest stretch ran
+          <b>{{ opportunity.LONGEST_SESSIONS }} sessions</b> from the {{ opportunity.LONGEST_PEAK }} peak to the
+          {{ opportunity.LONGEST_RECOVERED }} recovery, a &minus;{{ opportunity.LONGEST_DEPTH_PCT }}% drawdown while SPY lost
+          {{ opportunity.LONGEST_SPY }}% and T-bills paid {{ opportunity.LONGEST_BILLS }}%. Average leverage is
+          <b>{{ opportunity.LEV_MEAN }}&times;</b> and the book holds cash (leverage below 1.0&times;) in
+          <b>{{ opportunity.LEV_LT_ONE_PCT }}%</b> of sessions, <b>{{ opportunity.CASH_WEIGHT_PCT }}%</b> of NAV on
+          average. Of {{ opportunity.MONTHS }} months, {{ opportunity.MONTHS_NEGATIVE }} were down and
+          {{ opportunity.MONTHS_FLAT }} moved less than 3%; the worst was {{ opportunity.WORST_MONTH }}%
+          ({{ opportunity.WORST_MONTH_LABEL }}) and the best +{{ opportunity.BEST_MONTH }}%
+          ({{ opportunity.BEST_MONTH_LABEL }}).
+        </p>
+      </div>
+    </section>
+
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
             <div class="card-title">What it costs, honestly</div>
             <div class="card-sub">The <b>V8 research book</b> at four friction levels — the headline is row A.{% if not is_v8 %} V10.1 is a single leveraged ETF, so its costs are the fund's expense ratio plus one spread, not this ladder.{% endif %}</div>
           </div>

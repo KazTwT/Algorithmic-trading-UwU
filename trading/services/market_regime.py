@@ -552,6 +552,30 @@ def _v8_vote_detail(engine, panel, selection):
         return [], None, None
 
 
+def _v8_next_rebalance(engine, panel):
+    """Next decision date on the rebalance grid, and sessions until it.
+
+    The backtest rebalances every ``rebal`` sessions on a grid anchored at
+    ``REBAL_ANCHOR`` and the live host gates on the same grid
+    (``V8Engine.rebalance_due``).  ``rebalance_grid_offset`` is the number of
+    sessions since the last decision date, so the next one is ``rebal -
+    offset`` sessions after the last completed session.  ``0`` means the last
+    completed session is itself a decision date.
+    """
+    from trading.services.market_calendar import next_trading_session
+
+    offset = engine.rebalance_grid_offset(panel)
+    if offset is None:
+        return None, None
+    if offset == 0:
+        return panel.dates[-1].date(), 0
+    step = int(engine.config.rebal) - int(offset)
+    day = panel.dates[-1].date()
+    for _ in range(step):
+        day = next_trading_session(day)
+    return day, step
+
+
 def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any]:
     """Regime shown in the UI when V8 is the selected engine.
 
@@ -617,6 +641,9 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
             "risk_on": False,
             "rebalances": 0,
             "rebalance_log": [],
+            "cash_weight": None,
+            "next_rebalance": None,
+            "sessions_to_rebalance": None,
             "config": {},
         }
         cache.set(cache_key, pending_payload, 60)
@@ -637,6 +664,7 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
             "The execution host will not trade until the missing session is ingested."
         )
     windows, age_sessions, age_since = _v8_vote_detail(engine, panel, selection)
+    next_rebalance, sessions_to_rebalance = _v8_next_rebalance(engine, panel)
     replay = engine.last_replay
     rebalance_log = []
     rebalances = 0
@@ -695,6 +723,11 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
         "risk_on": risk_on,
         "rebalances": rebalances,
         "rebalance_log": rebalance_log,
+        # The live sizing story: how much NAV is not invested, and when the
+        # book is allowed to trade again (the 5-session grid, not every cycle).
+        "cash_weight": max(0.0, 1.0 - float(selection.gross_weight)),
+        "next_rebalance": str(next_rebalance) if next_rebalance else None,
+        "sessions_to_rebalance": sessions_to_rebalance,
         "config": {
             "top_n": int(config.top_n),
             "rebal": int(config.rebal),

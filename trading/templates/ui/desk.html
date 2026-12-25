@@ -201,6 +201,26 @@
         </div>
       </div>
 
+      {% if v8.rerisk %}
+      <!-- why this size / why no trade today: the vote split, the cash left
+           uninvested, the grid date the book may next trade on, and the two
+           vote thresholds that would move it. -->
+      <div class="trig" data-v8-why>
+        <div><div class="k">Cash weight</div><div class="v">{{ v8.cash_text }}</div></div>
+        <div><div class="k">Next rebalance</div><div class="v">{{ v8.next_rebalance_text }} &middot; {{ v8.sessions_to_rebalance_text }}</div></div>
+        <div><div class="k">Re-risk at</div><div class="v">vote {{ v8.rerisk.vote_pct }}% &middot; {{ v8.rerisk.gross_text }}</div></div>
+        <div><div class="k">Risk off at</div><div class="v">vote {{ v8.derisk.vote_pct }}%</div></div>
+      </div>
+      <p class="gnote" style="margin-top:14px" data-v8-why-note>
+        <b>{{ v8.windows_up }} of {{ v8.window_count }}</b> SPY windows are above their SMA, so the vote is
+        <b>{{ v8.vote_text }}</b> and gross is <b>{{ v8.gross_text }}</b> of the {{ v8.ceiling_text }} ceiling.
+        {% if v8.rerisk.windows is None %}Even a unanimous vote only reaches <b>{{ v8.rerisk.gross_text }}</b> &mdash; the vol scale is the limiter.{% elif v8.rerisk.windows %}<b>{{ v8.rerisk.windows }}</b> more window{{ v8.rerisk.windows|pluralize }} above their SMA would take gross to <b>{{ v8.rerisk.gross_text }}</b>.{% else %}The book is already at the <b>{{ v8.rerisk.gross_text }}</b> ceiling.{% endif %}
+        {% if v8.derisk.windows %}<b>{{ v8.derisk.windows }}</b> window{{ v8.derisk.windows|pluralize }} below its SMA turns the regime off.{% else %}The regime is already off.{% endif %}
+        The book only trades on the {{ v8.rebal }}-session grid, so the target is unchanged until
+        <b>{{ v8.next_rebalance_text }}</b>.
+      </p>
+      {% endif %}
+
       {% if v8.picks %}
       <div class="picks">
         {% for pick in v8.picks %}<span class="vote"><span class="vw">{{ pick.ticker }}</span><span class="vs">{{ pick.weight_text }}</span></span>{% endfor %}

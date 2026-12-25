@@ -943,6 +943,46 @@ def _gauge_zones(calm, high, panic):
     ]
 
 
+def _v8_sizing_notes(
+    vol_scale, cap_scale, ceiling, windows_up, window_total
+):
+    """The two vote thresholds that would move the book: re-risk and risk off.
+
+    ``gross = min(vote * vol_scale, ceiling) * cap_scale`` capped at the
+    ceiling, and ``vote = windows_up / window_total``.  So the vote needed to
+    reach the ceiling is ``ceiling / (vol_scale * cap_scale)``, and the regime
+    turns off below a 0.5 vote.  Returns ``(rerisk, derisk)`` dicts of the
+    window counts and the vote they imply, or ``(None, None)`` when the
+    payload has no sizing numbers yet.
+    """
+    if not window_total or vol_scale is None or cap_scale is None or ceiling is None:
+        return None, None
+    scale = vol_scale * cap_scale
+    if scale <= 0:
+        return None, None
+    need_windows = int(math.ceil(ceiling / scale * window_total - 1e-9))
+    if need_windows <= window_total:
+        rerisk = {
+            "windows": max(0, need_windows - windows_up),
+            "vote_pct": round(need_windows / window_total * 100.0),
+            "gross_text": f"{ceiling:.2f}\u00d7",
+        }
+    else:
+        # Even a unanimous vote cannot reach the ceiling: the vol scale is the
+        # limiter, so say what a full vote would buy instead.
+        rerisk = {
+            "windows": None,
+            "vote_pct": 100,
+            "gross_text": f"{scale:.2f}\u00d7",
+        }
+    min_on = int(math.ceil(0.5 * window_total - 1e-9))
+    derisk = {
+        "windows": max(0, windows_up - (min_on - 1)),
+        "vote_pct": round((min_on - 1) / window_total * 100.0),
+    }
+    return rerisk, derisk
+
+
 def _v8_regime_context(regime: dict) -> dict:
     """Template-ready numbers for the V8 regime panel.
 
@@ -989,6 +1029,13 @@ def _v8_regime_context(regime: dict) -> dict:
         )
     window_list = [int(w) for w in (config.get("windows") or [])]
     ceiling = _num(config.get("gross_ceiling"))
+    cash = _num(regime.get("cash_weight"))
+    next_rebalance = _parse_date(regime.get("next_rebalance"))
+    sessions_to = regime.get("sessions_to_rebalance")
+    windows_up = sum(1 for w in windows if w.get("above"))
+    rerisk, derisk = _v8_sizing_notes(
+        vol_scale, cap_scale, ceiling, windows_up, len(windows)
+    )
     return {
         "vote": vote,
         "vote_text": f"{vote * 100:.0f}%" if vote is not None else "\u2014",
@@ -1027,6 +1074,28 @@ def _v8_regime_context(regime: dict) -> dict:
         "caps": config.get("caps") or [],
         "window_min": window_list[0] if window_list else None,
         "window_max": window_list[-1] if window_list else None,
+        # The live sizing story: how much NAV is not invested, when the book
+        # may trade again, and the vote that would move it either way.
+        "windows_up": windows_up,
+        "cash_text": (
+            f"{cash * 100:.0f}% of NAV" if cash is not None else "\u2014"
+        ),
+        "next_rebalance": next_rebalance,
+        "next_rebalance_text": (
+            f"{next_rebalance.day} {next_rebalance.strftime('%b')}"
+            if next_rebalance
+            else "\u2014"
+        ),
+        "sessions_to_rebalance": sessions_to,
+        "sessions_to_rebalance_text": (
+            "today"
+            if sessions_to == 0
+            else f"{sessions_to} session{'s' if sessions_to != 1 else ''}"
+            if sessions_to is not None
+            else "\u2014"
+        ),
+        "rerisk": rerisk,
+        "derisk": derisk,
     }
 
 
@@ -2283,7 +2352,7 @@ def how(request):
     the transition log and the friction ladder all come from the engine's own
     replay or from the published audit table in ``services/v8_friction.py``.
     """
-    from trading.services import v8_flat, v8_friction
+    from trading.services import v8_flat, v8_friction, v8_opportunity
     from trading.views import _dashboard_context
 
     ctx = _dashboard_context(request)
@@ -2530,6 +2599,7 @@ def how(request):
             "transition_total": len(all_transitions),
             "friction": v8_friction.FRICTION_SCENARIOS,
             "flat": v8_flat,
+            "opportunity": v8_opportunity,
             "plan_bar": v8_friction.PLAN_REQUIRED_CAGR_PCT,
             "replay_sessions": v8_friction.REPLAY_SESSIONS,
             "turnover": v8_friction.TURNOVER_X_NAV,
