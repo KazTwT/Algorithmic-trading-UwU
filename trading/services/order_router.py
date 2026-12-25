@@ -365,6 +365,9 @@ class OrderRouterService:
             trade.update_position()
             trade.refresh_from_db()
 
+        if trade.status == "FILLED":
+            self._log_fill_executed(trade)
+
         if trade.status != "FILLED":
             logger.warning(
                 "[OrderRouter] Broker MARKET order #%s (%s) is still %s after confirmation; "
@@ -374,6 +377,47 @@ class OrderRouterService:
                 trade.status,
             )
         return trade
+
+    @staticmethod
+    def _log_fill_executed(trade: Trade) -> None:
+        """Write the ORDER_EXEC audit row for a fill confirmed inside route_order.
+
+        ``evaluate_pending_orders`` logs every fill it confirms; a fill that
+        settles inside ``route_order`` (a broker-confirmed market order or an
+        immediate paper fill) must leave the same audit trail, otherwise the
+        activity log and the audit export miss every immediate fill.
+        """
+        if trade is None or trade.status != "FILLED":
+            return
+        ot = (trade.order_type or "MARKET").upper().strip()
+        tt = (trade.trade_type or "BUY").upper().strip()
+        action_tag = "ORDER_EXEC"
+        if ot in ("STOP", "TRAILING_STOP"):
+            action_tag = "STOP_LOSS"
+        elif ot == "LIMIT" and tt == "SELL":
+            action_tag = "TAKE_PROFIT"
+        fill_price = trade.filled_price or trade.price or Decimal("0")
+        order_value = trade.order_value or Decimal("0")
+        qty_text = format(Decimal(str(trade.quantity or 0)).normalize(), "f")
+        try:
+            AutomationLog.objects.create(
+                action=action_tag,
+                status="SUCCESS",
+                details=(
+                    f"[ORDER ROUTER] Filled {ot} {tt} {qty_text} shs "
+                    f"{trade.stock.ticker} @ ${fill_price:.2f}. "
+                    f"Total Value: ${order_value:,.2f}."
+                ),
+                signals_count=1,
+                trades_count=1,
+                total_value=order_value,
+            )
+        except Exception as exc:  # pragma: no cover - logging must never break a fill
+            logger.warning(
+                "[OrderRouter] Could not write ORDER_EXEC log for Trade #%s: %s",
+                trade.pk,
+                exc,
+            )
 
     def route_order(
         self,
@@ -997,6 +1041,7 @@ class OrderRouterService:
                     logger.info(
                         f"[OrderRouter] Filled PAPER MARKET {action} {quantity} shs {stock.ticker} @ ${nominal_p:.2f} (Trade #{trade.id})"
                     )
+                    self._log_fill_executed(trade)
                 else:
                     # Advanced order: open pending order in the order book
                     trade = Trade.create_pending_order(
@@ -2079,23 +2124,7 @@ class OrderRouterService:
                         logger.debug(f"[OrderRouter] Broadcast note: {be}")
 
                     # Log to AutomationLog
-                    action_tag = "ORDER_EXEC"
-                    if ot in ("STOP", "TRAILING_STOP"):
-                        action_tag = "STOP_LOSS"
-                    elif ot == "LIMIT" and tt == "SELL":
-                        action_tag = "TAKE_PROFIT"
-
-                    AutomationLog.objects.create(
-                        action=action_tag,
-                        status="SUCCESS",
-                        details=(
-                            f"[ORDER ROUTER] Filled {ot} {tt} {trade_db.quantity} shs {ticker} @ ${fill_price:.2f}. "
-                            f"Total Value: ${trade_db.order_value:,.2f}."
-                        ),
-                        signals_count=1,
-                        trades_count=1,
-                        total_value=trade_db.order_value,
-                    )
+                    self._log_fill_executed(trade_db)
 
         return filled_trades
 
