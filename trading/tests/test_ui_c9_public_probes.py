@@ -87,7 +87,6 @@ class OperatorHealthProbeTests(TestCase):
         self.assertIn("autotrader", payload)
         self.assertIn("portfolio", payload)
         self.assertIn("broker_sync", payload)
-        self.assertIn("v10_history", payload)
         self.assertIn("v8_panel", payload)
         self.assertIn("audit_chain", payload)
         self.assertIn("vendor", payload["database"])

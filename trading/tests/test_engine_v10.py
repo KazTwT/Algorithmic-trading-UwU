@@ -325,18 +325,25 @@ class V10EnginePlanTests(V10EngineTestCase):
         self.assertTrue(Stock.objects.filter(ticker="TQQQ", sector="ETF").exists())
 
 
-class V10SoleStrategySettingsTests(TestCase):
-    def test_v10_and_v8_are_the_only_choices(self):
+class V8SoleStrategySettingsTests(TestCase):
+    def test_v8_is_the_only_choice(self):
+        # V10.1 was retired on 2026-12-25: V8 is the only selectable engine.
         choices = [key for key, _ in SystemSettings.STRATEGY_CHOICES]
-        self.assertEqual(choices, ["v10", "v8"])
-        self.assertEqual(SystemSettings._meta.get_field("strategy").default, "v10")
+        self.assertEqual(choices, ["v8"])
+        self.assertEqual(SystemSettings._meta.get_field("strategy").default, "v8")
 
     def test_legacy_strategy_value_is_coerced_on_save(self):
         # A row still holding a removed choice must never be persisted as one.
         settings = SystemSettings(strategy="v7")
         settings.save()
         settings.refresh_from_db()
-        self.assertEqual(settings.strategy, "v10")
+        self.assertEqual(settings.strategy, "v8")
+
+    def test_retired_v10_value_is_coerced_on_save(self):
+        settings = SystemSettings(strategy="v10")
+        settings.save()
+        settings.refresh_from_db()
+        self.assertEqual(settings.strategy, "v8")
 
 
 class V10EngineDataIntegrityTests(V10EngineTestCase):

@@ -71,10 +71,8 @@ from trading.services.market_calendar import EASTERN_TZ, format_et, to_eastern_t
 # ---------------------------------------------------------------------------
 
 STRATEGY_LABELS = {
-    "v10": "V10.1",
+    # V10.1 was retired on 2026-12-25; V8 is the only engine left.
     "v8": "V8",
-    "v7": "V7",
-    "v6": "V6",
 }
 
 REGIME_LABELS = {
@@ -1205,9 +1203,8 @@ def desk(request):
 
     # --- regime ladder, gauge and age ---------------------------------------
     # V8 has no rungs: its regime is an 11-window SPY vote that scales gross.
-    # The panel branches on the selected strategy so the live engine's own
-    # numbers are what the operator reads.
-    is_v8 = (settings_obj.strategy or "").strip().lower() == "v8"
+    # V10.1 was retired on 2026-12-25, so the V8 branch is the only one left.
+    is_v8 = True
     regime_status = (regime.get("status") or "DATA_PENDING").upper()
     v8 = _v8_regime_context(regime) if is_v8 else None
     regime_steps = []
@@ -2363,7 +2360,7 @@ def how(request):
     # V8 has no rungs and no vol ladder: its regime is an 11-window SPY vote
     # that scales gross.  Branch before the V10 replay so the page never shows
     # one engine's numbers under the other's name.
-    is_v8 = (settings_obj.strategy or "").strip().lower() == "v8"
+    is_v8 = True  # V10.1 retired 2026-12-25
     v8 = _v8_regime_context(display_regime) if is_v8 else None
 
     replay = (None, [], {}) if is_v8 else _v10_replay()
@@ -2617,10 +2614,9 @@ def how(request):
 def simulator(request):
     settings_obj = SystemSettings.get_settings()
     runs = list(SimulationRun.visible_to(request.user).order_by("-created_at")[:25])
-    # The simulator replays V10.1 from the stored QQQ bars and, when the
-    # research panel is staged, V8 from the CSV panel.  Say which engines are
-    # actually available instead of implying it follows the live book.
-    is_v8 = (settings_obj.strategy or "").lower() == "v8"
+    # V10.1 was retired on 2026-12-25, so the simulator replays V8 only.  The
+    # V8 panel is the research CSV when it is staged, else the live book's own
+    # DB panel; ``panel_source()`` says which one was read.
     from .services import v8_simulator
 
     v8_source = v8_simulator.panel_source()
@@ -2632,7 +2628,7 @@ def simulator(request):
         except ValueError:
             v8_available = False
             v8_source = None
-    engines = "V10.1 + V8" if v8_available else "V10.1"
+    engines = "V8" if v8_available else "V8 (panel unavailable)"
     shell = _shell(
         request,
         page="simulator",
@@ -2645,13 +2641,15 @@ def simulator(request):
         {
             "runs": runs,
             "run_count": len(runs),
-            "is_v8": is_v8,
+            "is_v8": True,
             "strategy_label": _strategy_label(settings_obj.strategy),
         }
     )
     from .views import _v10_sim_bounds
 
-    bounds = _v10_sim_bounds()
+    # The date inputs and the note follow the V8 panel when it is available;
+    # the stored-bar bounds are only a fallback so the page still renders.
+    bounds = v8_bounds or _v10_sim_bounds()
     # The form's default duration is 60 calendar days, so the default start has
     # to sit 59 days before the last stored bar: the window then ends on
     # bounds["max"] instead of stopping 30 days short of the newest data.
@@ -2943,7 +2941,7 @@ def settings(request):
             "short_active": bool(settings_obj.short_selling_enabled),
             # V8 has no overnight book and is long-only; the overnight and short
             # controls are V10.1-only, so the template flags them as inert.
-            "is_v8": settings_obj.strategy == "v8",
+            "is_v8": True,
         }
     )
     return render(request, "ui/settings.html", shell)

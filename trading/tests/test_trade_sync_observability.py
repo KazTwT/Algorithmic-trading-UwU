@@ -32,20 +32,19 @@ class TradeSyncObservabilityTests(TestCase):
         )
         self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
 
-        # #322: these tests are about trade-sync observability, not V10 history
-        # readiness.  Pretend the four-fund history is fresh so the new gate
+        # These tests are about trade-sync observability, not V8 panel
+        # readiness.  Pretend the cross-section is fresh so the health gate
         # stays quiet.
-        v10_patch = patch(
-            "trading.services.watchdog._v10_history_health",
+        panel_patch = patch(
+            "trading.services.watchdog._v8_panel_health",
             return_value={
                 "expected_session": "2026-12-16",
+                "last_session": "2026-12-16",
                 "stale": False,
-                "stale_tickers": [],
-                "tickers": {},
             },
         )
-        v10_patch.start()
-        self.addCleanup(v10_patch.stop)
+        panel_patch.start()
+        self.addCleanup(panel_patch.stop)
 
     def tearDown(self):
         reset_trade_sync_status()

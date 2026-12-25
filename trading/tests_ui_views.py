@@ -245,7 +245,7 @@ class UIViewTests(TestCase):
             {
                 "max_capital_per_stock": "7500.00",
                 "max_signals": "15",
-                "strategy": "v10",
+                "strategy": "v8",
                 "execution_interval_minutes": "30",
                 "execution_mode": "paper",
                 "stop_loss_pct": "3.50",
@@ -267,7 +267,8 @@ class UIViewTests(TestCase):
         self.assertEqual(s.profit_target_pct, Decimal("8.00"))
         self.assertTrue(s.auto_trading_enabled)
 
-        # V10.1 is the only choice; an unknown strategy must not overwrite it.
+        # V8 is the only engine left (V10.1 retired 2026-12-25); an unknown
+        # strategy must not overwrite it.
         res2 = self.client.post(
             url,
             {"strategy": "v6"},
@@ -275,7 +276,17 @@ class UIViewTests(TestCase):
         )
         self.assertEqual(res2.status_code, 200)
         s.refresh_from_db()
-        self.assertEqual(s.strategy, "v10")
+        self.assertEqual(s.strategy, "v8")
+
+        # The retired engine cannot be selected back in either.
+        res3 = self.client.post(
+            url,
+            {"strategy": "v10"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res3.status_code, 200)
+        s.refresh_from_db()
+        self.assertEqual(s.strategy, "v8")
 
     def test_broker_error_does_not_fake_filled_trade(self):
         """When in broker mode and connected, a broker error must be returned to the user and never fake a paper fill."""

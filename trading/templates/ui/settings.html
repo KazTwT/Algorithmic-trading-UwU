@@ -48,13 +48,11 @@
           <div class="row">
             <div class="row-main">
               <div class="row-t">Strategy</div>
-              <div class="row-s">V10.1 is the leveraged ETF rotation. V8 is the cross-sectional
-                momentum book (4 names, up to 3.5x gross). The selected engine owns the book;
-                the other stays idle.</div>
+              <div class="row-s">V8 is the cross-sectional momentum book (4 names, up to
+                3.5x gross). It is the only engine — V10.1 was retired on 2026-12-25.</div>
             </div>
             <select class="select" name="strategy" aria-label="Strategy">
-              <option value="v10" {% if settings.strategy == 'v10' %}selected{% endif %}>V10.1 — leveraged rotation</option>
-              <option value="v8" {% if settings.strategy == 'v8' %}selected{% endif %}>V8 — cross-sectional momentum</option>
+              <option value="v8" selected>V8 — cross-sectional momentum</option>
             </select>
           </div>
           <div class="row">
@@ -236,7 +234,7 @@
             <div class="row-main">
               <div class="row-t">Overnight execution</div>
               <div class="row-s">Whether orders may be routed to the overnight session.
-                {% if is_v8 %}<span class="row-off">V8 has no overnight book — this applies to V10.1 only.</span>{% endif %}</div>
+                <span class="row-off">V8 has no overnight book — this setting is inert.</span></div>
             </div>
             <select class="select" name="overnight_execution_mode" aria-label="Overnight execution mode">
               <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off (regular session only)</option>
@@ -277,7 +275,7 @@
         <h3>Costs</h3>
         <p class="ovl-sub">The overnight session is thin. These are the spread limits that decide
           whether a fill is worth taking there at all.
-          {% if is_v8 %}<span class="row-off">V8 has no overnight book — these apply to V10.1 only.</span>{% endif %}</p>
+          <span class="row-off">V8 has no overnight book — these settings are inert.</span></p>
         <div class="ovl-rows">
           <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
             <div class="row-main">
@@ -401,7 +399,7 @@
             <div class="row-main">
               <div class="row-t">Short selling</div>
               <div class="row-s">Allow short proposals. Long-only is the default and the tested
-                configuration.{% if is_v8 %} <span class="row-off">V8 is long-only — this applies to V10.1 only.</span>{% endif %}</div>
+                configuration. <span class="row-off">V8 is long-only — this setting is inert.</span></div>
             </div>
             <button type="button" class="switch" role="switch"
                     aria-checked="{{ settings.short_selling_enabled|yesno:'true,false' }}"

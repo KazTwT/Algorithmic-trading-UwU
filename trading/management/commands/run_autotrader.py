@@ -634,22 +634,7 @@ class Command(BaseCommand):
 
         # Single-run execution
         if options["once"]:
-            # Cancel a leftover night order even when this invocation exits on
-            # the market-hours gate or runs the rapid-fire risk loop.
-            maintenance_error = None
-            maintenance_result = {"cancelled": 0, "failed": 0}
-            try:
-                maintenance_result = service.maintain_overnight_window() or {}
-            except Exception as overnight_err:
-                maintenance_error = str(overnight_err)
-                logger.error(f"[Overnight] maintenance failed: {overnight_err}")
-
-            if (
-                not market_open
-                and not ignore_hours
-                and not service.overnight_window_active()
-                and not service.overnight_maintenance_due()
-            ):
+            if not market_open and not ignore_hours:
                 self.stdout.write(
                     self.style.WARNING(
                         "[MarketGatekeeper] US Equity Market is currently CLOSED outside regular trading hours (9:30 AM - 4:00 PM ET). "
@@ -658,42 +643,7 @@ class Command(BaseCommand):
                 )
                 return
 
-            if service.overnight_window_active():
-                # The guarded window takes precedence over --ignore-hours and
-                # rapid fire: no market-order path may run at 20:00-20:30 ET.
-                self.stdout.write("Executing single guarded overnight cycle...")
-                res = service.run_cycle(force=options["force"])
-                self.stdout.write(self.style.SUCCESS(f"Overnight Cycle Result: {res}"))
-            elif service.overnight_maintenance_due() and not market_open:
-                failed = int(maintenance_result.get("failed", 0) or 0)
-                if maintenance_error or failed:
-                    detail = (
-                        maintenance_error
-                        if maintenance_error
-                        else f"{failed} night order(s) could not be cancelled"
-                    )
-                    message = (
-                        "20:30 ET overnight cutoff FAILED: "
-                        f"{detail}; night orders may still be open."
-                    )
-                    self.stdout.write(self.style.ERROR(message))
-                    raise CommandError(message)
-                else:
-                    cancelled = int(
-                        maintenance_result.get("cancelled", 0) or 0
-                    )
-                    self.stdout.write(
-                        self.style.SUCCESS(
-                            "20:30 ET overnight cutoff: "
-                            + (
-                                f"{cancelled} night order(s) cancelled"
-                                if cancelled
-                                else "no night orders remained open"
-                            )
-                            + "; V10.1 re-armed for 09:30."
-                        )
-                    )
-            elif is_rapid_fire:
+            if is_rapid_fire:
                 self.stdout.write("Executing single Rapid-Fire risk cycle...")
                 res = service.run_rapid_fire_cycle()
                 self.stdout.write(self.style.SUCCESS(f"Rapid-Fire Cycle Result: {res}"))
@@ -731,60 +681,10 @@ class Command(BaseCommand):
             max_backoff = 30.0
 
             while True:
-                try:
-                    maintenance_result = service.maintain_overnight_window() or {}
-                    failed = int(maintenance_result.get("failed", 0) or 0)
-                    if failed:
-                        logger.error(
-                            "[Overnight] cutoff left %s night order(s) open; "
-                            "manual intervention may be required",
-                            failed,
-                        )
-                except Exception as overnight_err:
-                    logger.error(f"[Overnight] maintenance failed: {overnight_err}")
-
-                # Guarded 23/5 window: never let the rapid-fire market-order
-                # engine run while the regular session is closed.  The guarded
-                # path is limit-only and bounded by the last verified RTH close.
-                # It takes precedence even when the operator passed
-                # --ignore-market-hours.
-                if service.overnight_window_active():
-                    try:
-                        res = service.run_cycle()
-                        self.stdout.write(
-                            self.style.SUCCESS(f"[Overnight] Guarded cycle: {res}")
-                        )
-                    except Exception as overnight_cycle_err:
-                        logger.warning(
-                            "[Overnight] guarded cycle failed: %s",
-                            overnight_cycle_err,
-                        )
-                    sleep_with_heartbeat(
-                        30.0,
-                        "overnight_window_sleep",
-                        "Guarded 23/5 window; sleeping 30s",
-                    )
-                    continue
-
-                # 20:30-21:00 ET is a cleanup window, not a trading window.
-                # This also applies when --ignore-market-hours is set.
-                if service.overnight_maintenance_due() and not is_market_open(
-                    session=configured_session_mode()
-                ):
-                    sleep_with_heartbeat(
-                        30.0,
-                        "overnight_maintenance_sleep",
-                        "20:30-21:00 ET cleanup window; sleeping 30s",
-                    )
-                    continue
-
-                # Market hours enforcement in continuous loop.  The guarded
-                # 23/5 window is the only exception: the daemon must be awake to
-                # submit/cancel night orders at 20:00-20:30 ET.
+                # Market hours enforcement in continuous loop.
                 if (
                     not is_market_open(session=configured_session_mode())
                     and not ignore_hours
-                    and not service.overnight_window_active()
                 ):
                     self.stdout.write(
                         self.style.WARNING(
@@ -879,25 +779,10 @@ class Command(BaseCommand):
                 stop_render_keep_alive(timeout=1.0)
                 break
 
-            # 23/5 maintenance must run even when the regular session gate is
-            # closed, so a night order is cancelled at the 20:30 cutoff.
-            try:
-                maintenance_result = service.maintain_overnight_window() or {}
-                failed = int(maintenance_result.get("failed", 0) or 0)
-                if failed:
-                    logger.error(
-                        "[Overnight] cutoff left %s night order(s) open; "
-                        "manual intervention may be required",
-                        failed,
-                    )
-            except Exception as overnight_err:
-                logger.error(f"[Overnight] maintenance failed: {overnight_err}")
-
             # Market hours enforcement in polling loop
             if (
                 not is_market_open(session=configured_session_mode())
                 and not ignore_hours
-                and not service.overnight_window_active()
             ):
                 self.stdout.write(
                     self.style.WARNING(

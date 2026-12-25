@@ -358,7 +358,9 @@ class RetiredScannerSurfaceTests(TestCase):
             encoding="utf-8"
         )
         self.assertNotIn("update_stock_universe", script)
-        self.assertIn("ensure_v10_history", script)
+        # V10.1 was retired on 2026-12-25: the four-ETF rotation history is no
+        # longer seeded at boot.
+        self.assertNotIn("ensure_v10_history", script)
 
 
 class V10SignalsRegressionTests(TestCase):

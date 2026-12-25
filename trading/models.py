@@ -291,10 +291,10 @@ class RebalanceEvent(models.Model):
 
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
-    # Two selectable engines, both executed by the in-app daemon.  Only one
-    # runs at a time; the other stays idle.
+    # V10.1 was retired on 2026-12-25.  V8 is the only engine that can be
+    # selected; the field keeps its CharField shape so the historical rows and
+    # the migration trail stay readable.
     STRATEGY_CHOICES = [
-        ("v10", "Strategy V10.1 (Leveraged ETF Rotation)"),
         ("v8", "Strategy V8 (Cross-Sectional Momentum)"),
     ]
 
@@ -350,8 +350,8 @@ class SystemSettings(models.Model):
         help_text="Maximum number of active buy signals to generate per cycle."
     )
     strategy = models.CharField(
-        max_length=50, choices=STRATEGY_CHOICES, default="v10",
-        help_text="Active engine: 'v10' (leveraged ETF rotation) or 'v8' (cross-sectional momentum)."
+        max_length=50, choices=STRATEGY_CHOICES, default="v8",
+        help_text="Active engine. V8 (cross-sectional momentum) is the only selectable strategy."
     )
     developer_mode = models.BooleanField(
         default=False,
@@ -563,7 +563,7 @@ class SystemSettings(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.strategy or self.strategy not in [c[0] for c in self.STRATEGY_CHOICES]:
-            self.strategy = "v10"
+            self.strategy = "v8"
         from django.core.cache import cache
         cache.delete("system_settings_singleton")
         _settings_memo.value = None

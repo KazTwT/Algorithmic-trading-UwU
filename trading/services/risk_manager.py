@@ -857,10 +857,6 @@ class RiskGuardrailService:
         if order_type == "BUY" and strict_cash_check:
             # Check if execution mode is paper or cash account without margin
             margin_ceiling = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.00"))
-            if str(getattr(sys_settings, "strategy", "v10")).lower() == "v10":
-                # V10.1 is a 1.0x cash strategy; never let a stale settings row
-                # re-enable margin.
-                margin_ceiling = min(margin_ceiling, Decimal("1.00"))
             v8_limits = _v8_limits(strategy_context)
             if v8_limits is not None:
                 margin_ceiling = max(margin_ceiling, v8_limits[0])
@@ -898,35 +894,6 @@ class RiskGuardrailService:
         if order_type == "BUY":
             max_capital_per_stock = sys_settings.max_capital_per_stock or Decimal("300000.00")
             max_position_pct = getattr(sys_settings, "max_position_pct_portfolio", Decimal("30.00"))
-
-            # V10.1 is deliberately a one-ETF strategy: the ladder can target
-            # 100 % TQQQ/QLD/QQQ or the BIL cash proxy.  The 30 % single-stock
-            # concentration rule must not reject the audited strategy's own
-            # allocation, but it must continue to apply to ordinary equities.
-            #
-            # The caller's context is authoritative here, not just the stored
-            # settings row: a deployment can hold a stale/legacy strategy value
-            # (or no row at all) while the only strategy the process runs is
-            # V10.1.  Manual/API orders do not pass a context, so a user buying
-            # BIL by hand is still capped at the configured 30 %.  This is an
-            # explicit strategy-asset carve-out, not a blanket bypass.
-            try:
-                from trading.services.engine_v10 import ASSET_TICKERS as V10_ASSETS
-
-                context_key = str(strategy_context or "").strip().lower()
-                settings_key = str(getattr(sys_settings, "strategy", "") or "").strip().lower()
-                is_v10_rotation_asset = (
-                    (context_key == "v10" or settings_key == "v10")
-                    and stock.ticker.upper() in V10_ASSETS
-                )
-            except Exception:
-                is_v10_rotation_asset = False
-
-            if is_v10_rotation_asset:
-                max_position_pct = Decimal("100.00")
-                max_capital_per_stock = max(
-                    max_capital_per_stock, portfolio.total_value or Decimal("0.00")
-                )
 
             v8_limits = _v8_limits(strategy_context)
             if v8_limits is not None:
@@ -977,8 +944,6 @@ class RiskGuardrailService:
         # =====================================================================
         if order_type == "BUY":
             max_margin_ratio = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.00"))
-            if str(getattr(sys_settings, "strategy", "v10")).lower() == "v10":
-                max_margin_ratio = min(max_margin_ratio, Decimal("1.00"))
             v8_limits = _v8_limits(strategy_context)
             if v8_limits is not None:
                 max_margin_ratio = max(max_margin_ratio, v8_limits[0])

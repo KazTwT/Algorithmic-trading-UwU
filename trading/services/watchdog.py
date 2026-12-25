@@ -635,51 +635,6 @@ def stop_watchdog(timeout: float = 2.0) -> None:
             _watchdog_instance = None
 
 
-def _v10_history_health() -> Optional[Dict[str, Any]]:
-    """Redacted V10.1 decision-history readiness for the health probe (#322).
-
-    The host refuses to plan when the four-fund history is missing, stale or
-    unverified, but the probe stayed green.  Report ticker + stale flag only
-    (no prices) so a status-code probe can see a blocked strategy.
-    """
-
-    try:
-        from trading.services.market_calendar import expected_decision_session
-        from trading.services.v10_history import (
-            HISTORY_TICKERS,
-            history_diagnostics,
-            stale_tickers,
-        )
-
-        expected_day = expected_decision_session()
-        diag = history_diagnostics(expected=expected_day)
-        stale = stale_tickers(diag, expected=expected_day)
-        return {
-            "expected_session": expected_day.isoformat(),
-            "stale": bool(stale),
-            "stale_tickers": stale,
-            "tickers": {
-                ticker: {
-                    "rows": int((diag.get(ticker) or {}).get("rows") or 0),
-                    "last": (diag.get(ticker) or {}).get("last"),
-                    "expected_present": bool(
-                        (diag.get(ticker) or {}).get("expected_present")
-                    ),
-                    "missing_sessions": int(
-                        (diag.get(ticker) or {}).get("missing_sessions") or 0
-                    ),
-                    "unverified_recent": int(
-                        (diag.get(ticker) or {}).get("unverified_recent") or 0
-                    ),
-                    "stale": ticker in stale,
-                }
-                for ticker in HISTORY_TICKERS
-            },
-        }
-    except Exception:
-        return None
-
-
 def _v8_panel_health() -> Optional[Dict[str, Any]]:
     """Redacted V8 cross-section readiness for the health probe.
 
@@ -708,9 +663,9 @@ def _autotrader_session_open(settings_obj) -> bool:
     """True when the autotrader's market-hours guard would let a cycle run.
 
     Mirrors ``run_autotrader``: with ``market_hours_only`` on the daemon sleeps
-    outside the configured session (and outside the guarded 23/5 window), so a
-    good broker sync legitimately ages past ``stale_after`` over a weekend or
-    holiday.  Any failure here keeps the strict gate.
+    outside the configured session, so a good broker sync legitimately ages
+    past ``stale_after`` over a weekend or holiday.  Any failure here keeps the
+    strict gate.
     """
 
     try:
@@ -719,12 +674,7 @@ def _autotrader_session_open(settings_obj) -> bool:
         from trading.services.market_calendar import is_market_open
 
         session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
-        if is_market_open(session=session_mode):
-            return True
-        from trading.services.overnight_policy import overnight_window_state
-
-        window = overnight_window_state(settings_obj=settings_obj)
-        return window.phase == "entry" or bool(window.maintenance_due)
+        return bool(is_market_open(session=session_mode))
     except Exception:
         return True
 
@@ -913,26 +863,9 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         audit_chain_info and not audit_chain_info.get("valid", True)
     )
 
-    v10_data_info = None
-    try:
-        from trading.services.engine_v10 import V10Engine
-
-        v10_data_info = V10Engine().latest_provenance()
-    except Exception:
-        v10_data_info = None
-
-    # #322: the V10.1 host refuses to plan on missing/stale/unverified history.
-    # Expose that readiness and degrade while automation is enabled, mirroring
-    # the broker_sync / trade_sync / order_cancels gates.
-    v10_history_info = _v10_history_health()
-    v10_history_stale = bool(v10_history_info and v10_history_info.get("stale"))
-    v10_strategy_active = bool(
-        settings_info and settings_info.get("strategy") != "v8"
-    )
-
     # V8 refuses to plan until the previous completed session is stored for the
     # whole cross-section.  Expose that readiness and degrade while automation
-    # is enabled, mirroring the V10.1 history gate above.
+    # is enabled.
     v8_panel_info = _v8_panel_health()
     v8_panel_stale = bool(v8_panel_info and v8_panel_info.get("stale"))
     v8_strategy_active = bool(
@@ -962,13 +895,6 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     elif cancel_status_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif audit_chain_invalid:
-        overall_status = "degraded"
-    elif (
-        v10_history_stale
-        and v10_strategy_active
-        and settings_info
-        and settings_info.get("auto_trading_enabled")
-    ):
         overall_status = "degraded"
     elif (
         v8_panel_stale
@@ -1018,8 +944,6 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "broker_sync": broker_sync_info,
         "trade_sync": trade_sync_info,
         "order_cancels": cancel_status_info,
-        "v10_data": v10_data_info,
-        "v10_history": v10_history_info,
         "v8_panel": v8_panel_info,
         "audit_chain": (
             {

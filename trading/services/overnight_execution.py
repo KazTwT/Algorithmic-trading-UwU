@@ -435,7 +435,7 @@ class OvernightExecutionService:
                     time_in_force=OVERNIGHT_TIME_IN_FORCE,
                     extended_hours=True,
                     night_book=True,
-                    strategy_context="v10",
+                    strategy_context="v8",
                     decision_reference_price=price,
                     decision_reference_source="rth_close",
                     confirm_fill=(action == "SELL"),

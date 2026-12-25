@@ -77,29 +77,37 @@ class TopbarStatusPillTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode("utf-8")
 
-    def test_healthy_sleeping_daemon_is_not_offline(self):
-        from trading.services.watchdog import pulse_heartbeat
+    def _write_daemon_heartbeat(self, stage, status="HEALTHY", age=0.0):
+        """Write the heartbeat file the way the separate daemon process does.
 
-        pulse_heartbeat(
-            source="run_autotrader",
-            mode="rapid_fire",
-            stage="market_closed_sleep",
-            status="HEALTHY",
+        The web process never pulses in-process, so the pill reads the file.
+        Pulsing here would also arm ``pulse_if_active`` for the desk view's own
+        V8 panel load and overwrite the stage under test.
+        """
+        import time
+
+        from trading.services.watchdog import write_heartbeat_file
+
+        write_heartbeat_file(
+            {
+                "source": "run_autotrader",
+                "mode": "rapid_fire",
+                "status": status,
+                "stage": stage,
+                "last_pulse_timestamp": time.time() - age,
+                "details": {},
+            }
         )
+
+    def test_healthy_sleeping_daemon_is_not_offline(self):
+        self._write_daemon_heartbeat("market_closed_sleep")
         html = self._desk()
         self.assertNotIn("Model offline", html)
         self.assertIn("Sleeping", html)
         self.assertIn('class="status status-ok"', html)
 
     def test_healthy_running_daemon_shows_running(self):
-        from trading.services.watchdog import pulse_heartbeat
-
-        pulse_heartbeat(
-            source="run_autotrader",
-            mode="rapid_fire",
-            stage="executing",
-            status="HEALTHY",
-        )
+        self._write_daemon_heartbeat("executing")
         html = self._desk()
         self.assertIn("Model running", html)
         self.assertIn('class="status status-ok"', html)

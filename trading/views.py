@@ -3820,11 +3820,12 @@ def save_settings(request):
             s.max_signals = 10
 
         if "strategy" in request.POST:
-            # Only the two known engines are written; anything else is ignored
-            # rather than persisted into the settings row.
-            chosen_strat = str(request.POST.get("strategy", "v10")).strip().lower()
-            if chosen_strat in ("v10", "v8"):
-                s.strategy = chosen_strat
+            # V10.1 was retired on 2026-12-25, so V8 is the only engine a
+            # settings write may select.  Anything else is ignored rather than
+            # persisted into the settings row.
+            chosen_strat = str(request.POST.get("strategy", "v8")).strip().lower()
+            if chosen_strat == "v8":
+                s.strategy = "v8"
         # The multi-slot allocator is research-only, so every settings write
         # repairs a crafted/legacy row rather than letting it reach the daemon.
         requested_multi_slot = (

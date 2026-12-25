@@ -71,26 +71,6 @@ def _v8_payload(**overrides):
     return payload
 
 
-def _v10_payload(**overrides):
-    payload = {
-        "label": "Risk off",
-        "status": "RISK_OFF",
-        "description": "V10.1 test payload",
-        "data_stale": False,
-        "expected_session": "2026-12-18",
-        "long_entry_allowed": False,
-        "target": "BIL",
-        "as_of": "2026-12-18",
-        "rhi_category": "Defensive",
-        "rhi_badge_css": "",
-        "qqq_vol20": 0.43,
-        "qqq_close": 500.0,
-        "qqq_sma200": 480.0,
-    }
-    payload.update(overrides)
-    return payload
-
-
 class _DeskRegimeMixin:
     def _desk(self, payload):
         with patch(
@@ -161,32 +141,3 @@ class V8RegimeStaleTests(_DeskRegimeMixin, AuthenticatedTestCase):
         self.assertIn("Latest completed session unknown", html)
 
 
-class V10RegimeStaleTests(_DeskRegimeMixin, AuthenticatedTestCase):
-    def setUp(self):
-        _make_portfolio()
-        settings_obj = SystemSettings.get_settings()
-        settings_obj.strategy = "v10"
-        settings_obj.save(update_fields=["strategy"])
-
-    def test_fresh_v10_regime_shows_as_of_and_no_warning(self):
-        html = self._desk(_v10_payload())
-        self.assertIn("as of 18 Dec", html)
-        self.assertNotIn("data-regime-stale", html)
-        self.assertIn("5 states · evaluated at the close", html)
-        self.assertIn("Next evaluation", html)
-
-    def test_stale_v10_regime_shows_badge_banner_and_keeps_the_ladder(self):
-        html = self._desk(
-            _v10_payload(data_stale=True, as_of="2026-12-16")
-        )
-        self.assertIn("data-regime-stale", html)
-        self.assertIn("Stale data", html)
-        self.assertIn("Latest completed session 16 Dec", html)
-        self.assertIn("expected 18 Dec", html)
-        self.assertIn("as of 16 Dec", html)
-        self.assertIn("5 states · last completed session", html)
-        self.assertNotIn("evaluated at the close", html)
-        self.assertIn("Evaluation paused", html)
-        self.assertNotIn("Next evaluation", html)
-        # the V10.1 ladder is still rendered (5 rungs)
-        self.assertEqual(html.count('class="node'), 5)

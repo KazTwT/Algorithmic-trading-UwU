@@ -328,9 +328,9 @@ class BrokerRotationSequencingTests(TestCase):
             ),
         ):
             result = router.rebalance(
-                {self.qqq: 0, self.bil: 109},
+                {self.qqq: 0, self.bil: 95},
                 portfolio=self.portfolio,
-                strategy_context="v10",
+                strategy_context="v8",
             )
 
         self.assertEqual(len(result["sells"]), 1, result)
@@ -340,8 +340,8 @@ class BrokerRotationSequencingTests(TestCase):
 
         self.portfolio.refresh_from_db()
         self.assertEqual(Position.objects.get(portfolio=self.portfolio, stock=self.qqq).quantity, 0)
-        self.assertEqual(Position.objects.get(portfolio=self.portfolio, stock=self.bil).quantity, 109)
-        self.assertEqual(self.portfolio.current_cash, Decimal("26.50"))
+        self.assertEqual(Position.objects.get(portfolio=self.portfolio, stock=self.bil).quantity, 95)
+        self.assertEqual(self.portfolio.current_cash, Decimal("1307.50"))
 
 
 class AlpacaTerminalPartialFillTests(TestCase):

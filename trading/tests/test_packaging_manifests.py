@@ -99,7 +99,7 @@ class DeployManifestTests(SimpleTestCase):
         restore_line = next(
             line
             for line in script.splitlines()
-            if "ensure_v10_history()" in line
+            if "restore_connected_portfolio_if_missing()" in line
         )
         self.assertNotIn("2>/dev/null", restore_line)
         self.assertIn("[Render Error] Portfolio restore", script)

@@ -41,7 +41,7 @@ def _redact_broker_error(text: str) -> str:
     """Remove query-string secrets from a broker error before it is persisted."""
     return _SECRET_QUERY_RE.sub(r"\1=<redacted>", str(text or ""))
 
-# V10.1 starts from a fixed capital base and has no capital phases, so the
+# The book starts from a fixed capital base and has no capital phases, so the
 # portfolio guard rails scale off starting capital instead of a phase table.
 FALLBACK_CAPITAL = Decimal("250000.00")
 MANUAL_LIQUIDATION_COOLDOWN_MINUTES = 30
@@ -50,7 +50,7 @@ MANUAL_LIQUIDATION_COOLDOWN_MINUTES = 30
 def capital_guard(portfolio: Optional[Portfolio] = None) -> Tuple[Decimal, Decimal, Decimal]:
     """Return ``(base_equity, waterline, protected_floor)`` for the book.
 
-    ``base_equity`` is the portfolio's own starting capital (V10.1's backtest
+    ``base_equity`` is the portfolio's own starting capital (the backtest
     used $250,000 when a portfolio carries no starting balance), ``waterline``
     is that same number -- the level a graduated account must not fall back
     through -- and ``protected_floor`` is 60 % of it, the emergency kill line.
@@ -359,7 +359,7 @@ class AutoTraderService:
                 status="WARNING",
                 details=(
                     "[MANUAL OVERRIDE] Panic liquidation completed. "
-                    "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
+                    "Automated V8 re-entry paused briefly; the next cycle resumes after the cooldown."
                 ),
                 trades_count=len(trades),
                 total_value=self.portfolio.total_value,
@@ -376,7 +376,7 @@ class AutoTraderService:
         Emergency Kill Switch:
         Halts trading when equity falls to 60 % of the account's starting
         capital (E_t <= 0.60 * E_base), then triggers the RiskManager kill switch
-        and liquidates. V10.1 has no capital phases, so the threshold is derived
+        and liquidates. There are no capital phases, so the threshold is derived
         from the portfolio's own starting balance.
         """
         p = portfolio or self.portfolio
@@ -432,10 +432,8 @@ class AutoTraderService:
         Executes manual portfolio rebalancing across target share allocations.
 
         ``strategy_context`` identifies which strategy produced the target
-        (``"v10"`` live; ``"multi_slot"`` is retained only for research
-        attribution).  It is forwarded to the risk gate so V10.1's audited
-        100 % single-ETF allocation is distinguishable from a manual order for
-        the same ticker.
+        (``"v8"`` live).  It is forwarded to the risk gate so the V8 book is
+        distinguishable from a manual order for the same ticker.
 
         ``decision_references`` carries the verified RTH close the signal used,
         keyed by ticker, so realized slippage is measured against the decision
@@ -471,16 +469,11 @@ class AutoTraderService:
                     strategy_context=strategy_context,
                     decision_references=decision_references,
                 )
-                # V10.1 and V8 are the two live engines; a context-less manual
-                # rebalance is a V10-cycle order, and the retired multi-slot
-                # allocator must never tag or drive live trades.
+                # V8 is the only live engine; a context-less manual rebalance
+                # is a V8-cycle order.  The retired V10.1 / multi-slot tags must
+                # never be written onto a live trade.
                 context_key = str(strategy_context or "").strip().lower()
-                if context_key == "multi_slot":
-                    auto_source = "multi_slot"
-                elif context_key == "v8":
-                    auto_source = "v8"
-                else:
-                    auto_source = "v10"
+                auto_source = "v8" if context_key in ("v8", "") else context_key
                 for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
                     if getattr(trade, "source", "manual") == "manual":
                         trade.source = auto_source
@@ -507,34 +500,6 @@ class AutoTraderService:
         self.settings.save(update_fields=["manual_liquidation_at"])
         return False, ""
 
-    def overnight_window(self):
-        """Current guarded 23/5 window state for this settings row."""
-
-        from trading.services.overnight_policy import overnight_window_state
-
-        return overnight_window_state(settings_obj=self.settings)
-
-    def overnight_window_active(self) -> bool:
-        """True only while the guarded night session may submit orders."""
-
-        return self.overnight_window().phase == "entry"
-
-    def overnight_maintenance_due(self) -> bool:
-        """True in the 20:30-21:00 ET cleanup window after the night cutoff."""
-
-        return self.overnight_window().maintenance_due
-
-    def maintain_overnight_window(self) -> Dict:
-        """Cancel night orders outside 20:00-20:30 ET (idempotent)."""
-
-        if not self.portfolio:
-            return {"cancelled": 0, "reason": "no portfolio"}
-        from trading.services.overnight_execution import OvernightExecutionService
-
-        return OvernightExecutionService(
-            self.portfolio, settings=self.settings
-        ).maintain()
-
     def should_run(self, force: bool = False) -> bool:
 
         """Determines if an automated cycle is due based on settings and time elapsed."""
@@ -550,19 +515,13 @@ class AutoTraderService:
 
         # Market Hours Safety Guard: the default is regular US equity hours;
         # deployments that explicitly configure an extended/23-hour test
-        # session can opt in without changing V10.1's default.  The one
-        # deliberate exception is the guarded 23/5 window (issue #38): when the
-        # operator enables it, the daemon must be awake at 20:00-20:30 ET to
-        # cancel night orders even though the regular session is closed.
+        # session can opt in.  V8 has no overnight book, so there is no
+        # out-of-hours wake-up path.
         if getattr(self.settings, "market_hours_only", True) and not force:
             from trading.services.market_calendar import is_market_open
 
             session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
-            if (
-                not is_market_open(session=session_mode)
-                and not self.overnight_window_active()
-                and not self.overnight_maintenance_due()
-            ):
+            if not is_market_open(session=session_mode):
                 return False
 
         # Only skip if portfolio has neither cash, buying power, nor total equity
@@ -571,19 +530,14 @@ class AutoTraderService:
         if not has_equity and not has_liquidity:
             return False
 
-        # The 20:30-21:00 cleanup is a safety action, not a trading interval.
-        # It must run even when the normal execution interval has not elapsed.
-        if self.overnight_maintenance_due():
-            return True
-
         if not self.settings.last_autotrade_at:
             return True
 
         elapsed_seconds = (timezone.now() - self.settings.last_autotrade_at).total_seconds()
         # The macro (universe screen + full rebalance) cadence is always the
         # operator's execution interval.  Rapid-fire only accelerates the
-        # stop/tick loop; using its 3-5s interval here re-ran the whole V10.1
-        # macro on every tick (and every 30s in the polling daemon).
+        # stop/tick loop; using its 3-5s interval here re-ran the whole macro
+        # on every tick (and every 30s in the polling daemon).
         target_seconds = max(60, self.settings.execution_interval_minutes * 60)
         return elapsed_seconds >= target_seconds
 
@@ -1141,11 +1095,11 @@ class AutoTraderService:
 
     def run_cycle(self, force: bool = False) -> Dict:
         """
-        Executes one full Strategy V10.1 cycle:
+        Executes one full Strategy V8 cycle:
         1. Validates portfolio, settings and the kill-switch state
         2. Syncs live broker positions (if in broker mode) and pending orders
-        3. Replays the V10.1 state machine over stored bars for today's regime
-        4. Sizes that target against portfolio equity (gross <= 1.0x, no margin)
+        3. Replays the V8 state machine over stored bars for today's regime
+        4. Sizes that target against portfolio equity (gross <= 3.5x, 4 names)
         5. Reconciles the book to it: sells first, then buys
         6. Logs the audit trail in AutomationLog
         """
@@ -1161,100 +1115,6 @@ class AutoTraderService:
             msg = "No active portfolio available for auto-trading."
             AutomationLog.objects.create(action="ERROR", status="ERROR", details=msg)
             return {"success": False, "message": msg, "error": msg}
-
-        # 23/5 maintenance: outside 20:00-20:30 ET, cancel any remaining night
-        # order so it cannot sit blind through the 21:00 exchange reopen.
-        maintenance_error = None
-        maintenance_result = {"cancelled": 0, "failed": 0}
-        try:
-            maintenance_result = self.maintain_overnight_window() or {}
-        except Exception as overnight_maint_err:
-            maintenance_error = str(overnight_maint_err)
-            logger.error(
-                "[AutoTrader] Overnight maintenance failed: %s", overnight_maint_err
-            )
-
-        # After the 20:30 ET cutoff the only thing this wake-up is allowed to do
-        # is cancel remaining night orders.  Returning here prevents the normal
-        # market-order rebalance from leaking into the closed regular session.
-        from trading.services.market_calendar import is_market_open
-
-        session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
-        if not is_market_open(session=session_mode) and self.overnight_maintenance_due():
-            failed_count = int(maintenance_result.get("failed", 0) or 0)
-            cancelled_count = int(maintenance_result.get("cancelled", 0) or 0)
-            failed_ids = maintenance_result.get("failed_ids") or []
-            if maintenance_error or failed_count:
-                if maintenance_error:
-                    failure_detail = maintenance_error
-                else:
-                    failure_detail = (
-                        f"{failed_count} night order(s) could not be cancelled"
-                    )
-                    if failed_ids:
-                        failure_detail += ": " + ", ".join(
-                            f"#{trade_id}" for trade_id in failed_ids
-                        )
-                msg = (
-                    "20:30 ET overnight cutoff FAILED: "
-                    + failure_detail
-                    + "; night orders may still be open."
-                )
-                AutomationLog.objects.create(
-                    action="CYCLE_RUN",
-                    status="ERROR",
-                    details=(
-                        f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                        f"Strategy: V10.1 | {msg}"
-                    ),
-                    signals_count=0,
-                    trades_count=0,
-                    total_value=self.portfolio.total_value,
-                )
-                self.settings.last_autotrade_at = timezone.now()
-                self.settings.save(update_fields=["last_autotrade_at"])
-                return {
-                    "success": False,
-                    "message": msg,
-                    "error": msg,
-                    "strategy": "V10.1",
-                    "regime": "OVERNIGHT_CUTOFF_FAILED",
-                    "bought": [],
-                    "sold": [],
-                    "total_executed": 0,
-                }
-
-            msg = (
-                "20:30 ET overnight cutoff: "
-                + (
-                    f"{cancelled_count} night order(s) cancelled"
-                    if cancelled_count
-                    else "no night orders remained open"
-                )
-                + "; V10.1 re-armed for the 09:30 ET regular session"
-            )
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="INFO",
-                details=(
-                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                    f"Strategy: V10.1 | {msg}"
-                ),
-                signals_count=0,
-                trades_count=cancelled_count,
-                total_value=self.portfolio.total_value,
-            )
-            self.settings.last_autotrade_at = timezone.now()
-            self.settings.save(update_fields=["last_autotrade_at"])
-            return {
-                "success": True,
-                "message": msg,
-                "strategy": "V10.1",
-                "regime": "OVERNIGHT_CUTOFF",
-                "bought": [],
-                "sold": [],
-                "total_executed": 0,
-            }
 
         # Emergency Kill-Switch Gatekeeper Check
         from trading.services.risk_manager import get_risk_manager
@@ -1340,14 +1200,14 @@ class AutoTraderService:
             if not sync_ok:
                 msg = (
                     "Broker position sync failed or was not confirmed; "
-                    "skipping the V10.1 cycle rather than trading on stale state."
+                    "skipping the V8 cycle rather than trading on stale state."
                 )
                 if sync_failure_reason:
                     msg = f"{msg} Reason: {_redact_broker_error(sync_failure_reason)}"
                 AutomationLog.objects.create(
                     action="CYCLE_RUN",
                     status="ERROR",
-                    details=f"[AutoTrader Cycle] Mode: BROKER | Strategy: V10.1 | {msg}",
+                    details=f"[AutoTrader Cycle] Mode: BROKER | Strategy: V8 | {msg}",
                     signals_count=0,
                     trades_count=0,
                     total_value=self.portfolio.total_value,
@@ -1391,20 +1251,6 @@ class AutoTraderService:
 
         # Step 2: Unpend previous unexecuted signals
         unpended_count = 0
-        # V10.1 is the sole strategy.  Any pending signal for an individual
-        # equity is a stale row from a retired scanner and must never be
-        # executed, even when auto-unpend is disabled.
-        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
-
-        legacy_purged = TradingSignal.objects.filter(is_executed=False).exclude(
-            stock__ticker__in=_V10_ASSETS
-        ).delete()[0]
-        if legacy_purged:
-            unpended_count += legacy_purged
-            logger.info(
-                "[AutoTrader] Purged %s legacy non-V10 signal(s) from the queue.",
-                legacy_purged,
-            )
         if self.settings.auto_unpend_signals:
             unpended_count += TradingSignal.objects.filter(is_executed=False).delete()[0]
             if unpended_count > 0:
@@ -1446,7 +1292,7 @@ class AutoTraderService:
                 status="INFO",
                 details=(
                     f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                    f"Strategy: V10.1 | {cooldown_msg}"
+                    f"Strategy: V8 | {cooldown_msg}"
                 ),
                 signals_count=0,
                 trades_count=0,
@@ -1455,133 +1301,25 @@ class AutoTraderService:
             return {
                 "success": True,
                 "message": cooldown_msg,
-                "strategy": "V10.1",
+                "strategy": "V8",
                 "regime": "COOLDOWN",
                 "bought": [],
                 "sold": [],
                 "total_executed": 0,
             }
 
-        # Strategy Dispatch: both engines run in the in-app daemon; only one
-        # is selected at a time and the other stays idle.
-        selected_strategy = str(getattr(self.settings, "strategy", "v10")).strip().lower()
-        if selected_strategy == "v8":
-            return self._run_v8_cycle(unpended_count)
-
-        from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
-        from trading.services.multi_slot import is_multi_slot_enabled
-
-        if is_multi_slot_enabled(self.settings):
-            logger.error(
-                "[AutoTrader] slot_mode=multi_slot is research-only and cannot "
-                "trade live; resetting it to v10_single and running V10.1."
+        # Strategy Dispatch: V8 is the only engine.  V10.1 was retired on
+        # 2026-12-25; a settings row that still names it is coerced back to V8
+        # rather than silently running a dead strategy.
+        selected_strategy = str(getattr(self.settings, "strategy", "v8")).strip().lower()
+        if selected_strategy != "v8":
+            logger.warning(
+                "[AutoTrader] strategy=%r is retired; coercing to v8.",
+                selected_strategy,
             )
-            self.settings.slot_mode = "v10_single"
-            self.settings.save(update_fields=["slot_mode"])
-
-        engine = V10Engine(portfolio=self.portfolio, settings=self.settings)
-        plan = engine.plan()
-        strategy_label = "V10.1"
-        self.settings.last_autotrade_at = timezone.now()
-        self.settings.save(update_fields=["last_autotrade_at"])
-
-        # A live broker deployment can start before the ETF history has been
-        # seeded. Try one on-demand backfill, then re-plan. The health check is
-        # ticker-agnostic: a missing TQQQ/QLD/BIL quote is just as fatal as a
-        # missing QQQ history, and the old message-prefix check silently
-        # skipped the fetch for those targets.
-        if not plan["ready"]:
-            try:
-                from trading.services.v10_history import (
-                    history_is_stale,
-                    refresh_v10_history_if_stale,
-                )
-
-                if history_is_stale():
-                    sync_result = refresh_v10_history_if_stale()
-                    if sync_result.get("attempted"):
-                        logger.info(
-                            "[AutoTrader] V10.1 history sync attempted: missing=%s fetched=%s",
-                            sync_result.get("missing"),
-                            sync_result.get("fetched"),
-                        )
-                        plan = engine.plan()
-            except Exception as history_exc:
-                logger.warning("[AutoTrader] V10.1 history sync failed: %s", history_exc)
-
-        if not plan["ready"]:
-            msg = plan["message"]
-            try:
-                from trading.services.v10_history import history_diagnostics
-
-                diagnostics = history_diagnostics()
-                msg = f"{msg} | history={diagnostics}"
-            except Exception:
-                pass
-            logger.warning(f"[AutoTrader] {strategy_label} cycle skipped: {msg}")
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="ERROR",
-                details=(
-                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                    f"Strategy: {strategy_label} | {msg}"
-                ),
-                signals_count=0,
-                trades_count=0,
-                total_value=self.portfolio.total_value,
-            )
-            return {
-                "success": False,
-                "message": msg,
-                "error": msg,
-                "strategy": plan.get("strategy", STRATEGY_KEY),
-                "regime": plan["regime"],
-            }
-
-        # Belt-and-braces: even a future engine change must never route a live
-        # buy outside the audited V10.1 ETF basket.
-        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
-
-        bad_targets = [
-            stock.ticker
-            for stock, qty in plan["allocations"].items()
-            if qty > 0 and stock.ticker.upper() not in _V10_ASSETS
-        ]
-        if bad_targets:
-            msg = (
-                "refusing to buy non-V10 target(s): "
-                + ", ".join(sorted(set(bad_targets)))
-            )
-            logger.error("[AutoTrader] V10.1 cycle blocked: %s", msg)
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="ERROR",
-                details=(
-                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                    f"Strategy: V10.1 | {msg}"
-                ),
-                signals_count=0,
-                trades_count=0,
-                total_value=self.portfolio.total_value,
-            )
-            return {
-                "success": False,
-                "message": msg,
-                "error": msg,
-                "strategy": STRATEGY_KEY,
-                "regime": plan["regime"],
-            }
-
-        # 23/5 branch: during 20:00-20:30 ET the only permitted execution is the
-        # guarded limit-only night book.  The regular market-order rebalance
-        # must never run in this window.
-        from trading.services.overnight_policy import resolve_config
-
-        overnight_config = resolve_config(self.settings)
-        if overnight_config.enabled and self.overnight_window().entry_open:
-            return self._execute_guarded_overnight(plan, engine)
-
-        return self._execute_plan(plan, engine, strategy_label, unpended_count)
+            self.settings.strategy = "v8"
+            self.settings.save(update_fields=["strategy", "updated_at"])
+        return self._run_v8_cycle(unpended_count)
 
     def _run_v8_cycle(self, unpended_count: int = 0) -> Dict:
         """Run one V8 (cross-sectional momentum) cycle.
@@ -1695,7 +1433,7 @@ class AutoTraderService:
         executed = (
             self.rebalance(
                 plan["allocations"],
-                strategy_context=plan.get("strategy", "v10"),
+                strategy_context=plan.get("strategy", "v8"),
                 decision_references=decision_references,
             )
             if plan["allocations"]
@@ -1736,7 +1474,7 @@ class AutoTraderService:
             "message": message,
             "portfolio": self.portfolio.name,
             "mode": self.settings.execution_mode,
-            "strategy": plan.get("strategy", "v10"),
+            "strategy": plan.get("strategy", "v8"),
             "regime": plan["regime"],
             "holding": plan["holdings"],
             "targets": plan["targets"],
@@ -1752,111 +1490,6 @@ class AutoTraderService:
             # must not.
             "rebalance_skipped": bool(executed.get("skipped")),
             "timestamp": self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S"),
-        }
-
-    def _execute_guarded_overnight(self, plan: Dict, engine: Any) -> Dict:
-        """Run the guarded 23/5 path instead of the market-order rebalance."""
-
-        from trading.services.overnight_execution import OvernightExecutionService
-        from trading.services.overnight_policy import describe_policy, resolve_config
-        from trading.services.process_lock import (
-            interprocess_lock,
-            portfolio_rebalance_lock_name,
-        )
-
-        policy = describe_policy(resolve_config(self.settings))
-        lock_name = portfolio_rebalance_lock_name(
-            getattr(self.portfolio, "pk", "none")
-        )
-        with interprocess_lock(lock_name) as acquired:
-            if not acquired:
-                # The regular rebalance runs under this lock; the night book
-                # must too, otherwise the daemon and a manual cycle can both
-                # submit limit orders for the same allocation.
-                msg = (
-                    "guarded overnight execution skipped: another portfolio "
-                    "cycle holds the rebalance lock."
-                )
-                logger.warning(
-                    "[AutoTrader] %s Portfolio=%s", msg, self.portfolio.name
-                )
-                AutomationLog.objects.create(
-                    action="CYCLE_RUN",
-                    status="WARNING",
-                    details=(
-                        f"[AutoTrader Cycle] Mode: "
-                        f"{self.settings.execution_mode.upper()} | "
-                        f"Strategy: V10.1 | {msg}"
-                    ),
-                    signals_count=0,
-                    trades_count=0,
-                    total_value=self.portfolio.total_value,
-                )
-                return {
-                    "success": False,
-                    "message": msg,
-                    "portfolio": self.portfolio.name,
-                    "mode": self.settings.execution_mode,
-                    "strategy": plan.get("strategy", "v10"),
-                    "regime": plan.get("regime", "RISK_OFF"),
-                    "holding": plan.get("holdings", ""),
-                    "targets": plan.get("targets", []),
-                    "equity": float(plan.get("equity", 0)),
-                    "decision_date": str(plan.get("as_of")),
-                    "notes": list(plan.get("notes", ())),
-                    "bought": [],
-                    "sold": [],
-                    "total_executed": 0,
-                    "overnight": {
-                        "phase": "LOCK_HELD",
-                        "mode": "overnight",
-                        "code": "REBALANCE_LOCK_HELD",
-                        "executed": [],
-                        "skipped": [],
-                        "policy": policy,
-                    },
-                }
-
-            service = OvernightExecutionService(
-                self.portfolio, settings=self.settings
-            )
-            result = service.execute(plan, prices=engine.latest_quotes())
-        bought = [
-            leg["ticker"] for leg in result.get("executed", []) if leg["action"] == "BUY"
-        ]
-        sold = [
-            leg["ticker"] for leg in result.get("executed", []) if leg["action"] == "SELL"
-        ]
-        skipped = result.get("skipped", [])
-        message = result.get("message", "guarded overnight window processed")
-        return {
-            "success": bool(result.get("success")),
-            "message": message,
-            "portfolio": self.portfolio.name,
-            "mode": self.settings.execution_mode,
-            "strategy": plan.get("strategy", "v10"),
-            "regime": plan.get("regime", "RISK_OFF"),
-            "holding": plan.get("holdings", ""),
-            "targets": plan.get("targets", []),
-            "equity": float(plan.get("equity", 0)),
-            "decision_date": str(plan.get("as_of")),
-            "notes": list(plan.get("notes", ())),
-            "bought": bought,
-            "sold": sold,
-            "total_executed": len(bought) + len(sold),
-            "overnight": {
-                "phase": result.get("phase"),
-                "mode": result.get("mode"),
-                "code": result.get("code"),
-                "executed": result.get("executed", []),
-                "skipped": skipped,
-                "policy": policy,
-            },
-            "timestamp": (
-                self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S")
-                if self.settings.last_autotrade_at
-                else None
-            ),
         }
 
     def evaluate_rapid_fire_ticks(
@@ -1979,7 +1612,7 @@ class AutoTraderService:
                 )
                 TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
-        # Both live engines own their exits: V10.1 exits on the target computed
+        # Both live engines own their exits: V8 exits on the target computed
         # from session-N close and executed at session-N+1 open, V8 on its
         # rebalance grid.  The retired V5 per-position ATR/trailing/take-profit
         # rule engine is gone (TASKS 23); nothing here may liquidate a holding
@@ -2112,16 +1745,6 @@ class AutoTraderService:
 
                     session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
                     if not is_market_open(session=session_mode):
-                        # The guarded 23/5 path owns the daemon outside the
-                        # regular session.  Returning lets the supervisor run
-                        # the 20:00-20:30 entry cycle or the 20:30 cutoff;
-                        # sleeping here made those branches unreachable.
-                        if self.overnight_window_active() or self.overnight_maintenance_due():
-                            logger.info(
-                                "[RapidFire] Regular session closed; yielding to "
-                                "the guarded 23/5 window/cutoff."
-                            )
-                            break
                         pulse_heartbeat(
                             source="run_autotrader",
                             mode=mode,
@@ -2205,7 +1828,7 @@ class AutoTraderService:
 
                     # Step 2: Periodic Macro Momentum Rebalance (slow loop).
                     # Rapid-fire accelerates stops/tick evaluation only; the
-                    # full V10.1 rebalance stays on the configured execution
+                    # full V8 rebalance stays on the configured execution
                     # interval.  The retired 25-slot allocator's "open slots"
                     # gate forced a macro run every 60s for a single-position
                     # strategy and is gone.
@@ -2218,7 +1841,7 @@ class AutoTraderService:
                             status="HEALTHY",
                             details={"total_exits": total_exits},
                         )
-                        logger.info("[RapidFire] Macro execution interval elapsed. Executing full V10.1 rebalance...")
+                        logger.info("[RapidFire] Macro execution interval elapsed. Executing full V8 rebalance...")
                         macro_res = self.run_cycle()
                         logger.info(f"[RapidFire] Macro cycle completed: {macro_res.get('message')}")
 

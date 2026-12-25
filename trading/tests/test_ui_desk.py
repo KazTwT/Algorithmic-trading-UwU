@@ -153,7 +153,8 @@ class DeskRegimeNodesTests(DeskTestCase):
     def test_regime_nodes_are_not_buttons(self):
         html = self._desk()
         self.assertNotIn('<button class="node', html)
-        self.assertEqual(html.count('class="node'), 5)
+        # V8 has no five-rung ladder: the state is the 11-window vote.
+        self.assertEqual(html.count('class="node'), 0)
 
     def test_only_the_lit_node_is_aria_current(self):
         html = self._desk()

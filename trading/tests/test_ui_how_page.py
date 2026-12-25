@@ -53,9 +53,9 @@ class HowPageTests(AuthenticatedTestCase):
     def test_friction_ladder_is_labelled_as_the_v8_book(self):
         html = self._how().content.decode("utf-8")
         self.assertIn("V8 research book", html)
-        # The disclaimer is the point: V10.1 is one leveraged ETF, so this
-        # ladder is not its cost structure.
-        self.assertIn("V10.1 is a single leveraged ETF", html)
+        # V10.1 was retired on 2026-12-25, so the ladder is the only book the
+        # page describes and the old "not V10.1's cost structure" caveat is gone.
+        self.assertNotIn("V10.1 is a single leveraged ETF", html)
 
     def test_friction_ladder_matches_the_audit_json_when_present(self):
         """``results/`` is gitignored, so this is a local-only cross-check."""
@@ -88,30 +88,17 @@ class HowPageTests(AuthenticatedTestCase):
 
     # -- the vol ladder ------------------------------------------------------
 
-    def test_vol_ladder_renders_four_bands_with_one_lit(self):
+    def test_vol_ladder_is_gone_with_v10(self):
+        """The four-band vol ladder was V10.1's; V8 shows its 11-window vote."""
         html = self._how().content.decode("utf-8")
-        # ``class="bands"`` is the grid container, so match the chip exactly.
-        bands = re.findall(r'class="band(?: on)?"', html)
-        self.assertEqual(len(bands), 4)
-        # With no QQQ history the status is DATA_PENDING, which is not a rung,
-        # so nothing is lit.  More than one lit would mean the status matched
-        # two bands, which is a bug in the ladder construction.
-        self.assertLessEqual(bands.count('class="band on"'), 1)
-        self.assertEqual(bands.count('class="band on"'), 0)
-
-    def test_vol_ladder_edges_come_from_the_engine_config(self):
-        html = self._how().content.decode("utf-8")
-        # The band labels are the config thresholds, formatted to 2dp.
-        self.assertIn("Calm", html)
-        self.assertIn("Elevated", html)
-        self.assertIn("Choppy", html)
-        self.assertIn("Risk off", html)
+        self.assertEqual(re.findall(r'class="band(?: on)?"', html), [])
+        self.assertIn('class="votes"', html)
 
     # -- the transition log --------------------------------------------------
 
     def test_transition_log_section_is_present(self):
         html = self._how().content.decode("utf-8")
-        self.assertIn("transition", html.lower())
+        self.assertIn("rebalance log", html.lower())
 
     # -- no invented state ---------------------------------------------------
 
@@ -273,8 +260,6 @@ class HowPageTests(AuthenticatedTestCase):
     def test_regime_nodes_are_not_buttons(self):
         html = self._how().content.decode("utf-8")
         self.assertNotIn('<button class="node', html)
-        self.assertEqual(html.count('class="node'), 5)
-        self.assertEqual(
-            html.count('class="node on" aria-current="true"'),
-            html.count('class="node on"'),
-        )
+        # V8 has no five-rung ladder: the state is the 11-window vote.
+        self.assertEqual(html.count('class="node'), 0)
+        self.assertIn('class="votes"', html)

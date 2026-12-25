@@ -99,27 +99,25 @@ class ProcessBoundaryCounterTests(TestCase):
         )
         Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
 
-        v10_patch = patch(
-            "trading.services.watchdog._v10_history_health",
-            return_value={
-                "expected_session": "2026-12-16",
-                "stale": False,
-                "stale_tickers": [],
-                "tickers": {},
-            },
-        )
-        v10_patch.start()
-        self.addCleanup(v10_patch.stop)
-
     def tearDown(self):
         reset_trade_sync_status()
         reset_cancel_status()
         reset_audit_lock_degraded_count()
 
     def _health(self):
-        with patch(
-            "trading.services.watchdog.get_watchdog_status",
-            return_value={"status": "HEALTHY", "active": True},
+        with (
+            patch(
+                "trading.services.watchdog.get_watchdog_status",
+                return_value={"status": "HEALTHY", "active": True},
+            ),
+            patch(
+                "trading.services.watchdog._v8_panel_health",
+                return_value={
+                    "expected_session": "2026-12-16",
+                    "last_session": "2026-12-16",
+                    "stale": False,
+                },
+            ),
         ):
             return check_system_health()
 

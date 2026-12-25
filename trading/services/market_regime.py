@@ -626,6 +626,12 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
             "as_of": None,
             "rhi_category": "Pending",
             "rhi_badge_css": "bg-secondary-subtle text-secondary border border-secondary-subtle",
+            # The legacy QQQ ladder telemetry the shared templates still read;
+            # V8 has no QQQ ladder, so they render as an em dash.
+            "qqq_close": None,
+            "qqq_sma200": None,
+            "qqq_vol20": None,
+            "qqq_vol20_pct": None,
             # V8 telemetry the UI reads; empty until the panel exists.
             "regime_vote": None,
             "gross": None,
@@ -700,6 +706,12 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
             if risk_on
             else "bg-danger-subtle text-danger border border-danger-subtle"
         ),
+        # The legacy QQQ ladder telemetry the shared templates still read;
+        # V8 has no QQQ ladder, so they render as an em dash.
+        "qqq_close": None,
+        "qqq_sma200": None,
+        "qqq_vol20": None,
+        "qqq_vol20_pct": None,
         # V8 telemetry: the vote, the gross it buys, the target book and the
         # signal stats behind it, all from the same selection the host acts on.
         "regime_vote": float(selection.regime),

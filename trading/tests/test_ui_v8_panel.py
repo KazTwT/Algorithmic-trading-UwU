@@ -3,15 +3,12 @@
 UI-A5: with ``SystemSettings.strategy == "v8"`` both pages used to show the
 V10.1 five-rung ladder, the QQQ 200-day gauge and the V10.1 replay copy under
 a "V8" heading.  These tests pin the branch: V8 shows the SPY vote, the gross
-scaling and the target book; V10.1 keeps its ladder; the re-entry buffer is a
-fraction rendered as a percentage.
+scaling and the target book, and no V10.1 copy leaks through.
 """
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.urls import reverse
@@ -79,24 +76,6 @@ def _v8_payload():
             "windows": [10, 30, 60],
             "caps": [{"ticker": "SPY", "cap": 0.95}],
         },
-    }
-
-
-def _v10_payload():
-    return {
-        "label": "Risk off",
-        "status": "RISK_OFF",
-        "description": "V10.1 test payload",
-        "data_stale": False,
-        "expected_session": "2026-12-18",
-        "long_entry_allowed": False,
-        "target": "BIL",
-        "as_of": "2026-12-18",
-        "rhi_category": "Defensive",
-        "rhi_badge_css": "",
-        "qqq_vol20": 0.43,
-        "qqq_close": 500.0,
-        "qqq_sma200": 480.0,
     }
 
 
@@ -266,107 +245,3 @@ class V8WhyBlockTests(_RegimeStubMixin, AuthenticatedTestCase):
         # no sizing numbers yet: nothing to say.
         self.assertEqual(_v8_sizing_notes(None, None, None, 0, 0), (None, None))
 
-
-class V10LadderTests(_RegimeStubMixin, AuthenticatedTestCase):
-    def setUp(self):
-        _make_portfolio()
-        settings_obj = SystemSettings.get_settings()
-        settings_obj.strategy = "v10.1"
-        settings_obj.save(update_fields=["strategy"])
-
-    def test_v10_1_keeps_the_ladder_and_never_shows_the_v8_vote(self):
-        html = self._get("ui:desk", _v10_payload())
-        self.assertIn("5 states", html)
-        self.assertIn("QQQ vs 200-day", html)
-        self.assertIn("Re-entry buffer", html)
-        self.assertNotIn("3 windows", html)
-        self.assertNotIn("Gross ceiling", html)
-        self.assertNotIn("Realised vol", html)
-
-    def test_v10_1_how_keeps_the_replay_copy(self):
-        html = self._get("ui:how", _v10_payload())
-        self.assertIn("Transition log", html)
-        self.assertIn("The rung picks one fund", html)
-        self.assertNotIn("Rebalance log", html)
-        self.assertNotIn("Gross ceiling", html)
-
-
-class ReentryBufferFormatTests(AuthenticatedTestCase):
-    def test_reentry_buffer_fraction_is_rendered_as_a_percentage(self):
-        _make_portfolio()
-        decision = SimpleNamespace(
-            as_of=date(2026, 12, 18),
-            targets=[],
-            regime="CALM",
-            qqq_vol20=0.15,
-            qqq_close=500.0,
-            qqq_sma_slow=480.0,
-            notes=(),
-            state=SimpleNamespace(below_count=0),
-        )
-        rungs = [(date(2026, 12, 18), "CALM", 0.15, ())]
-        config = {
-            "vol_calm": 0.20,
-            "vol_high": 0.32,
-            "panic_vol": 0.60,
-            "confirm_sessions": 5,
-            "reentry_buffer": 0.0125,
-        }
-        with patch(
-            "trading.ui_views._v10_replay",
-            return_value=(decision, rungs, config),
-        ):
-            how = self.client.get(reverse("ui:how"))
-            desk = self.client.get(reverse("ui:desk"))
-        self.assertEqual(how.status_code, 200)
-        self.assertEqual(desk.status_code, 200)
-        for response in (how, desk):
-            html = response.content.decode("utf-8")
-            self.assertIn("1.25%", html)
-            self.assertNotIn("0.01%", html)
-
-
-class BelowCountFormatTests(AuthenticatedTestCase):
-    """The state machine keeps counting after the gate opens; "25 of 5" read
-    like a broken fraction, so a confirmed count says so instead."""
-
-    def setUp(self):
-        _make_portfolio()
-
-    def _html(self, below_count):
-        decision = SimpleNamespace(
-            as_of=date(2026, 12, 18),
-            targets=[],
-            regime="RISK_OFF",
-            qqq_vol20=0.15,
-            qqq_close=500.0,
-            qqq_sma_slow=480.0,
-            notes=(),
-            state=SimpleNamespace(below_count=below_count),
-        )
-        rungs = [(date(2026, 12, 18), "RISK_OFF", 0.15, ())]
-        config = {
-            "vol_calm": 0.20,
-            "vol_high": 0.32,
-            "panic_vol": 0.60,
-            "confirm_sessions": 5,
-            "reentry_buffer": 0.0125,
-        }
-        with patch(
-            "trading.ui_views._v10_replay",
-            return_value=(decision, rungs, config),
-        ):
-            how = self.client.get(reverse("ui:how"))
-            desk = self.client.get(reverse("ui:desk"))
-        self.assertEqual(how.status_code, 200)
-        self.assertEqual(desk.status_code, 200)
-        return how.content.decode("utf-8"), desk.content.decode("utf-8")
-
-    def test_a_confirmed_below_count_does_not_read_as_a_broken_fraction(self):
-        for html in self._html(25):
-            self.assertIn("25 \u00b7 confirmed", html)
-            self.assertNotIn("25 of 5", html)
-
-    def test_a_counting_below_count_still_reads_as_of(self):
-        for html in self._html(3):
-            self.assertIn("3 of 5", html)

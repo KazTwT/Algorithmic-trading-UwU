@@ -119,11 +119,7 @@ class RunCycleSafetyControlTests(AuthenticatedTestCase):
         self._engage_manual_kill()
         service = AutoTraderService(portfolio=self.portfolio)
 
-        with (
-            patch.object(service, "maintain_overnight_window", return_value={}),
-            patch.object(service, "overnight_maintenance_due", return_value=False),
-        ):
-            result = service.run_cycle(force=True)
+        result = service.run_cycle(force=True)
 
         self.assertFalse(result["success"])
         self.assertTrue(self.risk.is_kill_switch_active()[0])
@@ -134,11 +130,7 @@ class RunCycleSafetyControlTests(AuthenticatedTestCase):
         self.addCleanup(self._clear_breaker)
         service = AutoTraderService(portfolio=self.portfolio)
 
-        with (
-            patch.object(service, "maintain_overnight_window", return_value={}),
-            patch.object(service, "overnight_maintenance_due", return_value=False),
-        ):
-            result = service.run_cycle(force=True)
+        result = service.run_cycle(force=True)
 
         self.assertFalse(result["success"])
         self.settings.refresh_from_db()

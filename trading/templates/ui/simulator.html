@@ -8,7 +8,7 @@
         <div class="toolbar">
           <span class="badge badge-warn badge-dot">Developer tool</span>
           <p class="card-sub" style="margin:0"><b>Strategy simulator</b> — replays a strategy over stored price history.
-            {% if v8_available %}V8 replays the {% if v8_source == "db" %}stored price panel{% else %}research panel{% endif %} ({{ v8_bounds.min|date:"Y-m-d" }} → {{ v8_bounds.max|date:"Y-m-d" }}); V10.1 replays the stored QQQ bars.{% else %}V8 replay needs the research panel or the stored price table, neither of which is available on this server — only V10.1 is available.{% endif %}
+            {% if v8_available %}V8 replays the {% if v8_source == "db" %}stored price panel{% else %}research panel{% endif %} ({{ v8_bounds.min|date:"Y-m-d" }} → {{ v8_bounds.max|date:"Y-m-d" }}).{% else %}V8 replay needs the research panel or the stored price table, neither of which is available on this server.{% endif %}
             It never touches an account, never places an order and never writes a position.</p>
           <div class="spacer"></div>
           <span class="chip">{{ run_count }} saved run{{ run_count|pluralize }}</span>
@@ -31,15 +31,13 @@
           <label class="field">
             <span class="field-k">Strategy</span>
             <select class="select" name="strategy" id="sim-strategy">
-              <option value="v10" data-action="{% url 'trading:api_run_simulation' %}"
-                      data-min="{{ bounds.min|date:'Y-m-d' }}" data-max="{{ bounds.max|date:'Y-m-d' }}"
-                      data-note="Data through {{ bounds.max|date:'d M Y' }} (first stored bar {{ bounds.min|date:'d M Y' }}). A run reads the stored bars only. If the window reaches past the last stored date it is clipped, not extrapolated."
-                      {% if not is_v8 %}selected{% endif %}>V10.1 — leveraged ETF rotation</option>
               {% if v8_available %}
               <option value="v8" data-action="{% url 'trading:api_run_v8_simulation' %}"
                       data-min="{{ v8_bounds.min|date:'Y-m-d' }}" data-max="{{ v8_bounds.max|date:'Y-m-d' }}"
                       data-note="{% if v8_source == 'db' %}Stored price panel (the live book's own panel){% else %}Research panel{% endif %} through {{ v8_bounds.max|date:'d M Y' }}. The first usable start is {{ v8_bounds.min|date:'d M Y' }} — the replay needs 300 sessions of history behind it. A run reads the {% if v8_source == 'db' %}stored{% else %}staged{% endif %} panel only; a window past the last session is clipped. The four beta caps are re-estimated on the chosen window, so a sub-window is not a slice of the published 2017-2025 equity curve."
-                      {% if is_v8 %}selected{% endif %}>V8 — cross-sectional momentum (live book)</option>
+                      selected>V8 — cross-sectional momentum (live book)</option>
+              {% else %}
+              <option value="v8" disabled>V8 — panel unavailable</option>
               {% endif %}
             </select>
           </label>
@@ -123,11 +121,6 @@
 
           <div class="tbl-wrap" style="margin-top:16px">
             <table class="tbl">
-              <thead id="r-head-v10"><tr>
-                <th>Exit</th><th>Ticker</th><th class="num">Qty</th>
-                <th class="num">Entry</th><th class="num">Exit</th>
-                <th class="num">P&amp;L</th><th class="num">%</th><th>Reason</th>
-              </tr></thead>
               <thead id="r-head-v8" hidden><tr>
                 <th>Rebalance</th><th>Ticker</th><th class="num">Weight</th>
                 <th class="num">Price</th><th class="num">Book gross</th>

@@ -3,7 +3,7 @@
 The live V8 row holds ``max_portfolio_margin_ratio=1.00``,
 ``max_position_pct_portfolio=30`` and ``max_capital_per_stock=$300k``, but
 ``RiskGatekeeper`` raises those to the V8 engine caps (3.50x gross, 3.50x /
-top_n per name) and clamps V10.1 to 1.00x.  Settings showed the raw numbers
+top_n per name).  Settings showed the raw numbers
 with no note, so the fields looked meaningless.  Overnight tolerance/spread
 fields also stayed enabled with overnight execution off, and max short exposure
 stayed enabled with short selling off.
@@ -75,24 +75,6 @@ class EffectiveLimitsTests(TestCase):
         block = self._limits(self._body())
         self.assertIn("<b>4.00×</b>", block)
         self.assertNotIn("<b>3.50×</b>", block)
-
-    def test_v10_clamps_margin_to_cash(self):
-        self._set(strategy="v10", max_portfolio_margin_ratio=Decimal("3.50"))
-        block = self._limits(self._body())
-        self.assertIn("Effective limits for V10.1", block)
-        self.assertIn("<b>1.00×</b>", block)
-        self.assertNotIn("<b>3.50×</b>", block)
-        self.assertIn("clamped to 1.00×", block)
-
-    def test_v10_shows_the_stored_per_name_limits(self):
-        self._set(
-            strategy="v10",
-            max_position_pct_portfolio=Decimal("25.00"),
-            max_capital_per_stock=Decimal("150000.00"),
-        )
-        block = self._limits(self._body())
-        self.assertIn("25.0% of equity", block)
-        self.assertIn("$150,000.00", block)
 
     # -- inactive fields ----------------------------------------------------
 

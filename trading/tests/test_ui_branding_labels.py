@@ -43,10 +43,13 @@ class BrandingLabelTests(TestCase):
         self.assertTrue(footer.startswith("V8 · "), footer)
         self.assertNotIn("v10.1", footer.lower())
 
-    def test_settings_footer_shows_v10_when_strategy_is_v10(self):
+    def test_settings_footer_never_shows_the_retired_engine(self):
+        # V10.1 was retired on 2026-12-25: a row still holding "v10" is coerced
+        # to V8 on save, so the footer can only ever name V8.
         self._set_strategy("v10")
         footer = self._footer(self._get("ui:settings"))
-        self.assertTrue(footer.startswith("V10.1 · "), footer)
+        self.assertTrue(footer.startswith("V8 · "), footer)
+        self.assertNotIn("v10.1", footer.lower())
 
     # --- simulator intro -------------------------------------------------
 
@@ -62,34 +65,37 @@ class BrandingLabelTests(TestCase):
         ), mock.patch.object(v8_simulator, "bounds", return_value=bounds):
             return self._get("ui:simulator")
 
-    def test_simulator_chip_names_both_engines_when_the_panel_is_staged(self):
+    def test_simulator_chip_names_v8_when_the_panel_is_staged(self):
         self._set_strategy("v8")
         html = self._simulator(staged=True)
-        self.assertEqual(self._chip(html), "V10.1 + V8 simulator · replay")
+        self.assertEqual(self._chip(html), "V8 simulator · replay")
         self.assertIn("V8 — cross-sectional momentum (live book)", html)
 
-    def test_simulator_chip_is_v10_only_without_the_panel(self):
+    def test_simulator_chip_says_panel_unavailable_without_the_panel(self):
         self._set_strategy("v8")
         html = self._simulator(staged=False)
-        self.assertEqual(self._chip(html), "V10.1 simulator · replay")
-        self.assertIn("V8 replay needs the research panel", html)
-        self.assertNotIn('value="v8"', html)
+        self.assertEqual(
+            self._chip(html), "V8 (panel unavailable) simulator · replay"
+        )
+        self.assertIn("V8 — panel unavailable", html)
+        self.assertNotIn('value="v8" data-action', html)
 
-    def test_simulator_offers_the_v8_option_only_when_the_panel_is_staged(self):
-        self._set_strategy("v10")
-        self.assertIn('value="v8"', self._simulator(staged=True))
-        self.assertNotIn('value="v8"', self._simulator(staged=False))
+    def test_simulator_offers_v8_only_when_the_panel_is_staged(self):
+        self._set_strategy("v8")
+        self.assertIn('value="v8" data-action', self._simulator(staged=True))
+        self.assertNotIn('value="v8" data-action', self._simulator(staged=False))
 
     # --- V10-only controls on the V8 book --------------------------------
 
-    def test_settings_flags_overnight_and_short_controls_as_v10_only_on_v8(self):
+    def test_settings_flags_overnight_and_short_controls_as_inert(self):
         self._set_strategy("v8")
         html = self._get("ui:settings")
         self.assertIn("V8 has no overnight book", html)
         self.assertIn("V8 is long-only", html)
 
-    def test_settings_do_not_flag_v10_only_controls_on_v10(self):
+    def test_settings_never_offer_the_retired_engine(self):
+        # V10.1 was retired on 2026-12-25: the strategy select has one option.
         self._set_strategy("v10")
         html = self._get("ui:settings")
-        self.assertNotIn("V8 has no overnight book", html)
-        self.assertNotIn("V8 is long-only", html)
+        self.assertNotIn('value="v10"', html)
+        self.assertNotIn("V10.1 — leveraged rotation", html)

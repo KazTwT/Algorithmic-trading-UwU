@@ -57,13 +57,12 @@ python manage.py snaptrade_check 2>/dev/null || \
     echo "[Render Warning] SnapTrade credential check failed; the masked client id and verdict are in the line above."
 
 echo "Checking and restoring connected portfolio state..."
-# Seed the four V10.1 rotation ETFs' history, never the retired 503-ticker
-# S&P 500 momentum scanner universe.  The V8 panel is refreshed by the daemon
-# itself (refresh_v8_panel) and is not seeded here.
-# Never hide a failure here: the daemon refuses to plan without complete V10
-# history, and a bad restore alias must be visible in the deploy log.
-if ! python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing(); from trading.services.v10_history import ensure_v10_history; ensure_v10_history()"; then
-    echo "[Render Error] Portfolio restore / V10 history seed failed; the daemon will refuse to plan until the history is repaired." >&2
+# V10.1 was retired on 2026-12-25: the four-ETF rotation history is no longer
+# seeded.  The V8 panel is refreshed by the daemon itself (refresh_v8_panel).
+# Never hide a failure here: a bad restore alias must be visible in the deploy
+# log.
+if ! python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing()"; then
+    echo "[Render Error] Portfolio restore failed; the daemon will refuse to plan until the state is repaired." >&2
 fi
 
 echo "Collecting static assets for WhiteNoise..."

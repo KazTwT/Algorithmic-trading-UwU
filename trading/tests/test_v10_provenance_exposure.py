@@ -1,14 +1,15 @@
-"""#185: expose the latest V10 bar provenance in the dashboard and health."""
+"""#185: the V10 engine reports the latest bar provenance.
+
+The dashboard/health exposure was removed with V10.1 on 2026-12-25.
+"""
 
 from datetime import date
 from decimal import Decimal
-from unittest.mock import patch
 
 from portfolio.models import Portfolio
 from trading.tests.support import AuthenticatedTestCase
 from trading.models import PriceData, Stock
 from trading.services.engine_v10 import V10Engine
-from trading.services.watchdog import check_system_health
 
 
 class V10ProvenanceExposureTests(AuthenticatedTestCase):
@@ -56,20 +57,3 @@ class V10ProvenanceExposureTests(AuthenticatedTestCase):
         self.assertEqual(provenance["QQQ"]["close_minute_et"], 16 * 60)
         self.assertFalse(provenance["TQQQ"]["verified"])
         self.assertEqual(provenance["TQQQ"]["session_kind"], "overnight")
-
-    def test_dashboard_and_health_expose_provenance(self):
-        response = self.client.get("/legacy/")
-        self.assertEqual(response.status_code, 200)
-        dashboard = response.context["v10_price_provenance"]
-        self.assertTrue(dashboard["QQQ"]["verified"])
-        self.assertFalse(dashboard["TQQQ"]["verified"])
-
-        with patch(
-            "trading.services.watchdog.get_watchdog_status",
-            return_value={"status": "HEALTHY", "active": True},
-        ):
-            health = check_system_health()
-
-        self.assertIn("QQQ", health["v10_data"])
-        self.assertTrue(health["v10_data"]["QQQ"]["verified"])
-        self.assertFalse(health["v10_data"]["TQQQ"]["verified"])

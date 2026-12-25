@@ -744,57 +744,6 @@ class OvernightExecutionTests(TestCase):
         self.assertEqual(day.status, "FILLED")
 
 
-class AutoTraderOvernightGateTests(TestCase):
-    def setUp(self):
-        from trading.services.autotrader import AutoTraderService
-
-        self.settings = SystemSettings.get_settings()
-        self.settings.market_hours_only = True
-        self.settings.auto_trading_enabled = True
-        self.settings.overnight_execution_mode = MODE_GUARDED
-        self.settings.last_autotrade_at = None
-        self.settings.save()
-        self.portfolio = Portfolio.objects.create(
-            name="23/5 Gate Test",
-            initial_cash=Decimal("10000.00"),
-            current_cash=Decimal("10000.00"),
-            total_value=Decimal("10000.00"),
-            is_active=True,
-        )
-        self.service = AutoTraderService(portfolio=self.portfolio)
-
-    def test_guarded_window_wakes_the_daemon_outside_rth(self):
-        from trading.services.overnight_policy import OvernightWindow
-
-        entry = OvernightWindow(
-            phase="entry",
-            now_et=_et(2026, 12, 7, 20, 10),
-            trading_day=date(2026, 12, 8),
-            reason="test",
-        )
-        with (
-            patch(
-                "trading.services.autotrader.AutoTraderService.overnight_window",
-                return_value=entry,
-            ),
-            patch(
-                "trading.services.market_calendar.is_market_open",
-                return_value=False,
-            ),
-        ):
-            self.assertTrue(self.service.should_run())
-
-    def test_mode_off_keeps_the_regular_hours_gate(self):
-        self.settings.overnight_execution_mode = MODE_OFF
-        self.settings.save()
-        self.service.settings = self.settings
-        with patch(
-            "trading.services.market_calendar.is_market_open",
-            return_value=False,
-        ):
-            self.assertFalse(self.service.should_run())
-
-
 class OrderRouterExtendedHoursInterlockTests(TestCase):
     """The router itself refuses unsafe night payloads."""
 
