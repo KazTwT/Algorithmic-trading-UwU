@@ -1,0 +1,54 @@
+[
+  {
+    "window": "2021-09-08..2023-03-02",
+    "sessions": 373,
+    "headline": 0.8,
+    "uncapped": -18.9,
+    "spy": -6.8,
+    "lev_mean": 1.02,
+    "lev_lt05": 43.0,
+    "lev_lt1": 59.0,
+    "g_mean": 0.47,
+    "g_off": 84.0,
+    "dd": -25.8
+  },
+  {
+    "window": "2025-02-13..2025-07-18",
+    "sessions": 107,
+    "headline": 6.0,
+    "uncapped": -45.3,
+    "spy": 11.3,
+    "lev_mean": 1.7,
+    "lev_lt05": 28.0,
+    "lev_lt1": 52.0,
+    "g_mean": 0.62,
+    "g_off": 60.0,
+    "dd": -20.7
+  },
+  {
+    "window": "2018-01-22..2018-09-10",
+    "sessions": 161,
+    "headline": 2.7,
+    "uncapped": -23.3,
+    "spy": 5.7,
+    "lev_mean": 0.77,
+    "lev_lt05": 20.0,
+    "lev_lt1": 84.0,
+    "g_mean": 0.87,
+    "g_off": 52.0,
+    "dd": -15.1
+  },
+  {
+    "window": "2023-12-12..2024-03-18",
+    "sessions": 66,
+    "headline": 9.4,
+    "uncapped": 6.7,
+    "spy": 53.1,
+    "lev_mean": 3.09,
+    "lev_lt05": 0.0,
+    "lev_lt1": 0.0,
+    "g_mean": 0.98,
+    "g_off": 17.0,
+    "dd": -24.5
+  }
+]

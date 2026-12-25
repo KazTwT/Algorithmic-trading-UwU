@@ -232,6 +232,59 @@
       <div class="card-body">
         <div class="card-head">
           <div>
+            <div class="card-title">What flat stretches look like</div>
+            <div class="card-sub">The <b>V8 research book</b> spends most of its time out of the market. That is the gate working, not the engine failing.</div>
+          </div>
+          <span class="chip">{{ flat.SESSIONS }} sessions &middot; {{ flat.MONTHS }} months</span>
+        </div>
+        <p class="card-sub" style="margin-top:14px">
+          Of {{ flat.MONTHS }} months, <b>{{ flat.MONTHS_NEGATIVE }}</b> were down and
+          <b>{{ flat.MONTHS_FLAT }}</b> moved less than 3% either way; the book beat SPY in
+          <b>{{ flat.MONTHS_BEAT_SPY }}</b>. A rolling six-month window was negative
+          <b>{{ flat.ROLL126_NEG_PCT }}%</b> of the time and under 5% <b>{{ flat.ROLL126_LT5_PCT }}%</b>
+          of the time, worst <b>{{ flat.ROLL126_MIN_PCT }}%</b> ({{ flat.ROLL126_MIN_DATE }}).
+          The 3.50&times; is a ceiling: average leverage is <b>{{ flat.LEV_MEAN }}&times;</b>,
+          <b>{{ flat.LEV_LT_HALF_PCT }}%</b> of sessions run below 0.5&times; and the regime vote is
+          below full <b>{{ flat.REGIME_OFF_PCT }}%</b> of the time. Those low-leverage sessions earn
+          roughly nothing &mdash; that is where the flat months come from.
+        </p>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Flat window</th><th class="num">Sessions</th><th class="num">This book</th>
+              <th class="num">Same signal, no gate</th><th class="num">SPY</th>
+              <th class="num">Avg lev</th><th>What happened</th>
+            </tr></thead>
+            <tbody>
+              {% for row in flat.FLAT_WINDOWS %}
+              <tr>
+                <td class="strong">{{ row.window }}</td><td class="num">{{ row.sessions }}</td>
+                <td class="num strong">{{ row.headline|floatformat:1 }}%</td>
+                <td class="num{% if row.uncapped < 0 %} down{% endif %}">{{ row.uncapped|floatformat:1 }}%</td>
+                <td class="num">{{ row.spy|floatformat:1 }}%</td>
+                <td class="num">{{ row.lev_mean|floatformat:2 }}&times;</td><td>{{ row.note }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="card-sub" style="margin-top:14px">
+          Annualised returns. &ldquo;Same signal, no gate&rdquo; is the identical momentum book at
+          2.50&times; without the regime vote or the caps. In the three defensive windows the gate
+          turned a double-digit annual loss into roughly zero. The one window where the book was
+          fully invested and still went nowhere is the December 2023 momentum crash, when SPY rose
+          53% while the book lost 24% peak-to-trough. Five levers aimed at these stretches
+          (rebalance on a regime flip, hysteresis, a binary regime, idle cash in TLT or IEF) were
+          tested with a paired block bootstrap; none cleared the bar of a 5th-percentile Sharpe
+          gain above zero, so the book is unchanged.
+        </p>
+      </div>
+    </section>
+
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
             <div class="card-title">What it costs, honestly</div>
             <div class="card-sub">The <b>V8 research book</b> at four friction levels — the headline is row A.{% if not is_v8 %} V10.1 is a single leveraged ETF, so its costs are the fund's expense ratio plus one spread, not this ladder.{% endif %}</div>
           </div>

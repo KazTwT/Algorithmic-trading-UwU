@@ -1,0 +1,1044 @@
+{
+  "n": 2260,
+  "start": "2017-01-04",
+  "end": "2025-12-30",
+  "monthly": {
+    "months": 108,
+    "neg": 40,
+    "flat3": 45,
+    "beat_spy": 69,
+    "worst": -15.21,
+    "best": 91.56
+  },
+  "yearly": {
+    "2017": {
+      "strat": 50.86,
+      "spy": 20.78,
+      "pos": 75.0,
+      "beat": 66.7,
+      "worst": -10.45
+    },
+    "2018": {
+      "strat": -2.22,
+      "spy": -4.57,
+      "pos": 50.0,
+      "beat": 50.0,
+      "worst": -6.61
+    },
+    "2019": {
+      "strat": 55.57,
+      "spy": 31.22,
+      "pos": 75.0,
+      "beat": 75.0,
+      "worst": -6.29
+    },
+    "2020": {
+      "strat": 95.74,
+      "spy": 18.33,
+      "pos": 75.0,
+      "beat": 83.3,
+      "worst": -6.53
+    },
+    "2021": {
+      "strat": 26.09,
+      "spy": 28.73,
+      "pos": 66.7,
+      "beat": 50.0,
+      "worst": -15.21
+    },
+    "2022": {
+      "strat": 2.51,
+      "spy": -18.18,
+      "pos": 41.7,
+      "beat": 50.0,
+      "worst": -8.59
+    },
+    "2023": {
+      "strat": 55.4,
+      "spy": 26.18,
+      "pos": 66.7,
+      "beat": 66.7,
+      "worst": -13.19
+    },
+    "2024": {
+      "strat": 92.41,
+      "spy": 24.89,
+      "pos": 58.3,
+      "beat": 66.7,
+      "worst": -11.03
+    },
+    "2025": {
+      "strat": 173.65,
+      "spy": 18.6,
+      "pos": 58.3,
+      "beat": 66.7,
+      "worst": -5.79
+    }
+  },
+  "rolling": {
+    "63": {
+      "min": -17.84,
+      "min_date": "2025-05-14",
+      "p10": -5.79,
+      "med": 7.58,
+      "frac_neg": 25.0,
+      "frac_lt5": 43.5,
+      "frac_lt_spy": 32.7
+    },
+    "126": {
+      "min": -20.59,
+      "min_date": "2025-06-10",
+      "p10": -4.31,
+      "med": 19.09,
+      "frac_neg": 13.4,
+      "frac_lt5": 19.4,
+      "frac_lt_spy": 24.5
+    },
+    "252": {
+      "min": -11.67,
+      "min_date": "2022-09-08",
+      "p10": 5.88,
+      "med": 41.77,
+      "frac_neg": 3.5,
+      "frac_lt5": 7.5,
+      "frac_lt_spy": 12.1
+    }
+  },
+  "underwater": [
+    {
+      "peak": "2017-01-04",
+      "trough": "2017-01-09",
+      "recovered": "2017-01-11",
+      "depth": -3.24,
+      "sessions": 4
+    },
+    {
+      "peak": "2017-01-11",
+      "trough": "2017-02-02",
+      "recovered": "2017-03-01",
+      "depth": -15.74,
+      "sessions": 32
+    },
+    {
+      "peak": "2017-03-01",
+      "trough": "2017-03-08",
+      "recovered": "2017-03-15",
+      "depth": -3.19,
+      "sessions": 9
+    },
+    {
+      "peak": "2017-03-16",
+      "trough": "2017-03-17",
+      "recovered": "2017-03-20",
+      "depth": -0.39,
+      "sessions": 1
+    },
+    {
+      "peak": "2017-03-20",
+      "trough": "2017-04-21",
+      "recovered": "2017-04-25",
+      "depth": -8.09,
+      "sessions": 24
+    },
+    {
+      "peak": "2017-04-25",
+      "trough": "2017-04-27",
+      "recovered": "2017-05-02",
+      "depth": -2.85,
+      "sessions": 4
+    },
+    {
+      "peak": "2017-05-09",
+      "trough": "2017-05-10",
+      "recovered": "2017-05-12",
+      "depth": -0.13,
+      "sessions": 2
+    },
+    {
+      "peak": "2017-05-16",
+      "trough": "2017-05-18",
+      "recovered": "2017-05-22",
+      "depth": -0.92,
+      "sessions": 3
+    },
+    {
+      "peak": "2017-05-25",
+      "trough": "2017-05-26",
+      "recovered": "2017-05-30",
+      "depth": -0.23,
+      "sessions": 1
+    },
+    {
+      "peak": "2017-05-30",
+      "trough": "2017-05-31",
+      "recovered": "2017-06-01",
+      "depth": -0.38,
+      "sessions": 1
+    },
+    {
+      "peak": "2017-06-02",
+      "trough": "2017-06-12",
+      "recovered": "2017-07-14",
+      "depth": -4.55,
+      "sessions": 28
+    },
+    {
+      "peak": "2017-07-17",
+      "trough": "2017-07-18",
+      "recovered": "2017-07-20",
+      "depth": -0.76,
+      "sessions": 2
+    },
+    {
+      "peak": "2017-07-20",
+      "trough": "2017-08-18",
+      "recovered": "2017-08-31",
+      "depth": -6.18,
+      "sessions": 29
+    },
+    {
+      "peak": "2017-09-01",
+      "trough": "2017-09-08",
+      "recovered": "2017-09-15",
+      "depth": -2.12,
+      "sessions": 8
+    },
+    {
+      "peak": "2017-09-18",
+      "trough": "2017-09-19",
+      "recovered": "2017-09-22",
+      "depth": -1.5,
+      "sessions": 3
+    },
+    {
+      "peak": "2017-09-27",
+      "trough": "2017-09-29",
+      "recovered": "2017-10-02",
+      "depth": -1.88,
+      "sessions": 2
+    },
+    {
+      "peak": "2017-10-02",
+      "trough": "2017-10-04",
+      "recovered": "2017-10-05",
+      "depth": -0.65,
+      "sessions": 2
+    },
+    {
+      "peak": "2017-10-05",
+      "trough": "2017-10-09",
+      "recovered": "2017-10-10",
+      "depth": -0.94,
+      "sessions": 2
+    },
+    {
+      "peak": "2017-10-10",
+      "trough": "2017-10-12",
+      "recovered": "2017-10-16",
+      "depth": -0.41,
+      "sessions": 3
+    },
+    {
+      "peak": "2017-10-16",
+      "trough": "2017-10-17",
+      "recovered": "2017-10-19",
+      "depth": -0.49,
+      "sessions": 2
+    },
+    {
+      "peak": "2017-10-20",
+      "trough": "2017-10-23",
+      "recovered": "2017-10-24",
+      "depth": -0.79,
+      "sessions": 1
+    },
+    {
+      "peak": "2017-10-24",
+      "trough": "2017-10-31",
+      "recovered": "2017-11-13",
+      "depth": -2.81,
+      "sessions": 13
+    },
+    {
+      "peak": "2017-11-14",
+      "trough": "2017-11-15",
+      "recovered": "2017-11-16",
+      "depth": -1.27,
+      "sessions": 1
+    },
+    {
+      "peak": "2017-11-21",
+      "trough": "2017-11-27",
+      "recovered": "2017-11-28",
+      "depth": -0.79,
+      "sessions": 3
+    },
+    {
+      "peak": "2017-11-30",
+      "trough": "2017-12-01",
+      "recovered": "2017-12-04",
+      "depth": -0.29,
+      "sessions": 1
+    },
+    {
+      "peak": "2017-12-04",
+      "trough": "2017-12-06",
+      "recovered": "2017-12-08",
+      "depth": -1.44,
+      "sessions": 3
+    },
+    {
+      "peak": "2017-12-08",
+      "trough": "2017-12-14",
+      "recovered": "2017-12-18",
+      "depth": -1.17,
+      "sessions": 5
+    },
+    {
+      "peak": "2017-12-18",
+      "trough": "2017-12-19",
+      "recovered": "2017-12-21",
+      "depth": -0.36,
+      "sessions": 2
+    },
+    {
+      "peak": "2017-12-26",
+      "trough": "2017-12-27",
+      "recovered": "2017-12-28",
+      "depth": -0.03,
+      "sessions": 1
+    },
+    {
+      "peak": "2017-12-28",
+      "trough": "2017-12-29",
+      "recovered": "2018-01-03",
+      "depth": -0.41,
+      "sessions": 2
+    },
+    {
+      "peak": "2018-01-03",
+      "trough": "2018-01-04",
+      "recovered": "2018-01-05",
+      "depth": -0.08,
+      "sessions": 1
+    },
+    {
+      "peak": "2018-01-09",
+      "trough": "2018-01-10",
+      "recovered": "2018-01-11",
+      "depth": -1.19,
+      "sessions": 1
+    },
+    {
+      "peak": "2018-01-12",
+      "trough": "2018-01-16",
+      "recovered": "2018-01-22",
+      "depth": -0.97,
+      "sessions": 4
+    },
+    {
+      "peak": "2018-01-22",
+      "trough": "2018-07-30",
+      "recovered": "2018-09-10",
+      "depth": -15.12,
+      "sessions": 159
+    },
+    {
+      "peak": "2018-09-12",
+      "trough": "2018-09-19",
+      "recovered": "2018-09-24",
+      "depth": -0.91,
+      "sessions": 7
+    },
+    {
+      "peak": "2018-09-24",
+      "trough": "2018-09-26",
+      "recovered": "2018-09-27",
+      "depth": -0.19,
+      "sessions": 2
+    },
+    {
+      "peak": "2018-09-27",
+      "trough": "2019-01-22",
+      "recovered": "2019-02-25",
+      "depth": -9.27,
+      "sessions": 100
+    },
+    {
+      "peak": "2019-03-01",
+      "trough": "2019-03-14",
+      "recovered": "2019-04-01",
+      "depth": -11.71,
+      "sessions": 20
+    },
+    {
+      "peak": "2019-04-03",
+      "trough": "2019-04-04",
+      "recovered": "2019-04-08",
+      "depth": -1.48,
+      "sessions": 2
+    },
+    {
+      "peak": "2019-04-08",
+      "trough": "2019-04-09",
+      "recovered": "2019-04-10",
+      "depth": -0.54,
+      "sessions": 1
+    },
+    {
+      "peak": "2019-04-10",
+      "trough": "2019-04-17",
+      "recovered": "2019-04-24",
+      "depth": -8.76,
+      "sessions": 8
+    },
+    {
+      "peak": "2019-04-24",
+      "trough": "2019-05-01",
+      "recovered": "2019-05-03",
+      "depth": -3.05,
+      "sessions": 6
+    },
+    {
+      "peak": "2019-05-03",
+      "trough": "2019-05-07",
+      "recovered": "2019-05-16",
+      "depth": -4.71,
+      "sessions": 8
+    },
+    {
+      "peak": "2019-05-16",
+      "trough": "2019-05-29",
+      "recovered": "2019-07-15",
+      "depth": -4.94,
+      "sessions": 39
+    },
+    {
+      "peak": "2019-07-18",
+      "trough": "2019-08-05",
+      "recovered": "2019-09-03",
+      "depth": -2.11,
+      "sessions": 31
+    },
+    {
+      "peak": "2019-09-04",
+      "trough": "2019-10-02",
+      "recovered": "2019-11-01",
+      "depth": -12.81,
+      "sessions": 41
+    },
+    {
+      "peak": "2019-11-01",
+      "trough": "2019-11-05",
+      "recovered": "2019-11-08",
+      "depth": -5.1,
+      "sessions": 4
+    },
+    {
+      "peak": "2019-11-18",
+      "trough": "2019-11-22",
+      "recovered": "2019-11-27",
+      "depth": -4.59,
+      "sessions": 6
+    },
+    {
+      "peak": "2019-11-27",
+      "trough": "2019-12-03",
+      "recovered": "2019-12-05",
+      "depth": -3.77,
+      "sessions": 4
+    },
+    {
+      "peak": "2019-12-06",
+      "trough": "2019-12-09",
+      "recovered": "2019-12-10",
+      "depth": -0.25,
+      "sessions": 1
+    },
+    {
+      "peak": "2019-12-17",
+      "trough": "2019-12-19",
+      "recovered": "2019-12-23",
+      "depth": -2.67,
+      "sessions": 3
+    },
+    {
+      "peak": "2019-12-23",
+      "trough": "2019-12-24",
+      "recovered": "2019-12-26",
+      "depth": -0.32,
+      "sessions": 1
+    },
+    {
+      "peak": "2019-12-26",
+      "trough": "2019-12-30",
+      "recovered": "2020-01-02",
+      "depth": -1.14,
+      "sessions": 3
+    },
+    {
+      "peak": "2020-01-02",
+      "trough": "2020-01-03",
+      "recovered": "2020-01-08",
+      "depth": -2.11,
+      "sessions": 3
+    },
+    {
+      "peak": "2020-01-09",
+      "trough": "2020-01-10",
+      "recovered": "2020-01-13",
+      "depth": -0.95,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-01-16",
+      "trough": "2020-01-17",
+      "recovered": "2020-01-23",
+      "depth": -0.45,
+      "sessions": 3
+    },
+    {
+      "peak": "2020-01-23",
+      "trough": "2020-02-28",
+      "recovered": "2020-05-11",
+      "depth": -9.3,
+      "sessions": 74
+    },
+    {
+      "peak": "2020-05-11",
+      "trough": "2020-05-26",
+      "recovered": "2020-05-29",
+      "depth": -4.6,
+      "sessions": 12
+    },
+    {
+      "peak": "2020-05-29",
+      "trough": "2020-06-01",
+      "recovered": "2020-06-02",
+      "depth": -0.19,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-06-02",
+      "trough": "2020-06-11",
+      "recovered": "2020-06-19",
+      "depth": -9.72,
+      "sessions": 12
+    },
+    {
+      "peak": "2020-06-22",
+      "trough": "2020-06-26",
+      "recovered": "2020-06-30",
+      "depth": -5.42,
+      "sessions": 5
+    },
+    {
+      "peak": "2020-07-01",
+      "trough": "2020-07-02",
+      "recovered": "2020-07-06",
+      "depth": -0.65,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-07-06",
+      "trough": "2020-07-07",
+      "recovered": "2020-07-08",
+      "depth": -1.35,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-07-10",
+      "trough": "2020-07-13",
+      "recovered": "2020-07-14",
+      "depth": -5.37,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-07-20",
+      "trough": "2020-07-21",
+      "recovered": "2020-07-22",
+      "depth": -2.25,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-07-22",
+      "trough": "2020-07-23",
+      "recovered": "2020-08-05",
+      "depth": -7.22,
+      "sessions": 9
+    },
+    {
+      "peak": "2020-08-05",
+      "trough": "2020-08-06",
+      "recovered": "2020-08-07",
+      "depth": -0.16,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-08-07",
+      "trough": "2020-08-11",
+      "recovered": "2020-08-12",
+      "depth": -5.75,
+      "sessions": 2
+    },
+    {
+      "peak": "2020-08-13",
+      "trough": "2020-08-14",
+      "recovered": "2020-08-17",
+      "depth": -1.22,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-08-17",
+      "trough": "2020-08-20",
+      "recovered": "2020-08-21",
+      "depth": -1.62,
+      "sessions": 3
+    },
+    {
+      "peak": "2020-08-24",
+      "trough": "2020-08-25",
+      "recovered": "2020-08-26",
+      "depth": -0.54,
+      "sessions": 1
+    },
+    {
+      "peak": "2020-08-26",
+      "trough": "2020-09-08",
+      "recovered": "2020-11-16",
+      "depth": -21.58,
+      "sessions": 56
+    },
+    {
+      "peak": "2020-11-17",
+      "trough": "2020-11-19",
+      "recovered": "2020-11-23",
+      "depth": -2.17,
+      "sessions": 3
+    },
+    {
+      "peak": "2020-11-24",
+      "trough": "2020-12-29",
+      "recovered": "2021-01-05",
+      "depth": -5.97,
+      "sessions": 26
+    },
+    {
+      "peak": "2021-01-07",
+      "trough": "2021-01-08",
+      "recovered": "2021-01-11",
+      "depth": -0.13,
+      "sessions": 1
+    },
+    {
+      "peak": "2021-01-12",
+      "trough": "2021-01-29",
+      "recovered": "2021-07-22",
+      "depth": -6.8,
+      "sessions": 131
+    },
+    {
+      "peak": "2021-07-26",
+      "trough": "2021-07-27",
+      "recovered": "2021-07-28",
+      "depth": -0.01,
+      "sessions": 1
+    },
+    {
+      "peak": "2021-07-30",
+      "trough": "2021-08-02",
+      "recovered": "2021-08-03",
+      "depth": -0.4,
+      "sessions": 1
+    },
+    {
+      "peak": "2021-08-04",
+      "trough": "2021-08-05",
+      "recovered": "2021-08-06",
+      "depth": -0.46,
+      "sessions": 1
+    },
+    {
+      "peak": "2021-08-09",
+      "trough": "2021-08-11",
+      "recovered": "2021-08-12",
+      "depth": -0.65,
+      "sessions": 2
+    },
+    {
+      "peak": "2021-08-17",
+      "trough": "2021-08-18",
+      "recovered": "2021-08-19",
+      "depth": -0.46,
+      "sessions": 1
+    },
+    {
+      "peak": "2021-08-20",
+      "trough": "2021-08-24",
+      "recovered": "2021-08-30",
+      "depth": -1.44,
+      "sessions": 5
+    },
+    {
+      "peak": "2021-08-30",
+      "trough": "2021-09-01",
+      "recovered": "2021-09-02",
+      "depth": -0.02,
+      "sessions": 2
+    },
+    {
+      "peak": "2021-09-03",
+      "trough": "2021-09-07",
+      "recovered": "2021-09-08",
+      "depth": -0.61,
+      "sessions": 1
+    },
+    {
+      "peak": "2021-09-08",
+      "trough": "2021-10-04",
+      "recovered": "2023-03-02",
+      "depth": -25.85,
+      "sessions": 371
+    },
+    {
+      "peak": "2023-03-03",
+      "trough": "2023-03-15",
+      "recovered": "2023-04-03",
+      "depth": -10.68,
+      "sessions": 20
+    },
+    {
+      "peak": "2023-04-03",
+      "trough": "2023-04-06",
+      "recovered": "2023-04-18",
+      "depth": -7.97,
+      "sessions": 9
+    },
+    {
+      "peak": "2023-04-19",
+      "trough": "2023-04-25",
+      "recovered": "2023-05-01",
+      "depth": -7.77,
+      "sessions": 7
+    },
+    {
+      "peak": "2023-05-01",
+      "trough": "2023-05-04",
+      "recovered": "2023-05-05",
+      "depth": -4.5,
+      "sessions": 3
+    },
+    {
+      "peak": "2023-05-08",
+      "trough": "2023-05-12",
+      "recovered": "2023-05-18",
+      "depth": -3.67,
+      "sessions": 7
+    },
+    {
+      "peak": "2023-05-18",
+      "trough": "2023-05-24",
+      "recovered": "2023-05-25",
+      "depth": -5.15,
+      "sessions": 4
+    },
+    {
+      "peak": "2023-05-30",
+      "trough": "2023-05-31",
+      "recovered": "2023-06-01",
+      "depth": -2.88,
+      "sessions": 1
+    },
+    {
+      "peak": "2023-06-02",
+      "trough": "2023-06-05",
+      "recovered": "2023-06-06",
+      "depth": -0.61,
+      "sessions": 1
+    },
+    {
+      "peak": "2023-06-06",
+      "trough": "2023-06-07",
+      "recovered": "2023-06-12",
+      "depth": -3.63,
+      "sessions": 3
+    },
+    {
+      "peak": "2023-06-15",
+      "trough": "2023-06-16",
+      "recovered": "2023-06-20",
+      "depth": -1.11,
+      "sessions": 1
+    },
+    {
+      "peak": "2023-06-20",
+      "trough": "2023-06-26",
+      "recovered": "2023-06-27",
+      "depth": -2.9,
+      "sessions": 4
+    },
+    {
+      "peak": "2023-06-27",
+      "trough": "2023-06-28",
+      "recovered": "2023-06-30",
+      "depth": -1.37,
+      "sessions": 2
+    },
+    {
+      "peak": "2023-06-30",
+      "trough": "2023-07-07",
+      "recovered": "2023-07-13",
+      "depth": -2.61,
+      "sessions": 7
+    },
+    {
+      "peak": "2023-07-13",
+      "trough": "2023-07-14",
+      "recovered": "2023-07-17",
+      "depth": -0.1,
+      "sessions": 1
+    },
+    {
+      "peak": "2023-07-18",
+      "trough": "2023-07-21",
+      "recovered": "2023-07-27",
+      "depth": -2.81,
+      "sessions": 6
+    },
+    {
+      "peak": "2023-07-31",
+      "trough": "2023-11-08",
+      "recovered": "2023-11-22",
+      "depth": -5.1,
+      "sessions": 80
+    },
+    {
+      "peak": "2023-11-27",
+      "trough": "2023-11-29",
+      "recovered": "2023-11-30",
+      "depth": -2.36,
+      "sessions": 2
+    },
+    {
+      "peak": "2023-11-30",
+      "trough": "2023-12-06",
+      "recovered": "2023-12-11",
+      "depth": -3.65,
+      "sessions": 6
+    },
+    {
+      "peak": "2023-12-12",
+      "trough": "2024-01-31",
+      "recovered": "2024-03-18",
+      "depth": -24.47,
+      "sessions": 64
+    },
+    {
+      "peak": "2024-03-21",
+      "trough": "2024-03-25",
+      "recovered": "2024-03-27",
+      "depth": -1.29,
+      "sessions": 3
+    },
+    {
+      "peak": "2024-03-27",
+      "trough": "2024-04-02",
+      "recovered": "2024-04-03",
+      "depth": -2.02,
+      "sessions": 3
+    },
+    {
+      "peak": "2024-04-03",
+      "trough": "2024-04-04",
+      "recovered": "2024-04-05",
+      "depth": -0.26,
+      "sessions": 1
+    },
+    {
+      "peak": "2024-04-05",
+      "trough": "2024-05-13",
+      "recovered": "2024-05-28",
+      "depth": -8.61,
+      "sessions": 35
+    },
+    {
+      "peak": "2024-05-28",
+      "trough": "2024-06-07",
+      "recovered": "2024-08-22",
+      "depth": -10.67,
+      "sessions": 59
+    },
+    {
+      "peak": "2024-08-27",
+      "trough": "2024-08-29",
+      "recovered": "2024-08-30",
+      "depth": -0.45,
+      "sessions": 2
+    },
+    {
+      "peak": "2024-09-04",
+      "trough": "2024-09-05",
+      "recovered": "2024-09-09",
+      "depth": -2.97,
+      "sessions": 2
+    },
+    {
+      "peak": "2024-09-10",
+      "trough": "2024-09-11",
+      "recovered": "2024-09-13",
+      "depth": -1.58,
+      "sessions": 2
+    },
+    {
+      "peak": "2024-09-16",
+      "trough": "2024-09-19",
+      "recovered": "2024-10-01",
+      "depth": -10.91,
+      "sessions": 10
+    },
+    {
+      "peak": "2024-10-01",
+      "trough": "2024-10-10",
+      "recovered": "2024-10-14",
+      "depth": -5.91,
+      "sessions": 8
+    },
+    {
+      "peak": "2024-10-18",
+      "trough": "2024-11-04",
+      "recovered": "2024-11-06",
+      "depth": -14.51,
+      "sessions": 12
+    },
+    {
+      "peak": "2024-11-06",
+      "trough": "2024-11-07",
+      "recovered": "2024-11-11",
+      "depth": -3.49,
+      "sessions": 2
+    },
+    {
+      "peak": "2024-11-12",
+      "trough": "2024-11-15",
+      "recovered": "2024-11-19",
+      "depth": -1.98,
+      "sessions": 4
+    },
+    {
+      "peak": "2024-11-25",
+      "trough": "2024-12-03",
+      "recovered": "2024-12-04",
+      "depth": -2.82,
+      "sessions": 5
+    },
+    {
+      "peak": "2024-12-05",
+      "trough": "2024-12-18",
+      "recovered": "2025-02-13",
+      "depth": -15.09,
+      "sessions": 45
+    },
+    {
+      "peak": "2025-02-13",
+      "trough": "2025-06-10",
+      "recovered": "2025-07-18",
+      "depth": -20.72,
+      "sessions": 105
+    },
+    {
+      "peak": "2025-07-18",
+      "trough": "2025-07-22",
+      "recovered": "2025-07-23",
+      "depth": -6.92,
+      "sessions": 2
+    },
+    {
+      "peak": "2025-07-28",
+      "trough": "2025-07-29",
+      "recovered": "2025-07-31",
+      "depth": -8.22,
+      "sessions": 2
+    },
+    {
+      "peak": "2025-07-31",
+      "trough": "2025-08-01",
+      "recovered": "2025-08-04",
+      "depth": -2.41,
+      "sessions": 1
+    },
+    {
+      "peak": "2025-08-04",
+      "trough": "2025-08-07",
+      "recovered": "2025-08-12",
+      "depth": -8.25,
+      "sessions": 5
+    },
+    {
+      "peak": "2025-08-12",
+      "trough": "2025-08-21",
+      "recovered": "2025-08-27",
+      "depth": -10.78,
+      "sessions": 10
+    },
+    {
+      "peak": "2025-08-28",
+      "trough": "2025-08-29",
+      "recovered": "2025-09-03",
+      "depth": -5.55,
+      "sessions": 2
+    },
+    {
+      "peak": "2025-09-11",
+      "trough": "2025-09-12",
+      "recovered": "2025-09-15",
+      "depth": -0.52,
+      "sessions": 1
+    },
+    {
+      "peak": "2025-09-16",
+      "trough": "2025-09-17",
+      "recovered": "2025-09-18",
+      "depth": -2.12,
+      "sessions": 1
+    },
+    {
+      "peak": "2025-09-23",
+      "trough": "2025-09-26",
+      "recovered": "2025-09-29",
+      "depth": -4.9,
+      "sessions": 3
+    },
+    {
+      "peak": "2025-10-01",
+      "trough": "2025-10-10",
+      "recovered": null,
+      "depth": -5.26,
+      "sessions": 62
+    }
+  ],
+  "time_underwater_pct": 88.3,
+  "dd_time": {
+    "lt5": 42.7,
+    "lt10": 20.5,
+    "lt15": 7.0,
+    "lt20": 1.5
+  },
+  "lev": {
+    "mean": 1.475,
+    "median": 1.277,
+    "lt05": 24.3,
+    "lt1": 43.4,
+    "gt25": 22.3,
+    "regime_off": 48.6,
+    "hist": {
+      "(0.0, 0.25]": 4.6,
+      "(0.25, 0.5]": 15.7,
+      "(0.5, 1.0]": 20.3,
+      "(1.0, 1.5]": 13.4,
+      "(1.5, 2.0]": 15.9,
+      "(2.0, 2.5]": 7.4,
+      "(2.5, 3.0]": 7.8,
+      "(3.0, 3.6]": 14.9
+    }
+  }
+}

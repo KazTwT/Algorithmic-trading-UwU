@@ -2283,7 +2283,7 @@ def how(request):
     the transition log and the friction ladder all come from the engine's own
     replay or from the published audit table in ``services/v8_friction.py``.
     """
-    from trading.services import v8_friction
+    from trading.services import v8_flat, v8_friction
     from trading.views import _dashboard_context
 
     ctx = _dashboard_context(request)
@@ -2529,6 +2529,7 @@ def how(request):
             "transitions": all_transitions[:8],
             "transition_total": len(all_transitions),
             "friction": v8_friction.FRICTION_SCENARIOS,
+            "flat": v8_flat,
             "plan_bar": v8_friction.PLAN_REQUIRED_CAGR_PCT,
             "replay_sessions": v8_friction.REPLAY_SESSIONS,
             "turnover": v8_friction.TURNOVER_X_NAV,

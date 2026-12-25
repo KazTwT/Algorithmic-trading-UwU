@@ -22,7 +22,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.urls import reverse
 
-from trading.services import v8_friction
+from trading.services import v8_flat, v8_friction
 from trading.tests.support import AuthenticatedTestCase
 
 
@@ -148,6 +148,52 @@ class HowPageTests(AuthenticatedTestCase):
         ):
             html = self._how().content.decode("utf-8")
         self.assertIn("Mon 09:30", html)
+
+    # -- the flat stretches are the gate working, not a broken engine -------
+
+    def test_flat_stretch_panel_renders_the_published_numbers(self):
+        html = self._how().content.decode("utf-8")
+        self.assertIn("What flat stretches look like", html)
+        for row in v8_flat.FLAT_WINDOWS:
+            with self.subTest(window=row["window"]):
+                self.assertIn(row["window"], html)
+                self.assertIn(f"{row['headline']:.1f}%", html)
+                self.assertIn(f"{row['uncapped']:.1f}%", html)
+        self.assertIn(f"{v8_flat.LEV_MEAN}&times;", html)
+        self.assertIn(f"{v8_flat.LEV_LT_HALF_PCT}%", html)
+
+    def test_flat_stretch_panel_says_the_book_is_unchanged(self):
+        html = self._how().content.decode("utf-8")
+        self.assertIn("none cleared the bar", html)
+        self.assertIn("the book is unchanged", html)
+
+    def test_flat_stretch_numbers_match_the_audit_json_when_present(self):
+        """``results/`` is gitignored, so this is a local-only cross-check."""
+        path = Path(settings.BASE_DIR) / "results" / "flat_lab.json"
+        if not path.exists():
+            self.skipTest("results/flat_lab.json is not on this host")
+        audit = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(v8_flat.SESSIONS, audit["n"])
+        self.assertEqual(v8_flat.MONTHS, audit["monthly"]["months"])
+        self.assertEqual(v8_flat.MONTHS_NEGATIVE, audit["monthly"]["neg"])
+        self.assertEqual(v8_flat.MONTHS_FLAT, audit["monthly"]["flat3"])
+        self.assertEqual(v8_flat.MONTHS_BEAT_SPY, audit["monthly"]["beat_spy"])
+        self.assertAlmostEqual(
+            v8_flat.ROLL126_NEG_PCT, audit["rolling"]["126"]["frac_neg"], places=1
+        )
+        self.assertAlmostEqual(
+            v8_flat.ROLL126_LT5_PCT, audit["rolling"]["126"]["frac_lt5"], places=1
+        )
+        self.assertAlmostEqual(
+            v8_flat.ROLL126_MIN_PCT, audit["rolling"]["126"]["min"], places=2
+        )
+        self.assertAlmostEqual(v8_flat.LEV_MEAN, audit["lev"]["mean"], places=2)
+        self.assertAlmostEqual(
+            v8_flat.LEV_LT_HALF_PCT, audit["lev"]["lt05"], places=1
+        )
+        self.assertAlmostEqual(
+            v8_flat.REGIME_OFF_PCT, audit["lev"]["regime_off"], places=1
+        )
 
     # -- the state ladder is a display, not a control ------------------------
 
