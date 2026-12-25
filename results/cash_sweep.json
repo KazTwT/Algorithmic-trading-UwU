@@ -1,0 +1,620 @@
+{
+ "base": {
+  "cagr": 53.8,
+  "sharpe": 1.4859,
+  "maxdd": -25.85,
+  "vol": 32.52
+ },
+ "base_flat": {
+  "n": 2260,
+  "start": "2017-01-04",
+  "end": "2025-12-30",
+  "roll3m": {
+   "min": -17.84,
+   "min_date": "2025-05-14",
+   "p10": -5.79,
+   "med": 7.58,
+   "frac_neg": 25.7,
+   "frac_lt5": 44.7,
+   "frac_lt_spy": 33.7
+  },
+  "roll6m": {
+   "min": -20.59,
+   "min_date": "2025-06-10",
+   "p10": -4.31,
+   "med": 19.09,
+   "frac_neg": 14.2,
+   "frac_lt5": 20.5,
+   "frac_lt_spy": 25.9
+  },
+  "roll12m": {
+   "min": -11.67,
+   "min_date": "2022-09-08",
+   "p10": 5.88,
+   "med": 41.77,
+   "frac_neg": 3.9,
+   "frac_lt5": 8.4,
+   "frac_lt_spy": 13.6
+  },
+  "underwater_episodes": 130,
+  "longest_underwater": [
+   {
+    "peak": "2021-09-08",
+    "trough": "2021-10-04",
+    "recovered": "2023-03-02",
+    "depth": -25.85,
+    "sessions": 371
+   },
+   {
+    "peak": "2018-01-22",
+    "trough": "2018-07-30",
+    "recovered": "2018-09-10",
+    "depth": -15.12,
+    "sessions": 159
+   },
+   {
+    "peak": "2021-01-12",
+    "trough": "2021-01-29",
+    "recovered": "2021-07-22",
+    "depth": -6.8,
+    "sessions": 131
+   },
+   {
+    "peak": "2025-02-13",
+    "trough": "2025-06-10",
+    "recovered": "2025-07-18",
+    "depth": -20.72,
+    "sessions": 105
+   },
+   {
+    "peak": "2018-09-27",
+    "trough": "2019-01-22",
+    "recovered": "2019-02-25",
+    "depth": -9.27,
+    "sessions": 100
+   }
+  ],
+  "time_underwater_pct": 88.3,
+  "dd_time": {
+   "lt5": 42.7,
+   "lt10": 20.5,
+   "lt15": 7.0,
+   "lt20": 1.5
+  }
+ },
+ "bill_path": {
+  "mean_pct": 2.05,
+  "max_pct": 5.63,
+  "mean_2017_2021_pct": 1.08,
+  "mean_2023_2025_pct": 4.89
+ },
+ "fee_annual_pct": 0.1,
+ "runs": {
+  "sweep": {
+   "cagr": 54.59,
+   "sharpe": 1.5017,
+   "maxdd": -25.85,
+   "vol": 32.51,
+   "d_cagr": 0.79,
+   "d_sharpe": 0.0158,
+   "d_maxdd": 0.0,
+   "cash_weight_mean": 0.234,
+   "cash_yield_pp": 4.56,
+   "defensive_ann": 54.59,
+   "windows": {
+    "2021-09-08..2023-03-02": 1.59,
+    "2025-02-13..2025-07-18": 7.37
+   },
+   "defensive_share": 48.6,
+   "boot_vs_base": {
+    "p5": 0.0105,
+    "p50": 0.0156,
+    "p95": 0.0221,
+    "p_gt0": 1.0
+   },
+   "flat": {
+    "n": 2260,
+    "start": "2017-01-04",
+    "end": "2025-12-30",
+    "roll3m": {
+     "min": -17.39,
+     "min_date": "2025-05-14",
+     "p10": -5.7,
+     "med": 7.7,
+     "frac_neg": 25.1,
+     "frac_lt5": 44.4,
+     "frac_lt_spy": 33.0
+    },
+    "roll6m": {
+     "min": -20.12,
+     "min_date": "2025-06-10",
+     "p10": -3.72,
+     "med": 19.31,
+     "frac_neg": 13.8,
+     "frac_lt5": 20.3,
+     "frac_lt_spy": 25.4
+    },
+    "roll12m": {
+     "min": -11.31,
+     "min_date": "2022-09-08",
+     "p10": 6.31,
+     "med": 42.57,
+     "frac_neg": 3.4,
+     "frac_lt5": 7.6,
+     "frac_lt_spy": 12.7
+    },
+    "underwater_episodes": 132,
+    "longest_underwater": [
+     {
+      "peak": "2021-09-08",
+      "trough": "2021-10-04",
+      "recovered": "2023-02-14",
+      "depth": -25.85,
+      "sessions": 360
+     },
+     {
+      "peak": "2018-01-22",
+      "trough": "2018-07-30",
+      "recovered": "2018-09-10",
+      "depth": -14.89,
+      "sessions": 159
+     },
+     {
+      "peak": "2021-01-12",
+      "trough": "2021-01-29",
+      "recovered": "2021-07-22",
+      "depth": -6.8,
+      "sessions": 131
+     },
+     {
+      "peak": "2025-02-13",
+      "trough": "2025-06-10",
+      "recovered": "2025-07-18",
+      "depth": -20.28,
+      "sessions": 105
+     },
+     {
+      "peak": "2018-09-27",
+      "trough": "2019-01-22",
+      "recovered": "2019-02-22",
+      "depth": -8.85,
+      "sessions": 99
+     }
+    ],
+    "time_underwater_pct": 88.1,
+    "dd_time": {
+     "lt5": 41.8,
+     "lt10": 19.9,
+     "lt15": 6.8,
+     "lt20": 1.5
+    }
+   }
+  },
+  "sweep_fee": {
+   "cagr": 54.55,
+   "sharpe": 1.5011,
+   "maxdd": -25.85,
+   "vol": 32.51,
+   "d_cagr": 0.75,
+   "d_sharpe": 0.0152,
+   "d_maxdd": 0.0,
+   "cash_weight_mean": 0.234,
+   "cash_yield_pp": 4.56,
+   "defensive_ann": 54.55,
+   "windows": {
+    "2021-09-08..2023-03-02": 1.55,
+    "2025-02-13..2025-07-18": 7.34
+   },
+   "defensive_share": 48.6,
+   "boot_vs_base": {
+    "p5": 0.01,
+    "p50": 0.0149,
+    "p95": 0.0213,
+    "p_gt0": 1.0
+   },
+   "flat": {
+    "n": 2260,
+    "start": "2017-01-04",
+    "end": "2025-12-30",
+    "roll3m": {
+     "min": -17.4,
+     "min_date": "2025-05-14",
+     "p10": -5.71,
+     "med": 7.7,
+     "frac_neg": 25.2,
+     "frac_lt5": 44.4,
+     "frac_lt_spy": 33.0
+    },
+    "roll6m": {
+     "min": -20.13,
+     "min_date": "2025-06-10",
+     "p10": -3.74,
+     "med": 19.3,
+     "frac_neg": 13.8,
+     "frac_lt5": 20.3,
+     "frac_lt_spy": 25.5
+    },
+    "roll12m": {
+     "min": -11.35,
+     "min_date": "2022-09-08",
+     "p10": 6.29,
+     "med": 42.54,
+     "frac_neg": 3.4,
+     "frac_lt5": 7.7,
+     "frac_lt_spy": 12.8
+    },
+    "underwater_episodes": 132,
+    "longest_underwater": [
+     {
+      "peak": "2021-09-08",
+      "trough": "2021-10-04",
+      "recovered": "2023-02-14",
+      "depth": -25.85,
+      "sessions": 360
+     },
+     {
+      "peak": "2018-01-22",
+      "trough": "2018-07-30",
+      "recovered": "2018-09-10",
+      "depth": -14.9,
+      "sessions": 159
+     },
+     {
+      "peak": "2021-01-12",
+      "trough": "2021-01-29",
+      "recovered": "2021-07-22",
+      "depth": -6.8,
+      "sessions": 131
+     },
+     {
+      "peak": "2025-02-13",
+      "trough": "2025-06-10",
+      "recovered": "2025-07-18",
+      "depth": -20.29,
+      "sessions": 105
+     },
+     {
+      "peak": "2018-09-27",
+      "trough": "2019-01-22",
+      "recovered": "2019-02-22",
+      "depth": -8.86,
+      "sessions": 99
+     }
+    ],
+    "time_underwater_pct": 88.1,
+    "dd_time": {
+     "lt5": 41.8,
+     "lt10": 19.9,
+     "lt15": 6.9,
+     "lt20": 1.5
+    }
+   }
+  },
+  "realistic": {
+   "cagr": 52.5,
+   "sharpe": 1.4599,
+   "maxdd": -25.8,
+   "vol": 32.51,
+   "d_cagr": -1.3,
+   "d_sharpe": -0.026,
+   "d_maxdd": 0.05,
+   "cash_weight_mean": 0.234,
+   "cash_yield_pp": 4.56,
+   "defensive_ann": 52.5,
+   "windows": {
+    "2021-09-08..2023-03-02": 0.76,
+    "2025-02-13..2025-07-18": 3.89
+   },
+   "defensive_share": 48.6,
+   "boot_vs_base": {
+    "p5": -0.0436,
+    "p50": -0.026,
+    "p95": -0.0096,
+    "p_gt0": 0.0045
+   },
+   "flat": {
+    "n": 2260,
+    "start": "2017-01-04",
+    "end": "2025-12-30",
+    "roll3m": {
+     "min": -17.44,
+     "min_date": "2025-05-14",
+     "p10": -5.74,
+     "med": 7.37,
+     "frac_neg": 25.8,
+     "frac_lt5": 45.4,
+     "frac_lt_spy": 33.5
+    },
+    "roll6m": {
+     "min": -20.86,
+     "min_date": "2025-06-10",
+     "p10": -4.06,
+     "med": 18.31,
+     "frac_neg": 14.3,
+     "frac_lt5": 21.0,
+     "frac_lt_spy": 26.3
+    },
+    "roll12m": {
+     "min": -11.22,
+     "min_date": "2022-09-08",
+     "p10": 6.24,
+     "med": 38.76,
+     "frac_neg": 3.4,
+     "frac_lt5": 7.9,
+     "frac_lt_spy": 14.4
+    },
+    "underwater_episodes": 130,
+    "longest_underwater": [
+     {
+      "peak": "2021-09-08",
+      "trough": "2021-10-04",
+      "recovered": "2023-02-14",
+      "depth": -25.8,
+      "sessions": 360
+     },
+     {
+      "peak": "2018-01-22",
+      "trough": "2018-07-30",
+      "recovered": "2018-09-10",
+      "depth": -14.9,
+      "sessions": 159
+     },
+     {
+      "peak": "2024-12-05",
+      "trough": "2025-06-10",
+      "recovered": "2025-07-18",
+      "depth": -20.86,
+      "sessions": 151
+     },
+     {
+      "peak": "2021-01-12",
+      "trough": "2021-01-29",
+      "recovered": "2021-07-22",
+      "depth": -6.8,
+      "sessions": 131
+     },
+     {
+      "peak": "2018-09-27",
+      "trough": "2019-01-22",
+      "recovered": "2019-02-25",
+      "depth": -8.85,
+      "sessions": 100
+     }
+    ],
+    "time_underwater_pct": 88.4,
+    "dd_time": {
+     "lt5": 42.3,
+     "lt10": 20.4,
+     "lt15": 6.9,
+     "lt20": 1.5
+    }
+   }
+  },
+  "sweep_realistic": {
+   "cagr": 55.67,
+   "sharpe": 1.5232,
+   "maxdd": -25.8,
+   "vol": 32.51,
+   "d_cagr": 1.87,
+   "d_sharpe": 0.0373,
+   "d_maxdd": 0.05,
+   "cash_weight_mean": 0.234,
+   "cash_yield_pp": 4.56,
+   "defensive_ann": 55.67,
+   "windows": {
+    "2021-09-08..2023-03-02": 2.02,
+    "2025-02-13..2025-07-18": 8.42
+   },
+   "defensive_share": 48.6,
+   "boot_vs_base": {
+    "p5": 0.0321,
+    "p50": 0.0373,
+    "p95": 0.0434,
+    "p_gt0": 1.0
+   },
+   "flat": {
+    "n": 2260,
+    "start": "2017-01-04",
+    "end": "2025-12-30",
+    "roll3m": {
+     "min": -17.38,
+     "min_date": "2025-05-14",
+     "p10": -5.66,
+     "med": 7.94,
+     "frac_neg": 24.8,
+     "frac_lt5": 44.0,
+     "frac_lt_spy": 32.6
+    },
+    "roll6m": {
+     "min": -19.9,
+     "min_date": "2025-06-10",
+     "p10": -3.57,
+     "med": 19.81,
+     "frac_neg": 13.7,
+     "frac_lt5": 20.2,
+     "frac_lt_spy": 24.9
+    },
+    "roll12m": {
+     "min": -11.08,
+     "min_date": "2022-09-08",
+     "p10": 6.54,
+     "med": 43.66,
+     "frac_neg": 3.3,
+     "frac_lt5": 7.5,
+     "frac_lt_spy": 12.0
+    },
+    "underwater_episodes": 134,
+    "longest_underwater": [
+     {
+      "peak": "2021-09-08",
+      "trough": "2021-10-04",
+      "recovered": "2023-02-14",
+      "depth": -25.8,
+      "sessions": 360
+     },
+     {
+      "peak": "2018-01-22",
+      "trough": "2018-07-30",
+      "recovered": "2018-09-10",
+      "depth": -14.88,
+      "sessions": 159
+     },
+     {
+      "peak": "2021-01-12",
+      "trough": "2021-01-29",
+      "recovered": "2021-07-22",
+      "depth": -6.8,
+      "sessions": 131
+     },
+     {
+      "peak": "2025-02-13",
+      "trough": "2025-06-10",
+      "recovered": "2025-07-18",
+      "depth": -20.12,
+      "sessions": 105
+     },
+     {
+      "peak": "2018-09-27",
+      "trough": "2019-01-22",
+      "recovered": "2019-02-22",
+      "depth": -8.84,
+      "sessions": 99
+     }
+    ],
+    "time_underwater_pct": 87.7,
+    "dd_time": {
+     "lt5": 41.5,
+     "lt10": 19.7,
+     "lt15": 6.7,
+     "lt20": 1.2
+    }
+   }
+  },
+  "realistic_3": {
+   "cagr": 50.91,
+   "sharpe": 1.4275,
+   "maxdd": -25.87,
+   "vol": 32.52,
+   "d_cagr": -2.89,
+   "d_sharpe": -0.0584,
+   "d_maxdd": -0.02,
+   "cash_weight_mean": 0.234,
+   "cash_yield_pp": 4.56,
+   "defensive_ann": 50.91,
+   "windows": {
+    "2021-09-08..2023-03-02": 0.13,
+    "2025-02-13..2025-07-18": 2.39
+   },
+   "defensive_share": 48.6,
+   "boot_vs_base": {
+    "p5": -0.0793,
+    "p50": -0.0583,
+    "p95": -0.0395,
+    "p_gt0": 0.0
+   },
+   "flat": {
+    "n": 2260,
+    "start": "2017-01-04",
+    "end": "2025-12-30",
+    "roll3m": {
+     "min": -17.46,
+     "min_date": "2025-05-14",
+     "p10": -5.75,
+     "med": 7.01,
+     "frac_neg": 26.2,
+     "frac_lt5": 45.8,
+     "frac_lt_spy": 34.3
+    },
+    "roll6m": {
+     "min": -21.19,
+     "min_date": "2025-06-10",
+     "p10": -4.24,
+     "med": 17.62,
+     "frac_neg": 14.6,
+     "frac_lt5": 21.6,
+     "frac_lt_spy": 27.2
+    },
+    "roll12m": {
+     "min": -11.56,
+     "min_date": "2022-09-08",
+     "p10": 5.82,
+     "med": 37.19,
+     "frac_neg": 3.5,
+     "frac_lt5": 8.5,
+     "frac_lt_spy": 15.2
+    },
+    "underwater_episodes": 126,
+    "longest_underwater": [
+     {
+      "peak": "2021-09-08",
+      "trough": "2021-10-04",
+      "recovered": "2023-03-03",
+      "depth": -25.87,
+      "sessions": 372
+     },
+     {
+      "peak": "2018-01-22",
+      "trough": "2018-07-30",
+      "recovered": "2018-09-10",
+      "depth": -14.91,
+      "sessions": 159
+     },
+     {
+      "peak": "2024-12-05",
+      "trough": "2025-06-10",
+      "recovered": "2025-07-18",
+      "depth": -21.19,
+      "sessions": 151
+     },
+     {
+      "peak": "2021-01-12",
+      "trough": "2021-01-29",
+      "recovered": "2021-07-22",
+      "depth": -6.8,
+      "sessions": 131
+     },
+     {
+      "peak": "2018-09-27",
+      "trough": "2019-01-22",
+      "recovered": "2019-02-25",
+      "depth": -8.85,
+      "sessions": 100
+     }
+    ],
+    "time_underwater_pct": 88.7,
+    "dd_time": {
+     "lt5": 43.0,
+     "lt10": 20.8,
+     "lt15": 7.1,
+     "lt20": 1.6
+    }
+   }
+  }
+ },
+ "defensive_split": {
+  "base": {
+   "defensive_ann": -30.45,
+   "offensive_ann": 226.03
+  },
+  "sweep": {
+   "defensive_ann": -29.88,
+   "offensive_ann": 226.71
+  },
+  "sweep_fee": {
+   "defensive_ann": -29.9,
+   "offensive_ann": 226.68
+  },
+  "realistic": {
+   "defensive_ann": -30.52,
+   "offensive_ann": 220.98
+  },
+  "sweep_realistic": {
+   "defensive_ann": -29.55,
+   "offensive_ann": 229.74
+  },
+  "realistic_3": {
+   "defensive_ann": -31.0,
+   "offensive_ann": 216.55
+  }
+ }
+}

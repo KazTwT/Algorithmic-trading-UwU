@@ -1,0 +1,108 @@
+{
+ "windows": {
+  "covid_2020": {
+   "start": "2020-02-19",
+   "end": "2020-03-23",
+   "sessions": 24,
+   "ret_pct": -3.8,
+   "spy_pct": -33.4,
+   "maxdd_pct": -8.54,
+   "worst_day_pct": -3.58,
+   "mean_lev": 0.32
+  },
+  "covid_recovery": {
+   "start": "2020-03-23",
+   "end": "2020-08-18",
+   "sessions": 104,
+   "ret_pct": 72.74,
+   "spy_pct": 48.66,
+   "maxdd_pct": -9.72,
+   "worst_day_pct": -7.31,
+   "mean_lev": 1.77
+  },
+  "q4_2018": {
+   "start": "2018-09-20",
+   "end": "2018-12-24",
+   "sessions": 66,
+   "ret_pct": -6.59,
+   "spy_pct": -18.7,
+   "maxdd_pct": -7.87,
+   "worst_day_pct": -3.47,
+   "mean_lev": 0.45
+  },
+  "bear_2022": {
+   "start": "2022-01-03",
+   "end": "2022-10-12",
+   "sessions": 196,
+   "ret_pct": 0.88,
+   "spy_pct": -24.06,
+   "maxdd_pct": -13.42,
+   "worst_day_pct": -6.67,
+   "mean_lev": 0.6
+  },
+  "momentum_crash": {
+   "start": "2023-12-01",
+   "end": "2024-03-31",
+   "sessions": 81,
+   "ret_pct": 6.74,
+   "spy_pct": 15.43,
+   "maxdd_pct": -24.47,
+   "worst_day_pct": -10.94,
+   "mean_lev": 2.96
+  },
+  "flat_2025": {
+   "start": "2025-02-13",
+   "end": "2025-07-18",
+   "sessions": 107,
+   "ret_pct": 2.51,
+   "spy_pct": 4.64,
+   "maxdd_pct": -20.72,
+   "worst_day_pct": -5.4,
+   "mean_lev": 1.7
+  },
+  "flat_2021_23": {
+   "start": "2021-09-08",
+   "end": "2023-03-02",
+   "sessions": 373,
+   "ret_pct": 1.23,
+   "spy_pct": -9.85,
+   "maxdd_pct": -25.85,
+   "worst_day_pct": -7.44,
+   "mean_lev": 1.02
+  }
+ },
+ "gap": {
+  "worst_days": [
+   {
+    "date": "2017-01-17",
+    "ret_pct": -12.78
+   },
+   {
+    "date": "2023-12-14",
+    "ret_pct": -10.94
+   },
+   {
+    "date": "2020-09-03",
+    "ret_pct": -8.6
+   },
+   {
+    "date": "2023-12-22",
+    "ret_pct": -8.58
+   },
+   {
+    "date": "2025-07-29",
+    "ret_pct": -8.22
+   }
+  ],
+  "worst_day_pct": -12.78,
+  "peak_lev": 3.87,
+  "margin_call_gap_pct": {
+   "2.0": 33.33,
+   "2.5": 20.0,
+   "3.0": 11.11,
+   "3.5": 4.76,
+   "4.0": 0.0
+  },
+  "note": "adverse move that puts equity at the 25% maintenance floor"
+ }
+}

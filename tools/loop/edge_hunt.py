@@ -41,8 +41,15 @@ def engine(C, H, L, V, spy, rf, member, comp, sma200, dvol, atrp, ret,
            fin_spread=0.0, expo=None, rf_const=0.0,
            vol_look=60, rebal=None, regime_gross=0.5, sma_len=200,
            regime_series=None, force_rebal=None, weight_fn=None, plans=None,
-           expo2=None, cashflow=None):
-    """Research harness. Gross and name limits constrain plans, fills can gap."""
+           expo2=None, cashflow=None, rf_positive_only=False):
+    """Research harness. Gross and name limits constrain plans, fills can gap.
+
+    ``rf_positive_only`` applies the ``rf`` rate to idle (positive) cash only,
+    leaving borrowed cash on the flat ``fin_spread`` charge.  That is the
+    idle-cash sweep: the book's cash earns the bill rate, the margin loan is
+    still priced by ``fin_spread``.  Default False keeps the original
+    behaviour (rf on the whole cash balance, positive or negative).
+    """
     rebal = V8.REBAL if rebal is None else rebal
     spy_sma = spy.rolling(sma_len).mean() if spy is not None else None
     dates = C.index
@@ -59,7 +66,7 @@ def engine(C, H, L, V, spy, rf, member, comp, sma200, dvol, atrp, ret,
         if i > 0:
             if rf is not None:
                 r = rf.iat[i]
-                if np.isfinite(r):
+                if np.isfinite(r) and (not rf_positive_only or cash > 0):
                     cash *= (1.0 + r)
             elif rf_const:
                 cash *= (1.0 + rf_const / 252.0)

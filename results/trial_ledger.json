@@ -1,0 +1,612 @@
+{
+ "n_rows": 69,
+ "n_trials": 68,
+ "sources": [
+  "audit_sweep2",
+  "audit_sweep2_fine",
+  "cash_sweep",
+  "core_satellite",
+  "flat_test",
+  "frontier_lev",
+  "frontier_tv",
+  "sleeve_blend"
+ ],
+ "sharpe_min": 0.6841,
+ "sharpe_max": 1.5649,
+ "sharpe_median": 1.4822,
+ "deflated": {
+  "T": 2260,
+  "sr_session": 0.09363,
+  "sr_annual": 1.4863,
+  "skew": 0.797,
+  "kurtosis": 12.621,
+  "n_trials": 68,
+  "var_sr": 0.0001542,
+  "sr0_session": 0.0297,
+  "sr0_annual": 0.4715,
+  "z": 3.116,
+  "dsr": 0.9991
+ },
+ "rejected_archive": [
+  {
+   "name": "alpha search: 6 new signal families",
+   "axis": "signal",
+   "verdict": "all fail vs composite; best resid126 0.41% CAGR / 0.147 Sharpe"
+  },
+  {
+   "name": "high52 signal",
+   "axis": "signal",
+   "verdict": "actively bad: -11.12% CAGR / -0.611 Sharpe"
+  },
+  {
+   "name": "vol targeting (DD overlay)",
+   "axis": "risk",
+   "verdict": "DD falls, Sharpe flat-to-worse; de-levering with extra steps"
+  },
+  {
+   "name": "drawdown overlays at 2.50x",
+   "axis": "risk",
+   "verdict": "dominated by simply using lower leverage"
+  },
+  {
+   "name": "dispersion overlay",
+   "axis": "risk",
+   "verdict": "does not survive the engine"
+  },
+  {
+   "name": "IWM residual cap",
+   "axis": "cap",
+   "verdict": "Sharpe dial, not a win (Addendum 26, retracted)"
+  },
+  {
+   "name": "UUP third factor",
+   "axis": "signal",
+   "verdict": "actively bad: 49.4-51.3% CAGR, -60.8 to -61.7% DD"
+  },
+  {
+   "name": "fast4 regime (20/50/100/200)",
+   "axis": "regime",
+   "verdict": "dominated at every leverage"
+  },
+  {
+   "name": "sector-neutral weighting",
+   "axis": "weight",
+   "verdict": "closed, no bias, not a lever"
+  },
+  {
+   "name": "top8/top10/top12 names",
+   "axis": "concentration",
+   "verdict": "46.03 / 34.47 / 33.45% CAGR -- worse"
+  },
+  {
+   "name": "per-name cap 0.65 / 0.50",
+   "axis": "concentration",
+   "verdict": "48.99 / 42.83% CAGR -- just de-levers"
+  },
+  {
+   "name": "inverse-ATR weights",
+   "axis": "weight",
+   "verdict": "47.55% CAGR / 1.163 Sharpe / -44.05% DD"
+  },
+  {
+   "name": "signal-dispersion brake",
+   "axis": "risk",
+   "verdict": "54.34% / 1.287 / -44.40% DD"
+  },
+  {
+   "name": "static SPY short hedge 0.50x",
+   "axis": "hedge",
+   "verdict": "42.85% / 1.080 / -37.89% -- 10pp CAGR for 0.8pp DD"
+  },
+  {
+   "name": "coverage filter cov>=0.95",
+   "axis": "universe",
+   "verdict": "52.99% vs 52.96% -- no effect"
+  },
+  {
+   "name": "parameter neighbourhood (23 candidates, 6 axes)",
+   "axis": "sweep",
+   "verdict": "nothing clears dSharpe p5>0; surface flat"
+  },
+  {
+   "name": "rebal 7",
+   "axis": "rebalance",
+   "verdict": "58.40% / 1.592 but p5 -0.1725; date-alignment spike, 10 and 14 worse"
+  },
+  {
+   "name": "flat levers: flip75 / hyst / binary50 / TLT / IEF",
+   "axis": "regime",
+   "verdict": "all dSharpe p5 < 0"
+  },
+  {
+   "name": "TSMOM risk-parity blend (9-fund)",
+   "axis": "sleeve",
+   "verdict": "Sharpe 0.958 vs V8 0.639 at 1.25x but 5.95% CAGR -- fails the plan"
+  }
+ ],
+ "rows": [
+  {
+   "source": "audit_sweep2",
+   "name": "incumbent",
+   "sharpe": 1.4859,
+   "cagr": 53.8,
+   "maxdd": -25.85
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 0",
+   "sharpe": 0.8112,
+   "cagr": 23.72,
+   "maxdd": -48.71
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 10",
+   "sharpe": 1.0356,
+   "cagr": 33.01,
+   "maxdd": -41.49
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 20",
+   "sharpe": 1.2516,
+   "cagr": 43.54,
+   "maxdd": -40.85
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 60",
+   "sharpe": 1.1211,
+   "cagr": 36.03,
+   "maxdd": -29.03
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 80",
+   "sharpe": 1.1471,
+   "cagr": 36.38,
+   "maxdd": -27.54
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 120",
+   "sharpe": 1.1526,
+   "cagr": 36.55,
+   "maxdd": -31.48
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 250",
+   "sharpe": 0.9081,
+   "cagr": 29.2,
+   "maxdd": -34.02
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "rank_buffer 10000",
+   "sharpe": 0.6841,
+   "cagr": 18.91,
+   "maxdd": -33.91
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "floor 1e+07",
+   "sharpe": 1.2099,
+   "cagr": 40.89,
+   "maxdd": -30.82
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "floor 3e+07",
+   "sharpe": 1.2112,
+   "cagr": 40.79,
+   "maxdd": -30.82
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "floor 5e+07",
+   "sharpe": 1.2515,
+   "cagr": 43.16,
+   "maxdd": -30.82
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "floor 2e+08",
+   "sharpe": 1.2912,
+   "cagr": 44.83,
+   "maxdd": -35.6
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "floor 5e+08",
+   "sharpe": 0.9533,
+   "cagr": 26.32,
+   "maxdd": -33.06
+  },
+  {
+   "source": "audit_sweep2",
+   "name": "floor 1e+09",
+   "sharpe": 0.9103,
+   "cagr": 22.21,
+   "maxdd": -45.44
+  },
+  {
+   "source": "audit_sweep2_fine",
+   "name": "rb 25",
+   "sharpe": 1.2698,
+   "cagr": 43.64,
+   "maxdd": -37.34
+  },
+  {
+   "source": "audit_sweep2_fine",
+   "name": "rb 30",
+   "sharpe": 1.4032,
+   "cagr": 49.19,
+   "maxdd": -30.94
+  },
+  {
+   "source": "audit_sweep2_fine",
+   "name": "rb 35",
+   "sharpe": 1.4345,
+   "cagr": 50.79,
+   "maxdd": -25.01
+  },
+  {
+   "source": "audit_sweep2_fine",
+   "name": "rb 40",
+   "sharpe": 1.4859,
+   "cagr": 53.8,
+   "maxdd": -25.85
+  },
+  {
+   "source": "audit_sweep2_fine",
+   "name": "rb 45",
+   "sharpe": 1.2768,
+   "cagr": 42.92,
+   "maxdd": -26.15
+  },
+  {
+   "source": "audit_sweep2_fine",
+   "name": "rb 50",
+   "sharpe": 1.1137,
+   "cagr": 35.91,
+   "maxdd": -31.78
+  },
+  {
+   "source": "audit_sweep2_fine",
+   "name": "rb 55",
+   "sharpe": 1.1498,
+   "cagr": 36.84,
+   "maxdd": -29.21
+  },
+  {
+   "source": "flat_test",
+   "name": "flip75",
+   "sharpe": 1.515,
+   "cagr": 55.36,
+   "maxdd": -24.47
+  },
+  {
+   "source": "flat_test",
+   "name": "flip50",
+   "sharpe": 1.4274,
+   "cagr": 50.75,
+   "maxdd": -28.62
+  },
+  {
+   "source": "flat_test",
+   "name": "hyst",
+   "sharpe": 1.5202,
+   "cagr": 55.93,
+   "maxdd": -27.22
+  },
+  {
+   "source": "flat_test",
+   "name": "binary50",
+   "sharpe": 1.4744,
+   "cagr": 59.32,
+   "maxdd": -36.75
+  },
+  {
+   "source": "flat_test",
+   "name": "sleeve_tlt",
+   "sharpe": 1.4599,
+   "cagr": 54.16,
+   "maxdd": -28.52
+  },
+  {
+   "source": "flat_test",
+   "name": "sleeve_ief",
+   "sharpe": 1.5085,
+   "cagr": 55.22,
+   "maxdd": -25.85
+  },
+  {
+   "source": "cash_sweep",
+   "name": "sweep",
+   "sharpe": 1.5017,
+   "cagr": 54.59,
+   "maxdd": -25.85
+  },
+  {
+   "source": "cash_sweep",
+   "name": "sweep_fee",
+   "sharpe": 1.5011,
+   "cagr": 54.55,
+   "maxdd": -25.85
+  },
+  {
+   "source": "cash_sweep",
+   "name": "realistic",
+   "sharpe": 1.4599,
+   "cagr": 52.5,
+   "maxdd": -25.8
+  },
+  {
+   "source": "cash_sweep",
+   "name": "sweep_realistic",
+   "sharpe": 1.5232,
+   "cagr": 55.67,
+   "maxdd": -25.8
+  },
+  {
+   "source": "cash_sweep",
+   "name": "realistic_3",
+   "sharpe": 1.4275,
+   "cagr": 50.91,
+   "maxdd": -25.87
+  },
+  {
+   "source": "core_satellite",
+   "name": "redeploy_spy_all",
+   "sharpe": 1.4508,
+   "cagr": 57.15,
+   "maxdd": -31.31
+  },
+  {
+   "source": "core_satellite",
+   "name": "redeploy_spy_trend",
+   "sharpe": 1.4644,
+   "cagr": 53.88,
+   "maxdd": -25.85
+  },
+  {
+   "source": "core_satellite",
+   "name": "redeploy_qqq_trend",
+   "sharpe": 1.4431,
+   "cagr": 53.37,
+   "maxdd": -26.75
+  },
+  {
+   "source": "core_satellite",
+   "name": "redeploy_spy_trend_half",
+   "sharpe": 1.478,
+   "cagr": 53.88,
+   "maxdd": -25.85
+  },
+  {
+   "source": "core_satellite",
+   "name": "redeploy_spy_defensive_trend",
+   "sharpe": 1.3146,
+   "cagr": 46.26,
+   "maxdd": -25.85
+  },
+  {
+   "source": "core_satellite",
+   "name": "redeploy_tbill",
+   "sharpe": 1.5017,
+   "cagr": 54.59,
+   "maxdd": -25.85
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_spy_10",
+   "sharpe": 1.5061,
+   "cagr": 50.08,
+   "maxdd": -23.9
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_qqq_10",
+   "sharpe": 1.5185,
+   "cagr": 50.9,
+   "maxdd": -24.13
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_tbill_10",
+   "sharpe": 1.4943,
+   "cagr": 48.38,
+   "maxdd": -23.52
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_spy_20",
+   "sharpe": 1.5234,
+   "cagr": 46.29,
+   "maxdd": -21.92
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_qqq_20",
+   "sharpe": 1.5464,
+   "cagr": 47.88,
+   "maxdd": -22.38
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_tbill_20",
+   "sharpe": 1.5048,
+   "cagr": 43.0,
+   "maxdd": -21.14
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_spy_30",
+   "sharpe": 1.5345,
+   "cagr": 42.46,
+   "maxdd": -19.9
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_qqq_30",
+   "sharpe": 1.5649,
+   "cagr": 44.77,
+   "maxdd": -20.6
+  },
+  {
+   "source": "core_satellite",
+   "name": "blend_tbill_30",
+   "sharpe": 1.5183,
+   "cagr": 37.67,
+   "maxdd": -18.71
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ETF_5",
+   "sharpe": 1.4895,
+   "cagr": 51.33,
+   "maxdd": -24.79
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ETF_10",
+   "sharpe": 1.4932,
+   "cagr": 48.86,
+   "maxdd": -23.72
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ETF_15",
+   "sharpe": 1.4972,
+   "cagr": 46.39,
+   "maxdd": -22.63
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ETF_20",
+   "sharpe": 1.5012,
+   "cagr": 43.94,
+   "maxdd": -21.54
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ETF_30",
+   "sharpe": 1.5097,
+   "cagr": 39.05,
+   "maxdd": -19.32
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ex_equity_5",
+   "sharpe": 1.4895,
+   "cagr": 51.25,
+   "maxdd": -24.71
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ex_equity_10",
+   "sharpe": 1.4933,
+   "cagr": 48.7,
+   "maxdd": -23.56
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ex_equity_15",
+   "sharpe": 1.4974,
+   "cagr": 46.16,
+   "maxdd": -22.4
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ex_equity_20",
+   "sharpe": 1.5018,
+   "cagr": 43.63,
+   "maxdd": -21.22
+  },
+  {
+   "source": "sleeve_blend",
+   "name": "ex_equity_30",
+   "sharpe": 1.5116,
+   "cagr": 38.61,
+   "maxdd": -18.83
+  },
+  {
+   "source": "frontier_tv",
+   "name": "tv 0.50",
+   "sharpe": 1.435,
+   "cagr": 39.77,
+   "maxdd": -25.85
+  },
+  {
+   "source": "frontier_tv",
+   "name": "tv 0.70",
+   "sharpe": 1.465,
+   "cagr": 49.07,
+   "maxdd": -25.85
+  },
+  {
+   "source": "frontier_tv",
+   "name": "tv 0.85",
+   "sharpe": 1.4794,
+   "cagr": 52.79,
+   "maxdd": -25.85
+  },
+  {
+   "source": "frontier_tv",
+   "name": "tv 0.99",
+   "sharpe": 1.4859,
+   "cagr": 53.8,
+   "maxdd": -25.85
+  },
+  {
+   "source": "frontier_tv",
+   "name": "tv 1.15",
+   "sharpe": 1.4867,
+   "cagr": 54.37,
+   "maxdd": -25.85
+  },
+  {
+   "source": "frontier_tv",
+   "name": "tv 1.30",
+   "sharpe": 1.4849,
+   "cagr": 54.6,
+   "maxdd": -25.85
+  },
+  {
+   "source": "frontier_lev",
+   "name": "lev 2.0",
+   "sharpe": 1.4987,
+   "cagr": 30.73,
+   "maxdd": -14.98
+  },
+  {
+   "source": "frontier_lev",
+   "name": "lev 2.5",
+   "sharpe": 1.4951,
+   "cagr": 38.55,
+   "maxdd": -18.64
+  },
+  {
+   "source": "frontier_lev",
+   "name": "lev 3.0",
+   "sharpe": 1.4911,
+   "cagr": 46.28,
+   "maxdd": -22.26
+  },
+  {
+   "source": "frontier_lev",
+   "name": "lev 3.5",
+   "sharpe": 1.4859,
+   "cagr": 53.8,
+   "maxdd": -25.85
+  },
+  {
+   "source": "frontier_lev",
+   "name": "lev 4.0",
+   "sharpe": 1.4776,
+   "cagr": 61.01,
+   "maxdd": -29.38
+  }
+ ]
+}

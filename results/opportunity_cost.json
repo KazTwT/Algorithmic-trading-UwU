@@ -1,0 +1,259 @@
+{
+  "n": 2260,
+  "start": "2017-01-04",
+  "end": "2025-12-30",
+  "definitions": {
+    "flat_month": "calendar-month return between -3% and +3%",
+    "underwater": "equity below its prior high-water mark",
+    "underwater_stretch": "peak -> recovery, in sessions",
+    "time_in_cash": "mean of max(0, 1 - leverage): the share of NAV not invested",
+    "defensive_session": "leverage below 1.0x",
+    "opportunity_cost": "what a benchmark earned over the same window"
+  },
+  "book": {
+    "cagr": 53.8,
+    "sharpe": 1.4859,
+    "maxdd": -25.85,
+    "vol": 32.52,
+    "time_underwater_pct": 88.3
+  },
+  "benchmarks": {
+    "SPY": {
+      "cagr": 15.08,
+      "sharpe": 0.8525,
+      "maxdd": -33.72,
+      "vol": 18.49,
+      "time_underwater_pct": 84.4
+    },
+    "QQQ": {
+      "cagr": 20.96,
+      "sharpe": 0.9446,
+      "maxdd": -35.12,
+      "vol": 22.94,
+      "time_underwater_pct": 84.6
+    },
+    "T-bills": {
+      "cagr": 2.49,
+      "sharpe": 19.9294,
+      "maxdd": 0.0,
+      "vol": 0.12,
+      "time_underwater_pct": 0.0
+    },
+    "60/40": {
+      "cagr": 10.32,
+      "sharpe": 0.9413,
+      "maxdd": -21.28,
+      "vol": 11.09,
+      "time_underwater_pct": 81.8
+    }
+  },
+  "worst_rolling": {
+    "3m": {
+      "min": -17.84,
+      "min_date": "2025-05-14",
+      "p10": -5.79,
+      "median": 7.58,
+      "frac_neg": 25.7,
+      "frac_lt5": 44.7,
+      "same_window": {
+        "SPY": -2.32,
+        "QQQ": -1.67,
+        "T-bills": 1.09,
+        "60/40": -0.64
+      }
+    },
+    "6m": {
+      "min": -20.59,
+      "min_date": "2025-06-10",
+      "p10": -4.31,
+      "median": 19.09,
+      "frac_neg": 14.2,
+      "frac_lt5": 20.5,
+      "same_window": {
+        "SPY": 0.04,
+        "QQQ": 2.69,
+        "T-bills": 2.2,
+        "60/40": 1.29
+      }
+    },
+    "12m": {
+      "min": -11.67,
+      "min_date": "2022-09-08",
+      "p10": 5.88,
+      "median": 41.77,
+      "frac_neg": 3.9,
+      "frac_lt5": 8.4,
+      "same_window": {
+        "SPY": -9.94,
+        "QQQ": -20.64,
+        "T-bills": 0.86,
+        "60/40": -5.26
+      }
+    }
+  },
+  "longest_underwater": [
+    {
+      "peak": "2021-09-08",
+      "trough": "2021-10-04",
+      "recovered": "2023-03-02",
+      "depth": -25.85,
+      "sessions": 371,
+      "same_window": {
+        "SPY": -9.85,
+        "QQQ": -22.41,
+        "T-bills": 2.92,
+        "60/40": -4.15
+      }
+    },
+    {
+      "peak": "2018-01-22",
+      "trough": "2018-07-30",
+      "recovered": "2018-09-10",
+      "depth": -15.12,
+      "sessions": 159,
+      "same_window": {
+        "SPY": 3.62,
+        "QQQ": 9.66,
+        "T-bills": 1.19,
+        "60/40": 2.81
+      }
+    },
+    {
+      "peak": "2021-01-12",
+      "trough": "2021-01-29",
+      "recovered": "2021-07-22",
+      "depth": -6.8,
+      "sessions": 131,
+      "same_window": {
+        "SPY": 15.75,
+        "QQQ": 16.03,
+        "T-bills": 0.02,
+        "60/40": 9.3
+      }
+    },
+    {
+      "peak": "2025-02-13",
+      "trough": "2025-06-10",
+      "recovered": "2025-07-18",
+      "depth": -20.72,
+      "sessions": 105,
+      "same_window": {
+        "SPY": 4.64,
+        "QQQ": 6.52,
+        "T-bills": 1.87,
+        "60/40": 3.89
+      }
+    },
+    {
+      "peak": "2018-09-27",
+      "trough": "2019-01-22",
+      "recovered": "2019-02-25",
+      "depth": -9.27,
+      "sessions": 100,
+      "same_window": {
+        "SPY": -3.01,
+        "QQQ": -5.56,
+        "T-bills": 0.97,
+        "60/40": -1.23
+      }
+    }
+  ],
+  "underwater_episodes": 130,
+  "time_in_cash": {
+    "mean_lev": 1.475,
+    "median_lev": 1.277,
+    "mean_cash_weight": 0.234,
+    "cash_weight_pct": 23.4,
+    "lev_lt_1_pct": 43.4,
+    "lev_lt_half_pct": 24.3,
+    "lev_zero_pct": 5.3,
+    "lev_gt_25_pct": 22.3
+  },
+  "flat_windows": [
+    {
+      "window": "2021-09-08..2023-03-02",
+      "sessions": 373,
+      "book": 0.83,
+      "spy": -6.77,
+      "qqq": -15.75,
+      "t_bills": 1.96,
+      "sixty_forty": -2.83,
+      "total": {
+        "book": 1.23,
+        "spy": -9.85,
+        "qqq": -22.41,
+        "t_bills": 2.92,
+        "sixty_forty": -4.15
+      },
+      "lev_mean": 1.02,
+      "lev_lt_1": 59.0,
+      "note": ""
+    },
+    {
+      "window": "2025-02-13..2025-07-18",
+      "sessions": 107,
+      "book": 6.0,
+      "spy": 11.26,
+      "qqq": 16.03,
+      "t_bills": 4.46,
+      "sixty_forty": 9.4,
+      "total": {
+        "book": 2.51,
+        "spy": 4.64,
+        "qqq": 6.52,
+        "t_bills": 1.87,
+        "sixty_forty": 3.89
+      },
+      "lev_mean": 1.7,
+      "lev_lt_1": 52.0,
+      "note": ""
+    },
+    {
+      "window": "2018-01-22..2018-09-10",
+      "sessions": 161,
+      "book": 2.69,
+      "spy": 5.72,
+      "qqq": 15.52,
+      "t_bills": 1.87,
+      "sixty_forty": 4.44,
+      "total": {
+        "book": 1.71,
+        "spy": 3.62,
+        "qqq": 9.66,
+        "t_bills": 1.19,
+        "sixty_forty": 2.81
+      },
+      "lev_mean": 0.77,
+      "lev_lt_1": 84.0,
+      "note": ""
+    },
+    {
+      "window": "2023-12-12..2024-03-18",
+      "sessions": 66,
+      "book": 9.43,
+      "spy": 53.13,
+      "qqq": 49.13,
+      "t_bills": 5.6,
+      "sixty_forty": 32.18,
+      "total": {
+        "book": 2.39,
+        "spy": 11.81,
+        "qqq": 11.03,
+        "t_bills": 1.44,
+        "sixty_forty": 7.58
+      },
+      "lev_mean": 3.09,
+      "lev_lt_1": 0.0,
+      "note": ""
+    }
+  ],
+  "monthly": {
+    "months": 108,
+    "negative": 40,
+    "flat": 45,
+    "worst": -15.21,
+    "worst_month": "2021-09",
+    "best": 91.56,
+    "best_month": "2025-09"
+  }
+}
