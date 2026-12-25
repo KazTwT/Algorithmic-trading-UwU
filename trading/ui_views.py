@@ -865,6 +865,19 @@ def _trigger_text(notes, vol20):
     return f"20-day vol {vol20:.3f} stepped the ladder"
 
 
+def _below_text(below_count, confirm):
+    """Consecutive closes below the 200-day against the confirmation count.
+
+    The state machine keeps counting after the gate opens, so a raw
+    ``f"{below_count} of {confirm}"`` read "25 of 5" on a live page.
+    """
+    if below_count is None or confirm is None:
+        return "\u2014"
+    if below_count > confirm:
+        return f"{below_count} \u00b7 confirmed"
+    return f"{below_count} of {confirm}"
+
+
 def _transition_rows(rungs, limit: int = 8):
     """Every rung change in the replay, newest first.
 
@@ -1154,11 +1167,7 @@ def desk(request):
             else "0%"
         )
         confirm = config.get("confirm_sessions")
-        below_text = (
-            f"{below_count} of {confirm}"
-            if below_count is not None and confirm is not None
-            else "\u2014"
-        )
+        below_text = _below_text(below_count, confirm)
         calm_edge = _num(config.get("vol_calm"))
         high_edge = _num(config.get("vol_high"))
         panic_edge = _num(config.get("panic_vol"))
@@ -2459,11 +2468,7 @@ def how(request):
 
     ticks = [t for t in (_tick(calm_edge), _tick(high_edge), _tick(panic_edge)) if t]
 
-    below_text = (
-        f"{below_count} of {confirm}"
-        if below_count is not None and confirm is not None
-        else "\u2014"
-    )
+    below_text = _below_text(below_count, confirm)
     distance_text = (
         f"{sma_distance:+.2f}%" if sma_distance is not None else "\u2014"
     )

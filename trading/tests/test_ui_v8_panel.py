@@ -232,3 +232,49 @@ class ReentryBufferFormatTests(AuthenticatedTestCase):
             html = response.content.decode("utf-8")
             self.assertIn("1.25%", html)
             self.assertNotIn("0.01%", html)
+
+
+class BelowCountFormatTests(AuthenticatedTestCase):
+    """The state machine keeps counting after the gate opens; "25 of 5" read
+    like a broken fraction, so a confirmed count says so instead."""
+
+    def setUp(self):
+        _make_portfolio()
+
+    def _html(self, below_count):
+        decision = SimpleNamespace(
+            as_of=date(2026, 12, 18),
+            targets=[],
+            regime="RISK_OFF",
+            qqq_vol20=0.15,
+            qqq_close=500.0,
+            qqq_sma_slow=480.0,
+            notes=(),
+            state=SimpleNamespace(below_count=below_count),
+        )
+        rungs = [(date(2026, 12, 18), "RISK_OFF", 0.15, ())]
+        config = {
+            "vol_calm": 0.20,
+            "vol_high": 0.32,
+            "panic_vol": 0.60,
+            "confirm_sessions": 5,
+            "reentry_buffer": 0.0125,
+        }
+        with patch(
+            "trading.ui_views._v10_replay",
+            return_value=(decision, rungs, config),
+        ):
+            how = self.client.get(reverse("ui:how"))
+            desk = self.client.get(reverse("ui:desk"))
+        self.assertEqual(how.status_code, 200)
+        self.assertEqual(desk.status_code, 200)
+        return how.content.decode("utf-8"), desk.content.decode("utf-8")
+
+    def test_a_confirmed_below_count_does_not_read_as_a_broken_fraction(self):
+        for html in self._html(25):
+            self.assertIn("25 \u00b7 confirmed", html)
+            self.assertNotIn("25 of 5", html)
+
+    def test_a_counting_below_count_still_reads_as_of(self):
+        for html in self._html(3):
+            self.assertIn("3 of 5", html)
