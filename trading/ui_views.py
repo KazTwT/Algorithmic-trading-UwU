@@ -29,7 +29,7 @@ from urllib.parse import quote, urlencode
 
 from django.contrib.auth.decorators import login_not_required, login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Max, Sum
+from django.db.models import Count, Max, OuterRef, Subquery, Sum
 from django.http import Http404, HttpResponse, HttpResponseNotFound, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
@@ -2096,26 +2096,18 @@ UNIVERSE_STATES = ("all", "active", "stale", "inactive")
 def universe(request):
     """The tradable universe with real price freshness per ticker."""
     settings_obj = SystemSettings.get_settings()
-    stocks = list(Stock.objects.all().order_by("-is_active", "ticker"))
-
-    latest = dict(
-        PriceData.objects.values("stock_id")
-        .annotate(last=Max("date"))
-        .values_list("stock_id", "last")
+    # One query for the stock list plus each ticker's last bar.  The old shape
+    # ran three: the stock list, a GROUP BY MAX(date) over the whole PriceData
+    # table, and a second pass that pulled ~9 rows per ticker to find the one
+    # that matched.  A correlated subquery per stock is an index lookup on
+    # (stock, date) and returns exactly one row per ticker.
+    last_bar = PriceData.objects.filter(stock=OuterRef("pk")).order_by("-date")
+    stocks = list(
+        Stock.objects.annotate(
+            last_date=Subquery(last_bar.values("date")[:1]),
+            last_close=Subquery(last_bar.values("close")[:1]),
+        ).order_by("-is_active", "ticker")
     )
-    # One query for every stock's last close instead of one query per stock
-    # (627 tickers meant 627 round trips).  The date filter keeps the scan on
-    # the handful of dates that are some stock's latest bar; the equality
-    # check drops the rows that are not that stock's own last bar.
-    closes = {}
-    if latest:
-        for stock_id, day, close in (
-            PriceData.objects.filter(
-                stock_id__in=list(latest), date__in=set(latest.values())
-            ).values_list("stock_id", "date", "close")
-        ):
-            if latest.get(stock_id) == day:
-                closes[stock_id] = {"close": close, "date": day}
 
     rows = []
     # Strategy V10.1's fixed basket is a production input: ``delete_stock``
@@ -2123,7 +2115,11 @@ def universe(request):
     from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
 
     for stock in stocks:
-        row = closes.get(stock.id)
+        row = (
+            {"close": stock.last_close, "date": stock.last_date}
+            if stock.last_date is not None
+            else None
+        )
         stale = (row["date"] < timezone.now().date() - timedelta(days=4)) if row else True
         # One state per ticker, shared by the badge, the data-state filter and
         # the chip counts.  They used to disagree: the badge said Inactive for
@@ -2152,13 +2148,12 @@ def universe(request):
                 "as_of": row["date"].isoformat() if row else None,
                 "stale": stale,
                 "state": state,
-                # The filter text and the two URLs are the same for every
-                # render of a row; computing them here keeps the 627-row loop
-                # from re-running filters and URL reversals per request.
+                # The filter text is the same for every render of a row;
+                # computing it here keeps the 627-row loop from re-running
+                # filters per request.  The three action URLs are only needed
+                # for the page that is actually rendered, so they are added
+                # after pagination (551 rows × 3 reverses was ~100 ms).
                 "data_name": f"{stock.ticker} {stock.name or stock.ticker} {stock.sector or '\u2014'}".lower(),
-                "refresh_url": reverse("trading:refresh_stock", args=[stock.ticker]),
-                "toggle_url": reverse("trading:toggle_stock_status", args=[stock.ticker]),
-                "delete_url": reverse("trading:delete_stock", args=[stock.ticker]),
                 "locked": stock.ticker in _V10_ASSETS,
             }
         )
@@ -2184,6 +2179,10 @@ def universe(request):
     ]
     paginator = Paginator(filtered, UNIVERSE_PAGE_SIZE)
     page_obj = paginator.get_page(request.GET.get("page"))
+    for r in page_obj.object_list:
+        r["refresh_url"] = reverse("trading:refresh_stock", args=[r["ticker"]])
+        r["toggle_url"] = reverse("trading:toggle_stock_status", args=[r["ticker"]])
+        r["delete_url"] = reverse("trading:delete_stock", args=[r["ticker"]])
 
     def _state_url(value: str) -> str:
         params = {}
