@@ -22,7 +22,6 @@ import csv
 import json
 import math
 import re
-import uuid
 from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
@@ -45,6 +44,8 @@ from portfolio.models import (
     Portfolio,
     Position,
     Trade,
+    trim_portfolio_name,
+    unique_portfolio_name,
 )
 from trading.models import (
     AutomationLog,
@@ -1583,16 +1584,18 @@ def create_account(request):
     the same creation path with the same safety default: a brand-new book is never
     handed to the background engine until the user turns auto-trading on.
     """
-    name = (request.POST.get("name") or "").strip()
+    name = trim_portfolio_name(request.POST.get("name") or "")
     if not name:
         name = f"Paper {to_eastern_time(timezone.now()):%b %d %H:%M}"
-    if Portfolio.objects.filter(name=name).exists():
-        name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
+    name = unique_portfolio_name(name)
 
     cash = _dec(request.POST.get("initial_cash") or "100000")
     if cash <= 0 or cash > MAX_PAPER_CASH:
         cash = Decimal("100000.00")
     cash = cash.quantize(Decimal("0.01"))
+    if cash <= 0:
+        # A sub-cent amount rounds to zero; a book with no cash is unusable.
+        cash = Decimal("100000.00")
 
     portfolio = Portfolio.objects.create(
         name=name,
@@ -1625,6 +1628,9 @@ def switch_account(request, portfolio_id):
     caches are dropped so the next render is the new book's numbers.
     """
     portfolio = require_owned(request, portfolio_id)
+    if not portfolio.is_active:
+        # A soft-deleted book must not become the engine's target again.
+        raise Http404("No such account")
     set_active_account(request, portfolio)
     return redirect(f"{reverse('ui:desk')}?switched={portfolio.id}")
 
@@ -1644,8 +1650,7 @@ def rename_account(request, portfolio_id):
     changed = []
     name = (request.POST.get("name") or "").strip()
     if name and name != portfolio.name:
-        if Portfolio.objects.filter(name=name).exclude(pk=portfolio.pk).exists():
-            name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
+        name = unique_portfolio_name(name, exclude_pk=portfolio.pk)
         portfolio.name = name
         changed.append("name")
     if "description" in request.POST:

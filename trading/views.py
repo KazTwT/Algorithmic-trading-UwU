@@ -22,7 +22,15 @@ from trading.services.numeric import (
 )
 from trading.services.price_cache import invalidate_latest_close_cache
 from trading.services.v10_history import provider_daily_bar_fields
-from portfolio.models import MAX_PAPER_CASH, Portfolio, Position, Trade, PerformanceMetric
+from portfolio.models import (
+    MAX_PAPER_CASH,
+    Portfolio,
+    Position,
+    Trade,
+    PerformanceMetric,
+    trim_portfolio_name,
+    unique_portfolio_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1052,8 +1060,7 @@ def create_portfolio(request):
         snaptrade_user_secret = request.POST.get('snaptrade_user_secret', '').strip() or request.session.get('snaptrade_user_secret', '')
         
         # Check duplicate name
-        if Portfolio.objects.filter(name=name).exists():
-            name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
+        name = unique_portfolio_name(name)
 
         portfolio = Portfolio.objects.create(
             name=name,
@@ -1232,6 +1239,7 @@ def rename_portfolio(request, portfolio_id):
         return redirect('trading:portfolio_detail', portfolio_id=portfolio.id)
 
     # Check for duplicate names (excluding self)
+    new_name = trim_portfolio_name(new_name)
     if Portfolio.objects.filter(name=new_name).exclude(id=portfolio.id).exists():
         err_msg = f'A portfolio named "{new_name}" already exists. Please choose a different name.'
         if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.POST.get('format') == 'json':
@@ -3783,12 +3791,18 @@ def save_settings(request):
     s = SystemSettings.get_settings()
 
     def _finite_setting(field: str, current):
-        """Keep the stored value when a form field is not a finite number."""
+        """Keep the stored value when a form field is not a finite number.
+
+        Every field routed through here is a percentage, ratio or dollar cap,
+        so a negative value is clamped to zero: a negative drawdown threshold
+        trips the circuit breaker on any book and a negative cap blocks every
+        buy.
+        """
 
         parsed = parse_finite_decimal(request.POST.get(field))
         if parsed is None:
             return current
-        return _clamp_to_field(field, parsed)
+        return max(Decimal("0"), _clamp_to_field(field, parsed))
 
     try:
         if "max_capital_per_stock" in request.POST:
@@ -3799,7 +3813,9 @@ def save_settings(request):
             try:
                 s.max_signals = max(5, min(50, int(request.POST.get("max_signals", "10") or 10)))
             except (ValueError, TypeError):
-                s.max_signals = 10
+                # Non-numeric or blank: keep the stored value rather than
+                # silently resetting it to the default.
+                pass
         elif s.max_signals < 5:
             s.max_signals = 10
 

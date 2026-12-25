@@ -107,6 +107,37 @@ class SettingsDecimalCeilingTests(TestCase):
 
         self.assertEqual(SystemSettings.get_settings().stop_loss_pct, before)
 
+    def test_negative_risk_limits_are_clamped_to_zero(self):
+        self._post(
+            circuit_breaker_drawdown_pct="-5",
+            max_capital_per_stock="-1",
+            max_position_pct_portfolio="-10",
+            max_portfolio_margin_ratio="-1",
+            max_short_exposure_pct="-1",
+            stop_loss_pct="-1",
+            profit_target_pct="-1",
+            trailing_stop_pct="-1",
+        )
+
+        row = SystemSettings.get_settings()
+        self.assertEqual(row.circuit_breaker_drawdown_pct, Decimal("0.00"))
+        self.assertEqual(row.max_capital_per_stock, Decimal("0.00"))
+        self.assertEqual(row.max_position_pct_portfolio, Decimal("0.00"))
+        self.assertEqual(row.max_portfolio_margin_ratio, Decimal("0.00"))
+        self.assertEqual(row.max_short_exposure_pct, Decimal("0.00"))
+        self.assertEqual(row.stop_loss_pct, Decimal("0.00"))
+        self.assertEqual(row.profit_target_pct, Decimal("0.00"))
+        self.assertEqual(row.trailing_stop_pct, Decimal("0.00"))
+
+    def test_non_numeric_max_signals_keeps_the_stored_value(self):
+        row = SystemSettings.get_settings()
+        row.max_signals = 25
+        row.save(update_fields=["max_signals"])
+
+        self._post(max_signals="abc")
+
+        self.assertEqual(SystemSettings.get_settings().max_signals, 25)
+
 
 class PartialSettingsPostTests(TestCase):
     def setUp(self):

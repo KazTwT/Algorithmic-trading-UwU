@@ -175,3 +175,83 @@ class AccountLifecycleTests(TestCase):
     def test_accounts_page_redirects_to_the_desk(self):
         response = self.client.get(reverse("ui:accounts"))
         self.assertRedirects(response, reverse("ui:desk"))
+
+
+class AccountInputHardeningTests(TestCase):
+    """Overlong names, sub-cent cash, deleted-book switches, cross-owner retargets."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="kaz", password="devpass123", is_staff=True
+        )
+        self.client.force_login(self.user)
+        SystemSettings.objects.update_or_create(
+            pk=1, defaults={"auto_trading_enabled": False}
+        )
+
+    def _book(self, name="Book A", **kwargs):
+        return Portfolio.objects.create(
+            name=name,
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+            **kwargs,
+        )
+
+    def test_create_account_trims_an_overlong_name(self):
+        self.client.post(
+            reverse("ui:create_account"),
+            {"kind": "paper", "name": "N" * 150},
+        )
+
+        book = Portfolio.objects.get(owner=self.user)
+        self.assertEqual(len(book.name), 100)
+
+    def test_rename_account_trims_an_overlong_name(self):
+        book = self._book(owner=self.user)
+
+        self.client.post(
+            reverse("ui:rename_account", args=[book.id]),
+            {"name": "R" * 120},
+        )
+
+        book.refresh_from_db()
+        self.assertEqual(len(book.name), 100)
+
+    def test_create_account_sub_cent_cash_falls_back_to_the_default(self):
+        self.client.post(
+            reverse("ui:create_account"),
+            {"kind": "paper", "name": "Tiny Cash", "initial_cash": "0.001"},
+        )
+
+        book = Portfolio.objects.get(name="Tiny Cash")
+        self.assertEqual(book.initial_cash, Decimal("100000.00"))
+
+    def test_switch_account_rejects_a_deleted_book(self):
+        book = self._book(owner=self.user)
+        book.is_active = False
+        book.save(update_fields=["is_active"])
+
+        response = self.client.post(reverse("ui:switch_account", args=[book.id]))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertNotEqual(
+            SystemSettings.get_settings().target_portfolio_id, book.id
+        )
+
+    def test_delete_does_not_retarget_to_another_users_book(self):
+        mine = self._book(name="Mine", owner=self.user)
+        other = get_user_model().objects.create_user(username="other", password="x")
+        theirs = self._book(name="Theirs", owner=other)
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.target_portfolio = mine
+        settings_obj.save(update_fields=["target_portfolio"])
+
+        with patch(
+            "trading.services.portfolio_cleanup.revoke_broker", return_value=True
+        ):
+            self.client.post(reverse("ui:delete_account", args=[mine.id]))
+
+        settings_obj.refresh_from_db()
+        self.assertNotEqual(settings_obj.target_portfolio_id, theirs.id)

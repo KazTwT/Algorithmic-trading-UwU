@@ -16,6 +16,27 @@ from django.utils import timezone
 #: that touches it.  Anything past this is a typo or a probe.
 MAX_PAPER_CASH = Decimal("100000000")
 
+#: ``Portfolio.name`` is a 100-char column.  A longer name saves on SQLite and
+#: raises ``DataError`` on Postgres, so every write path trims to this width.
+PORTFOLIO_NAME_MAX = 100
+
+
+def trim_portfolio_name(name: str) -> str:
+    """Trim a posted book name to the ``Portfolio.name`` column width."""
+    return (name or "").strip()[:PORTFOLIO_NAME_MAX]
+
+
+def unique_portfolio_name(name: str, exclude_pk: int | None = None) -> str:
+    """Trim ``name`` to the column width and add a short suffix when taken."""
+    name = trim_portfolio_name(name)
+    taken = Portfolio.objects.filter(name=name)
+    if exclude_pk is not None:
+        taken = taken.exclude(pk=exclude_pk)
+    if taken.exists():
+        suffix = f" ({uuid.uuid4().hex[:4].upper()})"
+        name = name[: PORTFOLIO_NAME_MAX - len(suffix)] + suffix
+    return name
+
 
 class Portfolio(models.Model):
     name = models.CharField(max_length=100, unique=True)

@@ -105,13 +105,20 @@ def delete_book(portfolio) -> tuple[bool, str]:
     if not Portfolio.objects.filter(is_active=True).exists():
         TradingSignal.objects.all().delete()
 
-    # Never leave the engine pointed at a book that no longer exists.
+    # Never leave the engine pointed at a book that no longer exists.  Prefer
+    # another book the same operator can see (their own or a shared one) so a
+    # delete never hands the engine somebody else's portfolio.
     try:
+        from django.db.models import Q
+
         settings_obj = SystemSettings.get_settings()
         if settings_obj.target_portfolio_id == portfolio.id:
-            settings_obj.target_portfolio = Portfolio.objects.filter(
-                is_active=True
-            ).first()
+            settings_obj.target_portfolio = (
+                Portfolio.objects.filter(is_active=True)
+                .filter(Q(owner_id=portfolio.owner_id) | Q(owner__isnull=True))
+                .order_by("id")
+                .first()
+            )
             settings_obj.save(update_fields=["target_portfolio"])
     except Exception:
         logger.warning(
