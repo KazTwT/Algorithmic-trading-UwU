@@ -28,12 +28,20 @@ What that second point costs, measured on the staged panel (2026-12-18):
 * replaying the *extended* panel (through 2026-12-18) from 2017-01-03 gives
   48.32% / 1.399 / -25.85% / 31.77% -- the caps move with the sample, so the
   headline is only the headline when the panel is cut at 2025-12-30.
+
+A server that never had the research CSVs staged (Render) still gets V8: the
+simulator falls back to the stored price table, built by ``V8Engine.load_panel``
+-- the same panel the live daemon trades -- so the replay is the live book's own
+history rather than a second implementation of it.  That panel starts where the
+stored universe starts (2024-01-02 at the time of writing), so its first usable
+start is ``WARMUP_SESSIONS`` sessions later; the page says which panel it read.
 """
 
 from __future__ import annotations
 
 import glob
 import os
+import time
 from datetime import date
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -59,6 +67,17 @@ WARMUP_SESSIONS = max(DEFAULT_V8_CONFIG.warmup, max(DEFAULT_V8_CONFIG.windows))
 _CACHE: Dict[str, Tuple[Tuple[float, ...], V8Panel, Dict[str, pd.Series]]] = {}
 _BOUNDS: Dict[str, Tuple[Tuple[float, ...], Dict[str, date]]] = {}
 
+#: Panel sources, in preference order.  ``csv`` is the research panel the
+#: published headline was measured on; ``db`` is the live book's own panel.
+SOURCE_CSV = "csv"
+SOURCE_DB = "db"
+
+#: ``at -> (panel, references)`` for the stored price panel.  The load is a few
+#: seconds and the rows only move when a new bar lands, so a short TTL keeps the
+#: simulator page from paying it on every request.
+_DB_CACHE: Dict[str, Any] = {"at": 0.0, "panel": None, "references": None}
+_DB_TTL = 300.0
+
 
 def _stamp(root: str) -> Tuple[float, ...]:
     """Cheap fingerprint of the panel files so a re-staged CSV is picked up."""
@@ -72,21 +91,94 @@ def _stamp(root: str) -> Tuple[float, ...]:
     return tuple(parts)
 
 
-def panel_available(root: Optional[str] = None) -> bool:
-    """True when the research panel is staged on this machine."""
+def _csv_staged(root: str) -> bool:
+    """True when the research CSV panel is staged under ``root``."""
 
-    root = root or research_root()
     return bool(glob.glob(os.path.join(root, "stage_a", "*.csv"))) and os.path.exists(
         os.path.join(root, "refs", "membership.csv")
     )
 
 
+def _db_ready() -> bool:
+    """True when the stored price table can build a V8 panel.
+
+    The live book reads its panel from ``PriceData`` (``V8Engine.load_panel``),
+    so a server that never had the research CSVs staged can still replay V8
+    from the same rows the daemon trades.
+    """
+
+    from trading.models import IndexMembership, PriceData
+
+    return PriceData.objects.exists() and IndexMembership.objects.exists()
+
+
+def panel_source(root: Optional[str] = None) -> Optional[str]:
+    """Which panel the simulator would replay: ``"csv"``, ``"db"`` or ``None``.
+
+    The research CSV panel wins when it is staged because it is the panel the
+    published 53.80% headline was measured on; the stored price table is the
+    fallback for a server where the CSVs were never copied.
+    """
+
+    root = root or research_root()
+    if _csv_staged(root):
+        return SOURCE_CSV
+    if _db_ready():
+        return SOURCE_DB
+    return None
+
+
+def panel_available(root: Optional[str] = None) -> bool:
+    """True when the simulator can replay V8 on this machine."""
+
+    return panel_source(root) is not None
+
+
+def _db_panel() -> Tuple[V8Panel, Dict[str, pd.Series]]:
+    """The live book's panel: ``PriceData`` + ``IndexMembership``.
+
+    Built by ``V8Engine.load_panel`` -- the same loader the daemon trades -- so
+    the replay is the book the live engine would have run, not a second
+    implementation of it.  Cached in-process for ``_DB_TTL`` seconds.
+    """
+
+    now = time.monotonic()
+    cached = _DB_CACHE["panel"]
+    if cached is not None and now - _DB_CACHE["at"] < _DB_TTL:
+        return cached, _DB_CACHE["references"]
+    from trading.services.engine_v8 import V8Engine
+
+    engine = V8Engine()
+    panel = engine.load_panel()
+    if panel.close.empty:
+        raise ValueError("the stored price table has no usable V8 panel")
+    references = engine.load_references(panel.dates)
+    _DB_CACHE.update(at=now, panel=panel, references=references)
+    return panel, references
+
+
+def _db_bounds() -> Dict[str, date]:
+    """Bounds of the stored price panel (the live book's own panel)."""
+
+    panel, _ = _db_panel()
+    dates = panel.dates
+    if len(dates) <= WARMUP_SESSIONS:
+        raise ValueError(
+            f"the stored price panel has {len(dates)} sessions; "
+            f"V8 needs more than {WARMUP_SESSIONS}"
+        )
+    return {"min": dates[WARMUP_SESSIONS - 1].date(), "max": dates[-1].date()}
+
+
 def load_sim_panel(
     root: Optional[str] = None,
 ) -> Tuple[V8Panel, Dict[str, pd.Series]]:
-    """The research panel with its membership mask and four reference series."""
+    """The panel the simulator replays: the research CSVs when staged, else the
+    stored price table."""
 
     root = root or research_root()
+    if not _csv_staged(root):
+        return _db_panel()
     stamp = _stamp(root)
     cached = _CACHE.get(root)
     if cached is not None and cached[0] == stamp:
@@ -116,6 +208,8 @@ def bounds(root: Optional[str] = None) -> Dict[str, date]:
     """
 
     root = root or research_root()
+    if not _csv_staged(root):
+        return _db_bounds()
     stamp = _stamp(root)
     cached = _BOUNDS.get(root)
     if cached is not None and cached[0] == stamp:
@@ -293,9 +387,12 @@ def run_window(
 
 
 __all__ = [
+    "SOURCE_CSV",
+    "SOURCE_DB",
     "WARMUP_SESSIONS",
     "bounds",
     "load_sim_panel",
     "panel_available",
+    "panel_source",
     "run_window",
 ]

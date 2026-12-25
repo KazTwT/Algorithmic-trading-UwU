@@ -56,8 +56,9 @@ class BrandingLabelTests(TestCase):
         from trading.services import v8_simulator
 
         bounds = {"min": date(2017, 3, 13), "max": date(2026, 12, 18)}
+        source = v8_simulator.SOURCE_CSV if staged else None
         with mock.patch.object(
-            v8_simulator, "panel_available", return_value=staged
+            v8_simulator, "panel_source", return_value=source
         ), mock.patch.object(v8_simulator, "bounds", return_value=bounds):
             return self._get("ui:simulator")
 

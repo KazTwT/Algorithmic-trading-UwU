@@ -2548,13 +2548,15 @@ def simulator(request):
     is_v8 = (settings_obj.strategy or "").lower() == "v8"
     from .services import v8_simulator
 
-    v8_available = v8_simulator.panel_available()
+    v8_source = v8_simulator.panel_source()
+    v8_available = v8_source is not None
     v8_bounds = None
     if v8_available:
         try:
             v8_bounds = v8_simulator.bounds()
         except ValueError:
             v8_available = False
+            v8_source = None
     engines = "V10.1 + V8" if v8_available else "V10.1"
     shell = _shell(
         request,
@@ -2607,6 +2609,7 @@ def simulator(request):
     # bounds come from the panel's own dates.  The panel is ~10 s to read, so
     # only the date columns are scanned (cached) and only when it is staged.
     shell["v8_available"] = v8_available
+    shell["v8_source"] = v8_source
     shell["v8_bounds"] = v8_bounds
     return render(request, "ui/simulator.html", shell)
 

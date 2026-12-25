@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 from django.urls import reverse
 
-from trading.models import SimulationRun
+from trading.models import IndexMembership, PriceData, SimulationRun, Stock
 from trading.services import v8_simulator
 from trading.services.strategy_v8 import DEFAULT_V8_CONFIG, V8Panel, replay
 from trading.tests.support import AuthenticatedTestCase as TestCase
@@ -189,6 +189,112 @@ class V8SimulatorBoundsTests(TestCase):
 
     def test_panel_available_is_false_without_the_csv_panel(self):
         self.assertFalse(v8_simulator.panel_available())
+
+
+def _write_db(panel, references):
+    """Store ``panel`` and ``references`` as PriceData rows (the live panel)."""
+
+    stocks = {}
+    for ticker in list(panel.close.columns) + list(references):
+        stocks[ticker], _ = Stock.objects.get_or_create(
+            ticker=ticker, defaults={"name": ticker}
+        )
+    rows = []
+    for ticker in panel.close.columns:
+        for day in panel.dates:
+            close = float(panel.close.at[day, ticker])
+            rows.append(
+                PriceData(
+                    stock=stocks[ticker],
+                    date=day.date(),
+                    open_price=Decimal(str(round(close, 4))),
+                    high=Decimal(str(round(float(panel.high.at[day, ticker]), 4))),
+                    low=Decimal(str(round(float(panel.low.at[day, ticker]), 4))),
+                    close=Decimal(str(round(close, 4))),
+                    adjusted_close=Decimal(str(round(close, 4))),
+                    volume=int(panel.volume.at[day, ticker]),
+                    session_kind=PriceData.SESSION_RTH,
+                    close_minute_et=960,
+                )
+            )
+    for ticker, series in references.items():
+        for day, close in series.items():
+            value = Decimal(str(round(float(close), 4)))
+            rows.append(
+                PriceData(
+                    stock=stocks[ticker],
+                    date=day.date(),
+                    open_price=value,
+                    high=value,
+                    low=value,
+                    close=value,
+                    adjusted_close=value,
+                    volume=1_000_000,
+                    session_kind=PriceData.SESSION_RTH,
+                    close_minute_et=960,
+                )
+            )
+    PriceData.objects.bulk_create(rows, batch_size=1000)
+    IndexMembership.objects.bulk_create(
+        [
+            IndexMembership(ticker=ticker, start_date=panel.dates[0].date())
+            for ticker in panel.close.columns
+        ]
+    )
+
+
+class V8SimulatorDbFallbackTests(TestCase):
+    """A server without the research CSVs replays the live book's own panel.
+
+    Render never had ``data/stage_a`` staged, so the simulator hid the V8
+    option there.  The stored price table is the panel the daemon trades, so it
+    is the fallback source.
+    """
+
+    def setUp(self):
+        v8_simulator._DB_CACHE.update(at=0.0, panel=None, references=None)
+        self.addCleanup(
+            v8_simulator._DB_CACHE.update, at=0.0, panel=None, references=None
+        )
+        self.panel, self.references = _panel()
+        _write_db(self.panel, self.references)
+
+    def test_panel_source_falls_back_to_the_stored_price_table(self):
+        self.assertEqual(v8_simulator.panel_source(), v8_simulator.SOURCE_DB)
+        self.assertTrue(v8_simulator.panel_available())
+
+    def test_bounds_read_the_stored_panel_dates(self):
+        panel, _ = v8_simulator._db_panel()
+
+        out = v8_simulator.bounds()
+
+        self.assertEqual(out["max"], panel.dates[-1].date())
+        self.assertEqual(
+            out["min"], panel.dates[v8_simulator.WARMUP_SESSIONS - 1].date()
+        )
+
+    def test_load_sim_panel_returns_the_live_engine_panel(self):
+        panel, references = v8_simulator.load_sim_panel()
+
+        self.assertEqual(list(panel.close.columns), list(self.panel.close.columns))
+        self.assertIsNotNone(panel.member)
+        self.assertEqual(set(references), set(REFS))
+
+    def test_run_window_replays_the_stored_panel(self):
+        bounds = v8_simulator.bounds()
+
+        out = v8_simulator.run_window(bounds["min"], bounds["max"], 100_000.0)
+
+        self.assertEqual(out["strategy"], "v8")
+        self.assertEqual(out["start_date"], bounds["min"].isoformat())
+        self.assertEqual(out["end_date"], bounds["max"].isoformat())
+        self.assertGreater(out["total_trades"], 0)
+
+    def test_simulator_page_offers_v8_when_only_the_db_panel_exists(self):
+        html = self.client.get(reverse("ui:simulator")).content.decode("utf-8")
+
+        self.assertIn('value="v8"', html)
+        self.assertIn("stored price panel", html)
 
 
 class V8SimulatorApiTests(TestCase):

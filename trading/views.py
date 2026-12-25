@@ -4337,7 +4337,10 @@ def api_random_simulation_date(request):
         if not v8_simulator.panel_available():
             return JsonResponse({
                 "success": False,
-                "error": "The V8 research panel is not staged on this server.",
+                "error": (
+                    "V8 needs the research panel or the stored price table; "
+                    "neither is available on this server."
+                ),
             }, status=400)
         try:
             v8_bounds = v8_simulator.bounds()
@@ -4718,8 +4721,9 @@ def api_run_v8_simulation(request):
             {
                 "success": False,
                 "error": (
-                    "The V8 research panel is not staged on this server "
-                    "(data/stage_a, data/tsmom, data/refs/membership.csv)."
+                    "V8 needs the research panel "
+                    "(data/stage_a, data/tsmom, data/refs/membership.csv) or the "
+                    "stored price table; neither is available on this server."
                 ),
             },
             status=400,
