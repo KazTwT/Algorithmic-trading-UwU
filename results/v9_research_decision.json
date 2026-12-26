@@ -1,8 +1,8 @@
 {
  "generated_utc": "2026-12-25",
  "status": "ACTIVE",
- "decision": "NO-GO",
- "iteration": 1,
+ "decision": "PENDING",
+ "iteration": 2,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -327,6 +327,77 @@
     "name-level trailing stop (exit X% below the 60-day high)",
     "E7 tail hedge via the cashflow hook (put spread)"
    ]
+  },
+  {
+   "iteration": 2,
+   "preregistered": "2026-12-25",
+   "closed_leads_not_retested": [
+    {
+     "lead": "universe: liquidity floor at 0.25x/0.5x/2x/4x the $100M floor",
+     "closed_by": "tools/loop/dv_mono.py + dv_split.py -> results/audit_sweep2*.json",
+     "why": "FLOOR 1e8 is a spike; neighbours 5e7/2e8 average 1.271 Sharpe"
+    },
+    {
+     "lead": "signal ensemble: rank blend of tstat with mom_12_1 or ker",
+     "closed_by": "tmp/sig_headline.py -> results/sig_headline.json",
+     "why": "every blend collapses; wiki 'The signal blend - the last open axis, now closed'"
+    }
+   ],
+   "hypotheses": [
+    "H6 E5 execution: per-name no-trade band b in {5%, 10%, 20%} of NAV",
+    "H7 name-level trailing stop: held name >= X% below its 60-day high is ineligible at the next rebalance, X in {10, 15, 20}%, modes refill / cash",
+    "H8 E7 tail hedge: rolling 3m SPY put / put spread, notional = frac x NAV, P&L through the cashflow hook"
+   ],
+   "candidate_set": {
+    "H6": [
+     "band5",
+     "band10",
+     "band20"
+    ],
+    "H7": [
+     "stop10_refill",
+     "stop15_refill",
+     "stop20_refill",
+     "stop10_cash",
+     "stop15_cash",
+     "stop20_cash"
+    ],
+    "H8": [
+     "spread10_25_f25",
+     "spread10_25_f50",
+     "spread10_25_f100",
+     "put10_f50",
+     "put10_f100",
+     "spread10_25_f100_vol3"
+    ]
+   },
+   "trials_planned": 15,
+   "semantics": {
+    "H6": "w_adj[t] = w_cur[t] when |w_target[t] - w_cur[t]| < b and w_cur[t] <= max_name, else w_target[t]; rescale to the gross limit if sum exceeds it; w_cur = pos[t]/equity[j] at the decision close",
+    "H7": "hi = max(close[j-59..j]); stopped when close[j] < (1-X)*hi; refill masks the stopped names out of the composite row and re-runs the selection; cash drops them and scales gross by n_picks/top_n",
+    "H8": "bs_put at 60-day realised vol, 63-session tenor, rolled on the grid anchored at the panel start, P&L per unit of spot notional; vol+3 is the realistic-IV cost stress"
+   },
+   "hedge_cost_calibration": {
+    "source": "tmp/hedge_calib.py",
+    "window": "2017-01-04..2025-12-30",
+    "put10_per_yr": -0.0067,
+    "put10_vol": 0.0974,
+    "spread10_25_per_yr": -0.0057,
+    "spread10_25_vol": 0.082,
+    "spread10_20_per_yr": -0.0046,
+    "spread10_20_vol": 0.0665,
+    "covid_peak_put10": 0.148,
+    "covid_peak_date": "2020-03-23",
+    "put10_2020_total": -0.0359
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "PENDING",
+   "holdout_read": false
   }
+ ],
+ "next_hypotheses": [
+  "H6 no-trade band 5/10/20% of NAV",
+  "H7 name-level trailing stop X in {10,15,20}% x {refill, cash}",
+  "H8 tail hedge: 10/25 put spread and 10% put at frac 0.25/0.50/1.00"
  ]
 }

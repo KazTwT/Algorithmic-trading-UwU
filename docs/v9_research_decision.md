@@ -135,3 +135,51 @@ default). **No candidate clears the bar — decision NO-GO.**
 
 **Decision: NO-GO (iteration 1) — no candidate clears all bars; not adopted; continue to
 V9 research iteration 2 (queue item 4 loop).** V8 stays the sole production strategy.
+
+### Iteration 2 — pre-registered 2026-12-25
+
+**Two of the five iteration-1 leads are already closed and are NOT re-tested.**
+
+- *Liquidity floor* — swept in `tools/loop/dv_mono.py` / `dv_split.py`
+  (`results/audit_sweep2*.json`): FLOOR 1e8 is a spike, neighbours 5e7 / 2e8 average
+  1.271 Sharpe. Closed.
+- *Signal blend* — every blend collapses (`tmp/sig_headline.py` →
+  `results/sig_headline.json`; wiki "The signal blend — the last open axis, now closed").
+  Closed.
+
+Three hypotheses remain open. All on the frozen four-cap headline book, each a single
+change, candidate set fixed before any run:
+
+| id | axis | hypothesis |
+|---|---|---|
+| H6 | E5 execution — no-trade band | a per-name band `b` ∈ {5%, 10%, 20%} of NAV (trade a name only when \|target − current\| ≥ b, then rescale to the gross limit) cuts turnover and cost drag without touching the signal |
+| H7 | name-level trailing stop | a held name whose close is ≥ X% below its 60-day high is ineligible at the next rebalance, X ∈ {10, 15, 20}%, in two modes: `refill` (slot refilled from the ranked list) and `cash` (slot left in cash, gross × n_picks/top_n) |
+| H8 | E7 tail hedge | a rolling 3-month SPY put / put spread, notional = frac × NAV, P&L through the `cashflow` hook, improves the drawdown path enough to pay for its bleed |
+
+**H6 semantics.** At a rebalance, `w_adj[t] = w_cur[t]` when `|w_target[t] − w_cur[t]| < b`
+and `w_cur[t] ≤ max_name`, else `w_target[t]`; if `Σ w_adj > gross limit` the whole vector
+is scaled down proportionally. `w_cur = pos[t] / equity[j]` at the decision close.
+
+**H7 semantics.** `hi = max(close[j−59 .. j])`; a pick with `close[j] < (1 − X)·hi` is
+stopped. `refill` masks the stopped names out of the composite row and re-runs the
+selection (the slot is refilled). `cash` drops them and scales gross by `n_picks / top_n`
+so the freed weight stays in cash instead of concentrating the book.
+
+**H8 semantics and cost calibration.** `bs_put` at 60-day realised vol, 63-session tenor,
+rolled on the grid anchored at the panel start; P&L per unit of spot notional. Measured
+bleed over 2017-01-04..2025-12-30 (`tmp/hedge_calib.py`): single 10% OTM put −0.67%/yr of
+notional (vol 9.7%), 10/25 put spread −0.57%/yr (vol 8.2%), 10/20 spread −0.46%/yr. The
+COVID payoff peaks at +14.8% of notional on 2020-03-23 and round-trips to −3.6% for 2020.
+Fair-vol pricing is the primary read; a `vol+3` (realistic IV) variant is the cost stress.
+
+**Candidate set (15 trials, fixed):**
+
+- H6: band 5%, 10%, 20% (3)
+- H7: X ∈ {10, 15, 20}% × mode ∈ {refill, cash} (6)
+- H8: spread 10/25 at frac 0.25 / 0.50 / 1.00; single put 10% at frac 0.50 / 1.00;
+  spread 10/25 at frac 1.00 with vol+3 (6)
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
