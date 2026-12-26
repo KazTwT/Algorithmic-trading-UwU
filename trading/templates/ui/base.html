@@ -2,7 +2,8 @@
 <html lang="en"
       data-theme="{{ pref_theme }}"
       data-eli5="{% if pref_eli5 %}on{% endif %}"
-      data-dev="{{ pref_dev }}">
+      data-dev="{{ pref_dev }}"
+      data-dev-tools="{{ pref_dev_tools }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,9 +35,18 @@
     var dv = localStorage.getItem('instrument-dev');
     if (dv === '0') r.setAttribute('data-dev', 'off');
     else if (dv === '1') r.setAttribute('data-dev', 'on');
+    /* Per-tool developer switches: one JSON map, plus the older single eli5
+       key, which is the ELI5 tool's own switch and still wins when present. */
+    var tools = {};
+    try { tools = JSON.parse(localStorage.getItem('instrument-dev-tools') || '{}') || {}; } catch (e2) {}
     var ev = localStorage.getItem('instrument-eli5');
-    if (ev === '1') r.setAttribute('data-eli5', 'on');
-    else if (ev === '0') r.removeAttribute('data-eli5');
+    if (ev === '1') tools.eli5 = true;
+    else if (ev === '0') tools.eli5 = false;
+    var on = [];
+    for (var k in tools) { if (tools[k]) on.push(k); }
+    r.setAttribute('data-dev-tools', on.join(' '));
+    if (tools.eli5) r.setAttribute('data-eli5', 'on');
+    else r.removeAttribute('data-eli5');
   } catch (e) {}
 })();
 </script>
@@ -92,7 +102,7 @@
         <span class="txt-s" aria-hidden="true">How</span>
       </a>
       <a class="nav-item{% if page == 'simulator' %} on{% endif %}" href="{% url 'ui:simulator' %}"
-         aria-label="Simulator" data-dev-only{% if page == 'simulator' %} aria-current="page"{% endif %}>
+         aria-label="Simulator" data-dev-only data-dev-tool="simulator"{% if page == 'simulator' %} aria-current="page"{% endif %}>
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M9 19V5"/><path d="M14 19v-6"/><path d="M19 19V8"/><path d="M2 19h20"/></svg></span>
         <span class="txt">Simulator <em class="dev-tag">dev</em></span>
         <span class="txt-s" aria-hidden="true">Sim</span>
@@ -126,7 +136,7 @@
   <a class="acct-mi" href="{% url 'ui:activity' %}" role="menuitem">
     <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg> Activity
   </a>
-  <a class="acct-mi" href="{% url 'ui:settings' %}" role="menuitem">
+  <a class="acct-mi" href="{% url 'ui:settings' %}{% if settings_next %}?next={{ settings_next|urlencode }}{% endif %}" role="menuitem">
     <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg> Settings
   </a>
   <a class="acct-mi" href="{% url 'password_change' %}" role="menuitem">

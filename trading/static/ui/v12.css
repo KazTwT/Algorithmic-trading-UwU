@@ -825,6 +825,10 @@ html.modal-open,html.modal-open body{overflow:hidden}
   letter-spacing:.06em;text-transform:uppercase;vertical-align:1px;
 }
 html:not([data-dev="on"]) [data-dev-only]{display:none}
+/* Each developer tool has its own switch: the master switch reveals the tool,
+   the tool's own toggle decides whether it is actually on. */
+html:not([data-dev-tools~="simulator"]) [data-dev-tool="simulator"]{display:none}
+html:not([data-dev="on"]) [data-dev-tool-row]{display:none}
 
 /* ============ why: hover/focus reason on a table cell ============ */
 .why{
@@ -879,20 +883,22 @@ html:not([data-dev="on"]) [data-dev-only]{display:none}
 .flow-notes p b{color:var(--t1);font-weight:700}
 
 /* ============ explain like I'm 5 ============
-   A reading preference, not a trading one. Both copies ship in the DOM and the
+   A developer tool, not a trading one. Both copies ship in the DOM and the
    root attribute picks one, so there is no re-render and no flash of the wrong
-   text. Persisted as instrument-eli5; read at boot by v12.js. */
+   text. Persisted as instrument-eli5; read at boot by v12.js.  The plain copy
+   only applies while developer mode is on — turning the master switch off
+   leaves the stored choice alone and just stops applying it. */
 .e5-simp{display:none}
-html[data-eli5="on"] .e5-tech{display:none}
-html[data-eli5="on"] .e5-simp{display:inline}
+html[data-dev="on"][data-eli5="on"] .e5-tech{display:none}
+html[data-dev="on"][data-eli5="on"] .e5-simp{display:inline}
 
 /* the Settings row shows the same sentence both ways, so the switch demonstrates
    itself instead of asking you to go and look at another page */
 .e5-prev{display:block;margin-top:9px;padding:8px 11px;border-left:2px solid var(--line-2);
   color:var(--t2);font-style:italic;line-height:1.5}
 .e5-prev .e5-tech,.e5-prev .e5-simp{display:block}
-html[data-eli5="on"] .e5-prev .e5-tech{display:none}
-html:not([data-eli5="on"]) .e5-prev .e5-simp{display:none}
+html[data-dev="on"][data-eli5="on"] .e5-prev .e5-tech{display:none}
+html:not([data-dev="on"][data-eli5="on"]) .e5-prev .e5-simp{display:none}
 
 /* ============ dev banner ============ */
 .dev-banner{background:var(--warn-bg);border-color:var(--warn-zone)}

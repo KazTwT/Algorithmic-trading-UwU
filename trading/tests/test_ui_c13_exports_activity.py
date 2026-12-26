@@ -20,6 +20,7 @@ from portfolio.models import Portfolio, Position, Trade
 from trading.models import AutomationLog, SimulationRun, Stock, SystemSettings
 from trading.services.market_calendar import EASTERN_TZ, to_eastern_time
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 def _rows(response):
@@ -317,6 +318,7 @@ class RunHistoryExportTests(TestCase):
 
 class SimulatorExportTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         SimulationRun.objects.create(
             name="Sim A",
             strategy="v10",

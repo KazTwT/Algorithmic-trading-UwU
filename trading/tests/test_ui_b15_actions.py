@@ -18,6 +18,7 @@ from django.urls import reverse
 from portfolio.models import Portfolio
 from trading.models import SimulationRun, Stock, TradingSignal
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 def _stock(ticker: str, *, active: bool = True) -> Stock:
@@ -158,6 +159,7 @@ class SignalsActionTests(TestCase):
 
 class SimulatorActionTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         self.run = SimulationRun.objects.create(
             name="Sim 1",
             strategy="v10",

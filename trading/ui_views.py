@@ -47,6 +47,14 @@ from portfolio.models import (
     trim_portfolio_name,
     unique_portfolio_name,
 )
+from trading.dev_tools import (
+    DEV_TOOLS,
+    DEV_TOOL_KEYS,
+    as_bool,
+    dev_mode_on,
+    dev_tool_enabled,
+    dev_tool_prefs,
+)
 from trading.models import (
     AutomationLog,
     MomentumScore,
@@ -581,6 +589,7 @@ def _shell(request, *, page: str, title: str, chip: str, statusbar_left: str, st
     visible = list(owned_portfolios(request.user).order_by("name"))
 
     prefs = request.session.get("ui_prefs") or {}
+    dev_tools = dev_tool_prefs(prefs)
     return {
         "page": page,
         "page_title": title,
@@ -608,8 +617,17 @@ def _shell(request, *, page: str, title: str, chip: str, statusbar_left: str, st
         "statusbar_left": statusbar_left,
         "statusbar_right": statusbar_right,
         "pref_theme": prefs.get("theme", "dark"),
-        "pref_eli5": bool(prefs.get("eli5")),
-        "pref_dev": prefs.get("dev", "on" if settings_obj.developer_mode else "off"),
+        # ELI5 is a developer tool now: the switch is its own pref, and the CSS
+        # only applies it while developer mode is on.
+        "pref_eli5": dev_tools["eli5"],
+        "pref_dev": "on" if dev_mode_on(prefs, settings_obj) else "off",
+        "pref_dev_tools": " ".join(k for k in DEV_TOOL_KEYS if dev_tools[k]),
+        "dev_tools": [{**tool, "on": dev_tools[tool["key"]]} for tool in DEV_TOOLS],
+        # Where Settings goes back to: the page the link was on.  The settings
+        # view replaces this with the validated ?next= it was opened with.
+        "settings_next": (
+            request.get_full_path() if page != "settings" else reverse("ui:desk")
+        ),
         "is_authenticated": request.user.is_authenticated,
         "username": request.user.get_username(),
     }
@@ -619,7 +637,7 @@ def _shell(request, *, page: str, title: str, chip: str, statusbar_left: str, st
 # /prefs/ — the theme / ELI5 / developer switches, persisted server-side
 # ---------------------------------------------------------------------------
 
-PREF_KEYS = ("theme", "eli5", "dev")
+PREF_KEYS = ("theme", "eli5", "dev", "dev_tools")
 
 
 @login_required
@@ -649,6 +667,19 @@ def prefs(request):
             stored["theme"] = value
         elif key == "eli5":
             stored["eli5"] = bool(value)
+        elif key == "dev_tools":
+            # Per-tool developer switches.  Unknown keys are ignored rather than
+            # rejected: the gate only ever reads the registry, so a stale key
+            # from an older client cannot switch anything on.
+            if not isinstance(value, dict):
+                return JsonResponse(
+                    {"ok": False, "error": "dev_tools must be an object"}, status=400
+                )
+            tools = dict(stored.get("dev_tools") or {})
+            for name, on in value.items():
+                if name in DEV_TOOL_KEYS:
+                    tools[name] = as_bool(on)
+            stored["dev_tools"] = tools
         else:
             stored["dev"] = "on" if value in (True, "on", "1", 1) else "off"
     request.session["ui_prefs"] = stored
@@ -2238,8 +2269,20 @@ def how(request):
 # ---------------------------------------------------------------------------
 
 
+def _require_dev_tool(request, name: str) -> None:
+    """404 a page whose developer tool is switched off.
+
+    Hiding the sidebar link is not a gate: a bookmark, a history entry or a
+    pasted URL still reaches the route.  Developer mode is the master switch
+    and each tool has its own toggle, so both have to be on.
+    """
+    if not dev_tool_enabled(request, name):
+        raise Http404(f"{name} is a developer tool and is switched off")
+
+
 @login_required
 def simulator(request):
+    _require_dev_tool(request, "simulator")
     settings_obj = SystemSettings.get_settings()
     runs = list(SimulationRun.visible_to(request.user).order_by("-created_at")[:25])
     # V10.1 was retired on 2026-12-25, so the simulator replays V8 only.  The
@@ -2365,6 +2408,7 @@ def _saved_run_payload(run) -> dict:
 @login_required
 def simulator_run(request, run_id: int):
     """One saved simulation in the shape the simulator result panel renders."""
+    _require_dev_tool(request, "simulator")
     run = get_object_or_404(SimulationRun.visible_to(request.user), pk=run_id)
     return JsonResponse({"success": True, "result": _saved_run_payload(run)})
 
@@ -2373,6 +2417,7 @@ def simulator_run(request, run_id: int):
 @require_POST
 def simulator_run_delete(request, run_id: int):
     """Delete one saved simulation run (the saved-runs table's Delete button)."""
+    _require_dev_tool(request, "simulator")
     run = get_object_or_404(SimulationRun.visible_to(request.user), pk=run_id)
     name = run.name
     run.delete()
@@ -2396,6 +2441,7 @@ SIM_TRADE_CSV_COLUMNS = (
 @login_required
 def simulator_run_export(request, run_id: int):
     """Download a saved run's trade log as CSV."""
+    _require_dev_tool(request, "simulator")
     run = get_object_or_404(SimulationRun.visible_to(request.user), pk=run_id)
     payload = _saved_run_payload(run)
     rows = (
@@ -2419,6 +2465,7 @@ def simulator_run_export(request, run_id: int):
 def simulator_export(request):
     """Every saved simulation run as one CSV row (the per-run trade log is
     ``simulator_run_export``)."""
+    _require_dev_tool(request, "simulator")
     runs = SimulationRun.visible_to(request.user).order_by("-created_at")
     rows = (
         [
@@ -2546,9 +2593,29 @@ def settings(request):
             "short_active": bool(settings_obj.short_selling_enabled),
             # V8 has no overnight book and is long-only; the overnight and short
             # controls are inert, so the template flags them as such.
+            "settings_next": _settings_return(request),
         }
     )
     return render(request, "ui/settings.html", shell)
+
+
+def _settings_return(request) -> str:
+    """Where Settings goes back to: the page it was opened from, else the desk.
+
+    The account-menu link carries ``?next=``.  Anything that is not a same-host
+    path, or that points back at Settings itself, falls back to the desk, so a
+    pasted or hand-edited URL cannot bounce the user off-site or loop.
+    """
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    nxt = (request.GET.get("next") or "").strip()
+    if not nxt or not url_has_allowed_host_and_scheme(
+        nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return reverse("ui:desk")
+    if nxt.split("?", 1)[0].rstrip("/") == reverse("ui:settings").rstrip("/"):
+        return reverse("ui:desk")
+    return nxt
 
 
 # ---------------------------------------------------------------------------

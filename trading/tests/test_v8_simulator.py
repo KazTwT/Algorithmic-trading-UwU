@@ -17,6 +17,7 @@ from trading.models import IndexMembership, PriceData, SimulationRun, Stock
 from trading.services import v8_simulator
 from trading.services.strategy_v8 import DEFAULT_V8_CONFIG, V8Panel, replay
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 TICKERS = ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF")
 REFS = ("SPY", "QQQ", "HYG", "IWM")
@@ -291,6 +292,7 @@ class V8SimulatorDbFallbackTests(TestCase):
         self.assertGreater(out["total_trades"], 0)
 
     def test_simulator_page_offers_v8_when_only_the_db_panel_exists(self):
+        enable_dev_tool(self.client)
         html = self.client.get(reverse("ui:simulator")).content.decode("utf-8")
 
         self.assertIn('value="v8"', html)
@@ -299,6 +301,7 @@ class V8SimulatorDbFallbackTests(TestCase):
 
 class V8SimulatorApiTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         self.url = reverse("trading:api_run_v8_simulation")
 
     def _post(self, payload):

@@ -16,6 +16,7 @@ from django.conf import settings as django_settings
 from django.urls import reverse
 
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 def _js() -> str:
@@ -29,6 +30,7 @@ def _sim_block(js: str) -> str:
 
 class SimulatorChartMarkupTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         self.body = self.client.get(reverse("ui:simulator")).content.decode("utf-8")
 
     def _chart(self) -> str:

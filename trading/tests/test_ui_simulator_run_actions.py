@@ -18,6 +18,7 @@ from django.urls import reverse
 
 from trading.models import PriceData, SimulationRun, Stock
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 def _run(**overrides) -> SimulationRun:
@@ -65,6 +66,7 @@ def _run(**overrides) -> SimulationRun:
 
 class SavedRunRowActionsTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         self.run = _run()
         self.html = self.client.get(reverse("ui:simulator")).content.decode("utf-8")
 
@@ -90,6 +92,7 @@ class SavedRunRowActionsTests(TestCase):
 
 class SavedRunDeleteTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         self.run = _run()
 
     def test_post_deletes_the_run(self):
@@ -116,6 +119,7 @@ class SavedRunDeleteTests(TestCase):
 
 class SavedRunExportTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         self.run = _run()
         self.response = self.client.get(
             reverse("ui:simulator_run_export", args=[self.run.id])
@@ -159,6 +163,7 @@ class SavedRunExportTests(TestCase):
 
 class SimulatorRerunPrefillTests(TestCase):
     def setUp(self):
+        enable_dev_tool(self.client)
         # The form bounds come from the stored QQQ bars; without them the
         # window collapses to today and every picked date is out of range.
         stock = Stock.objects.create(ticker="QQQ", name="QQQ", sector="ETF")
@@ -212,6 +217,7 @@ class SavedRunOwnershipTests(TestCase):
             "other-operator", password=None
         )
         self.client.force_login(self.other)
+        enable_dev_tool(self.client)
 
     def test_another_operator_cannot_open_the_run(self):
         response = self.client.get(reverse("ui:simulator_run", args=[self.run.id]))

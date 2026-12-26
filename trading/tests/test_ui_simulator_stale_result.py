@@ -14,6 +14,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from trading.tests.support import enable_dev_tool
+
 
 def _v12_js() -> str:
     path = Path(django_settings.BASE_DIR) / "trading" / "static" / "ui" / "v12.js"
@@ -32,6 +34,7 @@ class SimulatorStaleResultTests(TestCase):
             username="kaz", password="devpass123", is_staff=True
         )
         self.client.force_login(user)
+        enable_dev_tool(self.client)
 
     def test_the_simulator_page_has_the_result_and_empty_panels(self):
         html = self.client.get(reverse("ui:simulator")).content.decode("utf-8")

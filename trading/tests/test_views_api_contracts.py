@@ -13,11 +13,13 @@ from django.urls import reverse
 
 from portfolio.models import Portfolio
 from trading.models import Stock, SystemSettings, TradingSignal
+from trading.tests.support import enable_dev_tool
 
 
 class ApiQueryParameterTests(TestCase):
     def setUp(self):
         SystemSettings.get_settings()
+        enable_dev_tool(self.client)
 
     def test_momentum_data_invalid_days_falls_back_to_default(self):
         response = self.client.get(reverse("trading:api_momentum_data"), {"days": "abc"})

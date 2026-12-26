@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from trading.models import PriceData, Stock
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 class SimulatorDateInputBoundsTests(TestCase):
@@ -19,6 +20,7 @@ class SimulatorDateInputBoundsTests(TestCase):
             username="kaz", password="devpass123", is_staff=True
         )
         self.client.force_login(user)
+        enable_dev_tool(self.client)
         stock = Stock.objects.create(ticker="QQQ", name="QQQ ETF", sector="ETF")
         for day in (date(2026, 1, 2), date(2026, 1, 5)):
             PriceData.objects.create(

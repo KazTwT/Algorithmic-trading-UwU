@@ -89,43 +89,60 @@ window.__savePref = function (key, value) {
 })();
 
 /* ---------- 1b. developer tools --------------------------------------------
-   The Simulator is a dev tool, so it is opt-in. The markup ships with
-   data-dev="on" (the showcase default); a stored "off" hides every
-   [data-dev-only] node via CSS. The Settings switch writes the same key.
-   localStorage is authoritative in both directions, so turning the switch
-   back on is not undone by a stale "0" on the next load. */
+   Developer mode is a master switch; each tool has its own toggle, and the
+   effective state is "master on AND the tool's own switch on".  Turning the
+   master off therefore never loses the per-tool choice.
+
+   localStorage mirrors the session prefs: instrument-dev for the master,
+   instrument-dev-tools (JSON) for the tools, and instrument-eli5 for the ELI5
+   tool — its own key, kept because the first-paint script and older sessions
+   already read it. */
 (function () {
   var root = document.documentElement;
+  var tools = {};
+  try {
+    tools = JSON.parse(localStorage.getItem('instrument-dev-tools') || '{}') || {};
+  } catch (e) { tools = {}; }
+  try {
+    var ev = localStorage.getItem('instrument-eli5');
+    if (ev === '1') tools.eli5 = true;
+    else if (ev === '0') tools.eli5 = false;
+  } catch (e) {}
   var stored = null;
   try { stored = localStorage.getItem('instrument-dev'); } catch (e) {}
   if (stored === '0') root.setAttribute('data-dev', 'off');
   else if (stored === '1') root.setAttribute('data-dev', 'on');
+
+  function paint() {
+    var on = [];
+    Object.keys(tools).forEach(function (k) { if (tools[k]) on.push(k); });
+    root.setAttribute('data-dev-tools', on.join(' '));
+    if (tools.eli5) root.setAttribute('data-eli5', 'on');
+    else root.removeAttribute('data-eli5');
+  }
+  paint();
+
   window.__setDev = function (next) {
     root.setAttribute('data-dev', next ? 'on' : 'off');
     try { localStorage.setItem('instrument-dev', next ? '1' : '0'); } catch (e) {}
     if (window.__savePref) window.__savePref('dev', !!next);
   };
-})();
-
-/* ---------- 1c. explain like I'm 5 -----------------------------------------
-   A reading preference, not a trading one. Both copies ship in the DOM and the
-   root attribute picks one, so there is no re-render and no flash of the wrong
-   text. The Settings switch writes the same key through __setEli5. */
-(function () {
-  var root = document.documentElement;
-  var on = false;
-  try {
-    var stored = localStorage.getItem('instrument-eli5');
-    on = stored === '1';
-    if (stored === '1') root.setAttribute('data-eli5', 'on');
-    else if (stored === '0') root.removeAttribute('data-eli5');
-  } catch (e) {}
-  window.__setEli5 = function (next) {
-    if (next) root.setAttribute('data-eli5', 'on');
-    else root.removeAttribute('data-eli5');
-    try { localStorage.setItem('instrument-eli5', next ? '1' : '0'); } catch (e) {}
-    if (window.__savePref) window.__savePref('eli5', !!next);
+  window.__setDevTool = function (key, next) {
+    tools[key] = !!next;
+    paint();
+    try { localStorage.setItem('instrument-dev-tools', JSON.stringify(tools)); } catch (e) {}
+    if (key === 'eli5') {
+      try { localStorage.setItem('instrument-eli5', next ? '1' : '0'); } catch (e) {}
+    }
+    if (window.__savePref) {
+      var body = {};
+      body[key] = !!next;
+      window.__savePref('dev_tools', body);
+    }
   };
+  /* ELI5 is a developer tool now; the name stays because the Settings revert
+     and the older switch markup call it directly. */
+  window.__setEli5 = function (next) { window.__setDevTool('eli5', next); };
 })();
 
 /* ---------- 2. EquityChart -------------------------------------------------
@@ -734,6 +751,11 @@ window.fmtPct = function (v, dp) {
     } else if (prefName === 'developer_mode') {
       btn.setAttribute('aria-checked',
         document.documentElement.getAttribute('data-dev') !== 'off' ? 'true' : 'false');
+    } else if (prefName.indexOf('dev_tool:') === 0) {
+      /* per-tool developer switch: the root list is what actually applies */
+      var onTools = (document.documentElement.getAttribute('data-dev-tools') || '').split(/\s+/);
+      btn.setAttribute('aria-checked',
+        onTools.indexOf(prefName.slice('dev_tool:'.length)) !== -1 ? 'true' : 'false');
     }
     btn.addEventListener('click', function () {
       var on = btn.getAttribute('aria-checked') !== 'true';
@@ -745,6 +767,9 @@ window.fmtPct = function (v, dp) {
       if (name === 'developer_mode') {
         if (window.__setDev) window.__setDev(on);
         else document.documentElement.setAttribute('data-dev', on ? 'on' : 'off');
+      }
+      if (name.indexOf('dev_tool:') === 0 && window.__setDevTool) {
+        window.__setDevTool(name.slice('dev_tool:'.length), on);
       }
     });
   });
@@ -940,7 +965,14 @@ window.fmtPct = function (v, dp) {
         .then(function () {
           leaving = true;
           if (saved) saved.innerHTML = 'Saved <b>just now</b> · applies to the next cycle';
-          setTimeout(function () { location.reload(); }, 700);
+          /* Close Settings and go back to the page it was opened from.  The
+             server validated the return target; a direct visit falls back to
+             the desk. */
+          setTimeout(function () {
+            var back = form.getAttribute('data-return');
+            if (back) location.href = back;
+            else location.reload();
+          }, 700);
         })
         .catch(function (err) {
           saving = false;
@@ -959,8 +991,17 @@ window.fmtPct = function (v, dp) {
     var prefStart = {
       theme: root.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
       eli5: root.getAttribute('data-eli5') === 'on',
-      dev: root.getAttribute('data-dev') !== 'off'
+      dev: root.getAttribute('data-dev') !== 'off',
+      tools: (root.getAttribute('data-dev-tools') || '').split(/\s+/).filter(Boolean)
     };
+    function devToolKeys() {
+      var keys = [];
+      Array.prototype.forEach.call(
+        document.querySelectorAll('[data-switch^="dev_tool:"]'),
+        function (b) { keys.push(b.getAttribute('data-switch').slice('dev_tool:'.length)); }
+      );
+      return keys;
+    }
     function revertPrefs() {
       var theme = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
       if (theme !== prefStart.theme && window.__setTheme) window.__setTheme(prefStart.theme);
@@ -972,6 +1013,11 @@ window.fmtPct = function (v, dp) {
       if ((root.getAttribute('data-dev') !== 'off') !== prefStart.dev && window.__setDev) {
         window.__setDev(prefStart.dev);
       }
+      devToolKeys().forEach(function (key) {
+        var was = prefStart.tools.indexOf(key) !== -1;
+        var now = (root.getAttribute('data-dev-tools') || '').split(/\s+/).indexOf(key) !== -1;
+        if (was !== now && window.__setDevTool) window.__setDevTool(key, was);
+      });
     }
     /* ---- dirty state ---------------------------------------------------
        Settings is a modal: the X, Cancel and the browser Back button all

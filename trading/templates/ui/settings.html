@@ -16,7 +16,7 @@
         <svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
         <input class="input" id="set-q" type="search" placeholder="Search settings" aria-label="Search settings">
       </div>
-      <a class="ovl-x" href="{% url 'ui:desk' %}" aria-label="Close settings" data-cancel-settings>
+      <a class="ovl-x" href="{{ settings_next }}" aria-label="Close settings" data-cancel-settings>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </a>
     </header>
@@ -35,6 +35,7 @@
     </nav>
 
     <form class="ovl-body" id="settings-form" data-save-settings
+          data-return="{{ settings_next }}"
           action="{% url 'trading:save_settings' %}" method="post">
       {% csrf_token %}
       <input type="hidden" name="full_form" value="1">
@@ -380,37 +381,39 @@
               <option value="light">Light</option>
             </select>
           </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Explain like I’m 5 <span class="badge badge-warn">Beta</span></div>
-              <div class="row-s">Rewrites the explanations on How it works in plain words. Every
-                number, threshold and setting stays exactly the same — only the wording changes.</div>
-            </div>
-            <span class="badge">Applies now</span>
-            <button type="button" class="switch" role="switch"
-                    aria-checked="{{ pref_eli5|yesno:'true,false' }}"
-                    data-switch="eli5" aria-label="Explain like I am 5"></button>
-          </div>
         </div>
       </section>
 
       <!-- ===== developer ===== -->
       <section class="ovl-sec" id="sec-dev" data-sec>
         <h3>Developer</h3>
-        <p class="ovl-sub">Tools that are not part of the trading loop. This one is a reading
-          preference too — it applies immediately and <b>Cancel</b> puts it back.</p>
+        <p class="ovl-sub">Tools that are not part of the trading loop. These are reading
+          preferences too — they apply immediately and <b>Cancel</b> puts them back.</p>
         <div class="ovl-rows">
           <div class="row">
             <div class="row-main">
               <div class="row-t">Show developer tools</div>
-              <div class="row-s">Adds the Simulator to the sidebar. It replays a strategy over
-                history and never touches a real account.</div>
+              <div class="row-s">Reveals the tools below. Turning it on does not turn any of
+                them on — each one has its own switch.</div>
             </div>
             <span class="badge">Applies now</span>
             <button type="button" class="switch" role="switch"
                     aria-checked="{% if pref_dev == 'on' %}true{% else %}false{% endif %}"
                     data-switch="developer_mode" aria-label="Show developer tools"></button>
           </div>
+          {% for tool in dev_tools %}
+          <div class="row" data-dev-tool-row>
+            <div class="row-main">
+              <div class="row-t">{{ tool.label }}{% if tool.beta %} <span class="badge badge-warn">Beta</span>{% endif %}</div>
+              <div class="row-s">{{ tool.desc }}</div>
+            </div>
+            <span class="badge">Applies now</span>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ tool.on|yesno:'true,false' }}"
+                    data-switch="dev_tool:{{ tool.key }}"
+                    aria-label="{{ tool.label }}"></button>
+          </div>
+          {% endfor %}
         </div>
       </section>
 
@@ -424,7 +427,7 @@
       </span>
       <span class="sp"></span>
       <span class="ovl-note">Reading preferences apply immediately · Cancel restores them</span>
-      <a class="btn btn-ghost" href="{% url 'ui:desk' %}" data-cancel-settings>Cancel</a>
+      <a class="btn btn-ghost" href="{{ settings_next }}" data-cancel-settings>Cancel</a>
       <button type="submit" form="settings-form" class="btn btn-primary">Save changes</button>
     </footer>
   </div>

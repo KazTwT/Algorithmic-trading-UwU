@@ -7,7 +7,7 @@ Save while nothing changed, shows an "Unsaved changes" note in the footer, and
 confirms before Cancel / close / Back leave the page.  Reading preferences are
 not part of that diff: they apply and persist the moment they change, so they
 are never unsaved (Cancel still restores them).  A successful save sets
-``leaving`` first so the reload it triggers is not blocked by the guard.
+``leaving`` first so the navigation it triggers is not blocked by the guard.
 """
 
 from __future__ import annotations
@@ -89,13 +89,13 @@ class SettingsDirtyGuardTests(TestCase):
         self.assertIn("e.preventDefault()", unload)
         self.assertIn("e.returnValue = ''", unload)
 
-    def test_the_guard_does_not_block_the_reload_after_a_successful_save(self):
+    def test_the_guard_does_not_block_the_navigation_after_a_successful_save(self):
         block = _settings_block()
         then_block = block.split(".then(function () {", 1)[1].split("})", 1)[0]
         self.assertIn("leaving = true;", then_block)
         self.assertLess(
             then_block.index("leaving = true;"),
-            then_block.index("location.reload()"),
+            then_block.index("location.href = back"),
         )
 
     def test_a_failed_save_puts_the_button_back(self):

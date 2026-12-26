@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from trading.models import PriceData, Stock
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 class ViewSmokeTests(TestCase):
@@ -68,6 +69,7 @@ class ViewSmokeTests(TestCase):
         self.assertEqual(resp.status_code, 200)
 
     def test_ui_simulator_returns_200(self):
+        enable_dev_tool(self.client)
         resp = self.client.get(reverse("ui:simulator"))
         self.assertEqual(resp.status_code, 200)
 

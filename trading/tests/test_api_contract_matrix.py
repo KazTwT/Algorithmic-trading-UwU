@@ -7,12 +7,14 @@ from django.urls import reverse
 
 from portfolio.models import Portfolio
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 class PostOnlyAPIContractTests(TestCase):
     def setUp(self):
         from trading.models import Stock, TradingSignal
 
+        enable_dev_tool(self.client)
         self.portfolio = Portfolio.objects.create(
             name="API Contract Portfolio",
             initial_cash=Decimal("10000.00"),

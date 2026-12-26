@@ -13,6 +13,7 @@ from django.urls import reverse
 
 from trading.models import PriceData, Stock
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 def _qqq_bar(day: date) -> PriceData:
@@ -37,6 +38,9 @@ def _start_value(html: str) -> str:
 
 
 class SimulatorDefaultWindowTests(TestCase):
+    def setUp(self):
+        enable_dev_tool(self.client)
+
     def test_default_start_puts_the_60_day_window_on_the_last_stored_bar(self):
         _qqq_bar(date(2026, 1, 2))
         _qqq_bar(date(2026, 12, 18))

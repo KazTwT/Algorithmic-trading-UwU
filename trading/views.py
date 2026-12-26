@@ -4221,6 +4221,11 @@ def api_random_simulation_date(request):
     import random
     from datetime import timedelta
 
+    from trading.dev_tools import dev_tool_denied, dev_tool_enabled
+
+    if not dev_tool_enabled(request, "simulator"):
+        return dev_tool_denied("simulator")
+
     raw_duration = request.GET.get("duration")
     try:
         duration = int(raw_duration) if raw_duration is not None else 60
@@ -4275,6 +4280,11 @@ def api_run_v8_simulation(request):
 
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+
+    from trading.dev_tools import dev_tool_denied, dev_tool_enabled
+
+    if not dev_tool_enabled(request, "simulator"):
+        return dev_tool_denied("simulator")
 
     data = request.POST
     if request.content_type == "application/json" and request.body:

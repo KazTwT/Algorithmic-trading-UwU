@@ -14,6 +14,7 @@ from django.urls import reverse
 
 from trading.models import SystemSettings
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 class BrandingLabelTests(TestCase):
@@ -58,6 +59,7 @@ class BrandingLabelTests(TestCase):
 
         from trading.services import v8_simulator
 
+        enable_dev_tool(self.client)
         bounds = {"min": date(2017, 3, 13), "max": date(2026, 12, 18)}
         source = v8_simulator.SOURCE_CSV if staged else None
         with mock.patch.object(

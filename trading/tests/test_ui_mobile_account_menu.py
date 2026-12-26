@@ -135,7 +135,7 @@ class MobileAccountMenuMarkupTests(TestCase):
         self.assertIn("Switch account", pop)
         self.assertIn(f'href="{reverse("ui:activity")}"', pop)
         self.assertIn("Activity", pop)
-        self.assertIn(f'href="{reverse("ui:settings")}"', pop)
+        self.assertIn(f'href="{reverse("ui:settings")}?next=', pop)
         self.assertIn("Settings", pop)
         self.assertIn(f'href="{reverse("password_change")}"', pop)
         self.assertIn("Change password", pop)

@@ -85,9 +85,11 @@ class SettingsPrefsSeparationTests(TestCase):
         """A revert writes localStorage '0'; the server-rendered data-eli5="on"
         must not survive the next page load, or the switch snaps back on."""
         base = _base_html()
-        self.assertIn("else if (ev === '0') r.removeAttribute('data-eli5')", base)
+        self.assertIn("else if (ev === '0') tools.eli5 = false", base)
+        self.assertIn("else r.removeAttribute('data-eli5')", base)
         js = _v12_js()
-        self.assertIn("else if (stored === '0') root.removeAttribute('data-eli5')", js)
+        self.assertIn("else if (ev === '0') tools.eli5 = false", js)
+        self.assertIn("else root.removeAttribute('data-eli5')", js)
 
 
 class SettingsSingleRequestSaveTests(TestCase):

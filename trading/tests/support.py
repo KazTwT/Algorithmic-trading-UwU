@@ -96,3 +96,21 @@ class AuthenticatedTestCase(TestCase):
             is_staff=True,
         )
         self.client.force_login(self.operator)
+
+
+def enable_dev_tool(client, *names):
+    """Turn developer mode and the named developer tools on for this client.
+
+    Developer tools are off by default and each one has its own switch, so a
+    test that exercises the Simulator opts in the same way the operator does
+    in Settings: master switch on, then the tool's own toggle.
+    """
+    session = client.session
+    prefs = dict(session.get("ui_prefs") or {})
+    prefs["dev"] = "on"
+    tools = dict(prefs.get("dev_tools") or {})
+    for name in names or ("simulator",):
+        tools[name] = True
+    prefs["dev_tools"] = tools
+    session["ui_prefs"] = prefs
+    session.save()

@@ -21,6 +21,7 @@ from django.urls import reverse
 from portfolio.models import EquitySnapshot, Portfolio
 from trading.models import SystemSettings
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import enable_dev_tool
 
 
 def _read(*parts: str) -> str:
@@ -55,6 +56,7 @@ class SkipLinkTests(TestCase):
         self.assertIn('<aside class="rail" aria-label="Sidebar">', _base())
 
     def test_every_page_renders_the_skip_link_and_main_target(self):
+        enable_dev_tool(self.client)
         book = Portfolio.objects.create(
             name="A11y Book",
             initial_cash=Decimal("100000.00"),
