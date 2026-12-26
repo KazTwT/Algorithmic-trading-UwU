@@ -1,12 +1,14 @@
 # V9 research decision — charter, ledger, iteration log
 
-**Status: ACTIVE — iteration 1 NO-GO (2026-12-25); iteration 2 pre-registered 2026-12-25 and ran 2026-12-26 (15 trials, evidence committed, decision pending).**
+**Status: ACTIVE — iterations 1–4 NO-GO (iteration 4: 11 trials, band axis closed permanently); iteration 5 pre-registered 2026-12-26 (gate-crossing rebalance trigger, correlation-aware selection, smoothed gate).**
 V8 stays the sole production strategy and the frozen default. V9 is a paper candidate only.
 
 Machine-readable twin: `results/v9_research_decision.json`.
 Experiment ledger (every trial, append-only): `results/v9_trial_ledger.json`.
 Iteration-1 evidence: `results/v9_iter1.json`, script `tools/loop/v9_iter1.py`; errata: `results/v9_iter1_errata.json`.
 Iteration-2 evidence: `results/v9_iter2.json`, script `tools/loop/v9_iter2.py`; deflated Sharpe: `results/v9_dsr.json`.
+Iteration-3 evidence: `results/v9_iter3.json`, script `tools/loop/v9_iter3.py`.
+Iteration-4 evidence: `results/v9_iter4.json`, script `tools/loop/v9_iter4.py`.
 
 ## 1. The binding bar (user directive — never lowered, never self-approved)
 
@@ -347,6 +349,77 @@ unfitted accounting change that already clears the bootstrap gate on its own
 metrics (longest 360, worst 12m −11.31). If a single change in this iteration clears
 B1, B2, B4 and the bootstrap gate and improves at least one flat metric, the next
 iteration's candidate is that change **plus** the sweep, re-tested against the full bar.
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 4 — decision: NO-GO (11 trials, 84.4 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter4.json`, ledger 49 trials. Every trial fails the bootstrap gate.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H11 | band3 | 53.35 | 1.4765 | −25.76 | 88.5 | 372 | −11.95 | −0.0235 | ✗/✓/✗/✗ |
+| H11 | band4 | 56.10 | 1.5371 | −25.76 | 88.1 | 234 | −10.86 | −0.0202 | ✓/✓/✗/✓ |
+| H11 | band5 | 57.58 | 1.5707 | −25.14 | 87.5 | 159 | −9.86 | −0.0052 | ✓/✓/✗/✓ |
+| H11 | band6 | 58.02 | 1.5823 | −24.82 | 87.4 | 159 | −9.75 | −0.0214 | ✓/✓/✗/✓ |
+| H11 | band7 | 57.22 | 1.5668 | −24.30 | 87.8 | 159 | −9.64 | −0.0372 | ✓/✓/✗/✓ |
+| H11 | band8 | 58.26 | 1.5945 | −24.44 | 87.5 | 255 | −8.70 | −0.0315 | ✓/✓/✓/✓ |
+| H12 | tilt1 | 49.71 | 1.4454 | −25.72 | 88.9 | 372 | −15.17 | −0.1102 | ✗/✓/✗/✗ |
+| H12 | tilt2 | 47.17 | 1.4132 | −25.80 | 89.5 | 403 | −16.97 | −0.1766 | ✗/✓/✗/✗ |
+| H12 | tilt3 | 45.55 | 1.3902 | −25.86 | 90.0 | 404 | −17.81 | −0.2197 | ✗/✗/✗/✗ |
+| H13 | alpha0.5 | 20.07 | 0.7911 | −33.37 | 92.8 | 815 | −26.86 | −1.0918 | ✗/✗/✗/✗ |
+| H13 | alpha0.75 | 21.61 | 0.8118 | −28.01 | 92.0 | 641 | −26.21 | −1.0743 | ✗/✗/✗/✗ |
+
+**What the iteration found**
+
+- **H11 — the band is a plateau, and the plateau still fails the bootstrap.** band4–8 all
+  clear B1, B2 and B4 (band8 is the best point estimate of any trial in the loop:
+  58.26 / 1.5945 / −24.44) and band8 is the first trial to clear B1–B4 including B3
+  (longest 255 vs 371, worst 12m −8.70 vs −11.67). Every band value fails the bootstrap
+  gate (p5 −0.0052 … −0.0372). **Per the pre-registered reopening rule the band axis is
+  closed permanently** (it needed ≥3 adjacent values clearing the bootstrap).
+- **H12 — rank tilt is monotonically worse.** 49.71 / 1.4454 → 47.17 / 1.4132 →
+  45.55 / 1.3902. Equal weight is the optimum; rank tilt is closed.
+- **H13 — partial rebalance collapses.** α 0.5 → 20.07 / 0.7911 / −33.37, α 0.75 →
+  21.61 / 0.8118 / −28.01. Drifting away from the target leverage is the whole return;
+  partial rebalance is closed.
+- **The bootstrap gate is now the binding clause for every near-miss.** band8 clears
+  B1–B4 and still fails p5 > 0. The only change that ever cleared the gate is the
+  mechanical idle-cash sweep (p5 +0.0105), which fails B1 at bill+1.5% financing.
+
+**Decision: NO-GO (iteration 4) — no candidate clears the bar; not adopted.** The
+combination rule did not trigger (no single change cleared the bootstrap gate).
+Iteration 5 opens a new axis.
+
+### Iteration 5 — pre-registered 2026-12-26
+
+Iteration 4 closed the last execution lever (the band) and showed the bootstrap gate is
+what every near-miss fails. Iteration 5 tests three axes that change *when* the book
+trades or *which* names it holds, none of them a re-run of a closed idea:
+
+| id | axis | hypothesis |
+|---|---|---|
+| H14 | E5 execution — gate-crossing rebalance trigger | rebalancing off-grid when the regime vote crosses 0.5 (de-risk on the way down, re-risk on the way up) beats waiting for the 5-session grid |
+| H15 | E3 selection — correlation-aware selection | skipping a candidate whose 60-day correlation with an already-picked name exceeds ρ (0.8 / 0.9) beats taking the top-N regardless |
+| H16 | E4 regime — smoothed gate | replacing the 11-window vote G with its 5-day / 10-day mean cuts whipsaw and beats the raw vote |
+
+**H14 semantics.** `force_rebal[j] = True` on the decision date j where G crosses 0.5:
+`gate_down` G[j] < 0.5 ≤ G[j−1]; `gate_up` G[j] ≥ 0.5 > G[j−1]; `gate_both` either. The
+engine rebalances at i = j+1 and the 5-session grid anchor is unchanged (the forced
+rebalance does not reset the grid). 35 down-crossings and 35 up-crossings in the sample.
+
+**H15 semantics.** `select_names` with a correlation filter: walk the ranked eligible
+names, take a name only if its 60-day return correlation with every already-selected
+name is ≤ ρ; the keep-list (RANK_BUFFER 40) is unchanged. ρ ∈ {0.8, 0.9}.
+
+**H16 semantics.** `regime_series = G.rolling(k).mean()` for k = 5 / 10, no look-ahead
+(the mean at j uses data up to j).
+
+**Candidate set (7 trials, fixed):** H14 gate_down / gate_up / gate_both (3); H15
+corr80 / corr90 (2); H16 gate_ma5 / gate_ma10 (2).
 
 **Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the

@@ -691,18 +691,352 @@
    },
    "combination_rule": "if a single change clears B1/B2/B4 + bootstrap and improves >=1 flat metric, the next iteration candidate is that change plus the idle-cash T-bill sweep (54.59/1.5017, p5 +0.0105), re-tested against the full bar",
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "status": "ran 2026-12-26, NO-GO recorded",
+   "evidence": "results/v9_iter4.json",
+   "decision_text": "NO-GO (iteration 4) - all 11 trials fail the bootstrap gate (p5 < 0); H11 band8 58.26/1.5945/-24.44 clears B1/B2/B3/B4 but p5 -0.0315; the band axis is closed permanently per the pre-registered reopening rule; not adopted",
+   "trials_run": 11,
+   "elapsed_s": 84.4,
+   "rebuild_max_abs_diff": 3.913536161803677e-15,
+   "all_pass": false,
+   "holdout_read": true,
+   "holdout_read_note": "the iteration-4 metrics are full-sample (evaluate() is imported from v9_iter1); the dev_window block is the separate dev-only screen",
+   "results": {
+    "H11:band3": {
+     "cagr": 53.35,
+     "sharpe": 1.4765,
+     "maxdd": -25.76,
+     "vol": 32.53,
+     "time_underwater_pct": 88.5,
+     "longest_underwater": 372,
+     "worst_12m": -11.95,
+     "boot_p5": -0.0235,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": -0.002,
+       "longest_underwater": -0.003,
+       "worst_12m": -0.024
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.6387
+    },
+    "H11:band4": {
+     "cagr": 56.1,
+     "sharpe": 1.5371,
+     "maxdd": -25.76,
+     "vol": 32.37,
+     "time_underwater_pct": 88.1,
+     "longest_underwater": 234,
+     "worst_12m": -10.86,
+     "boot_p5": -0.0202,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": true,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": true,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": 0.002,
+       "longest_underwater": 0.369,
+       "worst_12m": 0.069
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.6278
+    },
+    "H11:band5": {
+     "cagr": 57.58,
+     "sharpe": 1.5707,
+     "maxdd": -25.14,
+     "vol": 32.26,
+     "time_underwater_pct": 87.5,
+     "longest_underwater": 159,
+     "worst_12m": -9.86,
+     "boot_p5": -0.0052,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": true,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": true,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": 0.009,
+       "longest_underwater": 0.571,
+       "worst_12m": 0.155
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.6161
+    },
+    "H11:band6": {
+     "cagr": 58.02,
+     "sharpe": 1.5823,
+     "maxdd": -24.82,
+     "vol": 32.18,
+     "time_underwater_pct": 87.4,
+     "longest_underwater": 159,
+     "worst_12m": -9.75,
+     "boot_p5": -0.0214,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": true,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": true,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": 0.01,
+       "longest_underwater": 0.571,
+       "worst_12m": 0.165
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.6123
+    },
+    "H11:band7": {
+     "cagr": 57.22,
+     "sharpe": 1.5668,
+     "maxdd": -24.3,
+     "vol": 32.17,
+     "time_underwater_pct": 87.8,
+     "longest_underwater": 159,
+     "worst_12m": -9.64,
+     "boot_p5": -0.0372,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": true,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": true,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": 0.006,
+       "longest_underwater": 0.571,
+       "worst_12m": 0.174
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.6092
+    },
+    "H11:band8": {
+     "cagr": 58.26,
+     "sharpe": 1.5945,
+     "maxdd": -24.44,
+     "vol": 31.99,
+     "time_underwater_pct": 87.5,
+     "longest_underwater": 255,
+     "worst_12m": -8.7,
+     "boot_p5": -0.0315,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": true,
+      "B2_maxdd": true,
+      "B3_flat": true,
+      "B4_sharpe": true,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": 0.009,
+       "longest_underwater": 0.313,
+       "worst_12m": 0.254
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.5992
+    },
+    "H12:tilt1": {
+     "cagr": 49.71,
+     "sharpe": 1.4454,
+     "maxdd": -25.72,
+     "vol": 31.3,
+     "time_underwater_pct": 88.9,
+     "longest_underwater": 372,
+     "worst_12m": -15.17,
+     "boot_p5": -0.1102,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": -0.007,
+       "longest_underwater": -0.003,
+       "worst_12m": -0.3
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.7045
+    },
+    "H12:tilt2": {
+     "cagr": 47.17,
+     "sharpe": 1.4132,
+     "maxdd": -25.8,
+     "vol": 30.66,
+     "time_underwater_pct": 89.5,
+     "longest_underwater": 403,
+     "worst_12m": -16.97,
+     "boot_p5": -0.1766,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": -0.014,
+       "longest_underwater": -0.086,
+       "worst_12m": -0.454
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.7492
+    },
+    "H12:tilt3": {
+     "cagr": 45.55,
+     "sharpe": 1.3902,
+     "maxdd": -25.86,
+     "vol": 30.3,
+     "time_underwater_pct": 90.0,
+     "longest_underwater": 404,
+     "worst_12m": -17.81,
+     "boot_p5": -0.2197,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": false,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": -0.019,
+       "longest_underwater": -0.089,
+       "worst_12m": -0.526
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.7768
+    },
+    "H13:alpha0.5": {
+     "cagr": 20.07,
+     "sharpe": 0.7911,
+     "maxdd": -33.37,
+     "vol": 28.17,
+     "time_underwater_pct": 92.8,
+     "longest_underwater": 815,
+     "worst_12m": -26.86,
+     "boot_p5": -1.0918,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": false,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": -0.051,
+       "longest_underwater": -1.197,
+       "worst_12m": -1.302
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.6671
+    },
+    "H13:alpha0.75": {
+     "cagr": 21.61,
+     "sharpe": 0.8118,
+     "maxdd": -28.01,
+     "vol": 29.51,
+     "time_underwater_pct": 92.0,
+     "longest_underwater": 641,
+     "worst_12m": -26.21,
+     "boot_p5": -1.0743,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": false,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false,
+      "flat_rel": {
+       "time_underwater": -0.042,
+       "longest_underwater": -0.728,
+       "worst_12m": -1.246
+      },
+      "all_pass": false
+     },
+     "turnover_per_rebal": 0.8855
+    }
+   },
+   "best_p5": {
+    "name": "H11:band5",
+    "p5": -0.0052
+   },
+   "best_sharpe": {
+    "name": "H11:band8",
+    "sharpe": 1.5945,
+    "cagr": 58.26,
+    "p5": -0.0315
+   },
+   "findings": [
+    "H11 band fine grid: band4-8 clear B1, B2 and B4 (band4 56.10/1.5371, band5 57.58/1.5707, band6 58.02/1.5823, band7 57.22/1.5668, band8 58.26/1.5945/-24.44); band8 also clears B3 (longest 255 vs 371, worst 12m -8.70 vs -11.67) but every band fails the bootstrap gate (p5 -0.0052..-0.0372) -> the band axis is closed permanently per the pre-registered reopening rule (needs >=3 adjacent values clearing the bootstrap)",
+    "H12 rank tilt degrades monotonically: tilt1 49.71/1.4454, tilt2 47.17/1.4132, tilt3 45.55/1.3902 (p5 -0.1102..-0.2197) - equal weight is the optimum; rank tilt is closed",
+    "H13 partial rebalance collapses: alpha0.5 20.07/0.7911/-33.37, alpha0.75 21.61/0.8118/-28.01 (p5 -1.09) - the drift away from target leverage is the whole return; partial rebalance is closed",
+    "the bootstrap gate is now the binding clause for every near-miss: band8 is the first trial to clear B1-B4 and still fails p5 > 0"
+   ]
+  },
+  {
+   "iteration": 5,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H14 E5 execution - gate-crossing rebalance trigger: rebalance off-grid when the regime vote crosses 0.5 (de-risk on the way down, re-risk on the way up) instead of waiting for the 5-session grid",
+    "H15 E3 selection - correlation-aware selection: skip a candidate whose 60-day return correlation with an already-picked name exceeds rho (0.8 / 0.9), filling from the next-ranked name",
+    "H16 E4 regime - smoothed gate: replace the 11-window vote G with its 5-day / 10-day mean to cut whipsaw"
+   ],
+   "candidate_set": {
+    "H14": [
+     "gate_down",
+     "gate_up",
+     "gate_both"
+    ],
+    "H15": [
+     "corr80",
+     "corr90"
+    ],
+    "H16": [
+     "gate_ma5",
+     "gate_ma10"
+    ]
+   },
+   "trials_planned": 7,
+   "semantics": {
+    "H14": "force_rebal[j] = True on the decision date j where G crosses 0.5 (down: G[j] < 0.5 <= G[j-1]; up: G[j] >= 0.5 > G[j-1]; both: either); the engine rebalances at i = j+1 and the 5-session grid anchor is unchanged",
+    "H15": "select_names with a correlation filter: walk the ranked eligible names, take a name only if its 60-day return correlation with every already-selected name is <= rho; the keep-list (RANK_BUFFER 40) is unchanged",
+    "H16": "regime_series = G.rolling(k).mean() (k = 5 / 10), no look-ahead (the mean at j uses data up to j)"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
    "decision": "PENDING",
    "status": "pre-registered, not yet run",
-   "evidence": "results/v9_iter4.json"
+   "evidence": "results/v9_iter5.json"
   }
  ],
  "next_hypotheses": [
-  "H11 band fine grid 3/4/5/6/7/8",
-  "H12 rank tilt lambda 1/2/3",
-  "H13 partial rebalance alpha 0.5/0.75"
+  "H14 gate-crossing rebalance trigger (down / up / both)",
+  "H15 correlation-aware selection rho 0.8 / 0.9",
+  "H16 smoothed gate 5d / 10d"
  ],
- "decision_iteration": 3,
- "iteration_status": "iteration 4 pre-registered 2026-12-26 (band fine grid, rank tilt, partial rebalance); iteration 3 NO-GO stands",
+ "decision_iteration": 4,
+ "iteration_status": "iteration 4 NO-GO recorded 2026-12-26 (11 trials, band axis closed permanently); iteration 5 pre-registered 2026-12-26 (gate-crossing rebalance trigger, correlation-aware selection, smoothed gate)",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
   "n_trials": 106,
