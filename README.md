@@ -177,6 +177,7 @@ only when missing and never resets an existing password (set
 | `system_health` | Read-only shell copy of the `/health/` probe payload; exits non-zero when degraded. |
 | `snaptrade_check` | Read-only SnapTrade key check: prints a masked client id and reports whether the API accepted the request signature. |
 | `check_data_integrity` | Read-only ledger/settings audit. |
+| `data_integrity_report` | Read-only reconciliation of app vs broker equity, fills, audit log, panel freshness and universe coverage ([details](docs/data_integrity_report.md)). |
 | `universe_audit` | Read-only stock-universe audit: size, empty/raw-only rows, symbol duplicates, bundled coverage. |
 | `ensure_superuser` | Create the first operator from `DJANGO_SUPERUSER_*` on deploy. |
 | `backup_database` | Write a gzipped JSONL database dump plus manifest, prune old backups, optionally run the restore drill (`--verify`). |
