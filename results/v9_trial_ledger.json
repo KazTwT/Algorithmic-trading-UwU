@@ -1,5 +1,5 @@
 {
- "iteration": 1,
+ "iteration": 2,
  "trials": [
   {
    "iteration": 1,
@@ -136,6 +136,126 @@
    "sharpe": 1.4108,
    "cagr": 45.32,
    "maxdd": -27.29
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H6",
+   "name": "band5",
+   "sharpe": 1.5707,
+   "cagr": 57.58,
+   "maxdd": -25.14
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H6",
+   "name": "band10",
+   "sharpe": 1.4315,
+   "cagr": 50.45,
+   "maxdd": -24.93
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H6",
+   "name": "band20",
+   "sharpe": 1.4971,
+   "cagr": 58.76,
+   "maxdd": -24.44
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H7",
+   "name": "stop10_refill",
+   "sharpe": 1.4608,
+   "cagr": 52.57,
+   "maxdd": -25.86
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H7",
+   "name": "stop10_cash",
+   "sharpe": 1.4151,
+   "cagr": 50.31,
+   "maxdd": -30.77
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H7",
+   "name": "stop15_refill",
+   "sharpe": 1.4765,
+   "cagr": 53.32,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H7",
+   "name": "stop15_cash",
+   "sharpe": 1.4789,
+   "cagr": 53.35,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H7",
+   "name": "stop20_refill",
+   "sharpe": 1.4853,
+   "cagr": 53.77,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H7",
+   "name": "stop20_cash",
+   "sharpe": 1.4881,
+   "cagr": 53.91,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H8",
+   "name": "spread10_25_f25",
+   "sharpe": 1.482,
+   "cagr": 53.55,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H8",
+   "name": "spread10_25_f50",
+   "sharpe": 1.4721,
+   "cagr": 53.22,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H8",
+   "name": "spread10_25_f100",
+   "sharpe": 1.4358,
+   "cagr": 52.38,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H8",
+   "name": "put10_f50",
+   "sharpe": 1.4659,
+   "cagr": 53.09,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H8",
+   "name": "put10_f100",
+   "sharpe": 1.4153,
+   "cagr": 52.01,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 2,
+   "source": "v9_iter2_H8",
+   "name": "spread10_25_f100_vol3",
+   "sharpe": 1.4393,
+   "cagr": 52.37,
+   "maxdd": -25.85
   }
  ]
 }

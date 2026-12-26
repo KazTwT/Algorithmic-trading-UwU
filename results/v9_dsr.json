@@ -1,0 +1,18 @@
+{
+ "n_trials": 100,
+ "var_sr": 0.000126826852697611,
+ "deflated": {
+  "T": 2260,
+  "sr_session": 0.09363,
+  "sr_annual": 1.4863,
+  "skew": 0.797,
+  "kurtosis": 12.621,
+  "n_trials": 100,
+  "var_sr": 0.00012683,
+  "sr0_session": 0.0285,
+  "sr0_annual": 0.4524,
+  "z": 3.174,
+  "dsr": 0.9992
+ },
+ "note": "trial_ledger.json rows + v9_trial_ledger.json trials, deflated Sharpe of the frozen V8 headline book"
+}
