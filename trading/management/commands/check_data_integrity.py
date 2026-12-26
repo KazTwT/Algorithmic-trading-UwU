@@ -27,6 +27,54 @@ from trading.services.order_router import OPEN_ORDER_STATUSES
 from trading.services.v8_panel import panel_is_stale, panel_last_session
 
 
+def _v8_leverage_context() -> tuple[Optional[Decimal], Optional[int]]:
+    """(gross ceiling, target portfolio id) for the active V8 book.
+
+    V8 is a leveraged 4-name book: the engine sizes gross up to
+    ``V8Config.gross_ceiling`` (3.50x equity), so a negative cash balance on
+    the target book is the expected margin debit, not ledger corruption.  The
+    audit only excuses the debt when the book is the V8 target and its gross
+    exposure is inside the engine's own ceiling.
+    """
+    settings_row = SystemSettings.objects.first()
+    if settings_row is None:
+        return None, None
+    if str(settings_row.strategy or "").strip().lower() != "v8":
+        return None, None
+    from trading.services.strategy_v8 import V8Config
+
+    ceiling = Decimal(str(V8Config().gross_ceiling))
+    return ceiling, settings_row.target_portfolio_id
+
+
+def _gross_leverage(portfolio: Portfolio) -> Optional[Decimal]:
+    """Gross long exposure / equity, or None when equity is not positive."""
+    equity = portfolio.total_value or Decimal("0")
+    if equity <= Decimal("0"):
+        return None
+    gross = sum(
+        (position.current_value or Decimal("0"))
+        for position in portfolio.positions.filter(quantity__gt=0)
+    )
+    return gross / equity
+
+
+def _expected_v8_margin(
+    portfolio: Portfolio, ceiling: Optional[Decimal], target_id: Optional[int]
+) -> Optional[str]:
+    """Describe the margin as expected V8 leverage, or None when it is not."""
+    if ceiling is None or target_id is None or portfolio.id != target_id:
+        return None
+    leverage = _gross_leverage(portfolio)
+    if leverage is None or leverage > ceiling:
+        return None
+    return (
+        f"leveraged V8 book #{portfolio.id} {portfolio.name}: "
+        f"gross {leverage:.2f}x <= {ceiling:.2f}x ceiling "
+        f"(cash {portfolio.current_cash})"
+    )
+
+
 class Command(BaseCommand):
     help = "Audit ledger/settings/V8-panel integrity without writing anything."
 
@@ -90,36 +138,53 @@ class Command(BaseCommand):
             f"{zero_positions} row(s) still store a flat position",
         )
 
+        ceiling, target_id = _v8_leverage_context()
+
         negative_cash = list(
             Portfolio.objects.filter(is_active=True, current_cash__lt=0).values_list(
                 "id", "name", "current_cash"
             )
         )
+        unexpected_cash = []
+        expected_cash = []
+        for pid, name, cash in negative_cash:
+            portfolio = Portfolio.objects.get(pk=pid)
+            expected = _expected_v8_margin(portfolio, ceiling, target_id)
+            if expected:
+                expected_cash.append(expected)
+            else:
+                unexpected_cash.append(f"#{pid} {name} cash={cash}")
         report(
-            "OK" if not negative_cash else "FAIL",
+            "OK" if not unexpected_cash else "FAIL",
             "negative_cash",
             (
                 "none"
                 if not negative_cash
-                else "; ".join(
-                    f"#{pid} {name} cash={cash}"
-                    for pid, name, cash in negative_cash
-                )
+                else "; ".join(expected_cash + unexpected_cash)
             ),
         )
 
         margin_drift = []
+        margin_expected = []
         for portfolio in Portfolio.objects.filter(is_active=True):
             try:
                 debt = portfolio.margin_debit
             except Exception:
                 continue
             if debt is not None and debt > Decimal("0"):
-                margin_drift.append(f"#{portfolio.id} {portfolio.name} debt={debt}")
+                expected = _expected_v8_margin(portfolio, ceiling, target_id)
+                if expected:
+                    margin_expected.append(expected)
+                else:
+                    margin_drift.append(f"#{portfolio.id} {portfolio.name} debt={debt}")
         report(
             "OK" if not margin_drift else "FAIL",
             "margin_debit",
-            "none" if not margin_drift else "; ".join(margin_drift),
+            (
+                "none"
+                if not margin_drift and not margin_expected
+                else "; ".join(margin_expected + margin_drift)
+            ),
         )
 
         stale_orders = list(
