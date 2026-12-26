@@ -1,5 +1,5 @@
 {
- "iteration": 5,
+ "iteration": 6,
  "trials": [
   {
    "iteration": 1,
@@ -448,6 +448,70 @@
    "sharpe": 1.3059,
    "cagr": 45.02,
    "maxdd": -33.32
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H17",
+   "name": "lev_daily",
+   "sharpe": 1.3444,
+   "cagr": 47.98,
+   "maxdd": -33.97
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H17",
+   "name": "lev_2",
+   "sharpe": 1.3182,
+   "cagr": 45.54,
+   "maxdd": -31.9
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H18",
+   "name": "erc60",
+   "sharpe": 1.3853,
+   "cagr": 43.72,
+   "maxdd": -27.46
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H18",
+   "name": "erc120",
+   "sharpe": 1.3771,
+   "cagr": 43.67,
+   "maxdd": -26.45
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H19",
+   "name": "vol20",
+   "sharpe": 1.5202,
+   "cagr": 15.15,
+   "maxdd": -7.57
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H19",
+   "name": "vol40",
+   "sharpe": 1.4747,
+   "cagr": 54.33,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H19",
+   "name": "vol120",
+   "sharpe": 1.4462,
+   "cagr": 48.41,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 6,
+   "source": "v9_iter6_H19",
+   "name": "vol21",
+   "sharpe": 1.4713,
+   "cagr": 54.19,
+   "maxdd": -25.85
   }
  ]
 }
