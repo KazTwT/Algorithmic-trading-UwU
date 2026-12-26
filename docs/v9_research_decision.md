@@ -302,3 +302,53 @@ iteration-1 errata re-tests are closed: no vol estimator beats the 60-day realis
 `vol_look=60`, and idiosyncratic-vol parity is closed in both forms. DSR 0.9993 at N=106
 (`results/v9_dsr.json`). No hypothesis from iterations 1–3 remains open; iteration 4 must
 open a new axis.
+
+### Iteration 4 — pre-registered 2026-12-26
+
+Iteration 2's no-trade band is the only lever in three iterations that moved the flat
+metrics: `band5` (57.58 / 1.5707 / −25.14) clears B1, B2 and B4, cuts the longest
+underwater stretch 371 → 159 sessions and the worst rolling 12m −11.67 → −9.86, and
+misses B3 only on the worst-12m clause (15.5% vs the 20% the bar asks) and the bootstrap
+gate (p5 −0.0052). Its grid (5 / 10 / 20% of NAV) was too coarse to tell a plateau from
+a spike: band10 is 50.45 / 1.4315 and band20 is 58.76 / 1.4971. The mechanism the
+near-miss exposes is that equal-weight rebalancing trims winners.
+
+Three hypotheses, all on the frozen four-cap headline book, each a single change:
+
+| id | axis | hypothesis |
+|---|---|---|
+| H11 | E5 execution — band fine grid | the iteration-2 band near-miss is a plateau, not a spike: band ∈ {3,4,5,6,7,8}% of NAV |
+| H12 | E3 weighting — rank tilt | weighting the picks by their composite rank ("let winners run") beats equal weight |
+| H13 | E5 execution — partial rebalance | moving only α of the way to target each rebalance (α ∈ {0.5, 0.75}) beats a full rebalance |
+
+**H11 semantics.** Unchanged from iteration 2 (`v9_iter2.band_build`): at a rebalance
+`w_adj[t] = w_cur[t]` when `|w_target[t] − w_cur[t]| < b` and `w_cur[t] ≤ max_name`,
+else `w_target[t]`; if `Σ w_adj > gross limit` the vector is scaled down proportionally.
+**Pre-registered reopening rule:** the band axis reopens only if **≥3 adjacent** band
+values all clear B1, B2, B4 and the bootstrap gate; otherwise the axis is closed
+permanently and is never re-tested.
+
+**H12 semantics.** `w_k ∝ 1 + λ·(n−1−k)/(n−1)` for k = 0..n−1 in descending `comp`
+order at the decision date (`select_names` returns `keep + new`, not rank order, so the
+weight function re-ranks the picks by `comp`). λ = 0 is the equal-weight base;
+λ ∈ {1, 2, 3} → (0.333, 0.278, 0.222, 0.167) / (0.375, 0.292, 0.208, 0.125) /
+(0.400, 0.300, 0.200, 0.100) at n = 4.
+
+**H13 semantics.** `w_adj = w_cur + α·(w_target − w_cur)` at each rebalance, then the
+gross-limit rescale; α = 1 is the base. A continuous parameterisation of the same
+"trade less" idea as the band, without a threshold.
+
+**Candidate set (11 trials, fixed):** H11 band 3/4/5/6/7/8 (6); H12 λ 1/2/3 (3);
+H13 α 0.5/0.75 (2).
+
+**Combination rule (pre-registered).** The idle-cash T-bill sweep is a mechanical,
+unfitted accounting change that already clears the bootstrap gate on its own
+(54.59 / 1.5017, p5 +0.0105, `results/cash_sweep.json`) but does not move the flat
+metrics (longest 360, worst 12m −11.31). If a single change in this iteration clears
+B1, B2, B4 and the bootstrap gate and improves at least one flat metric, the next
+iteration's candidate is that change **plus** the sweep, re-tested against the full bar.
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.

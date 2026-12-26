@@ -2,7 +2,7 @@
  "generated_utc": "2026-12-26",
  "status": "ACTIVE",
  "decision": "NO-GO",
- "iteration": 3,
+ "iteration": 4,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -655,13 +655,54 @@
     "no vol estimator beats the 60-day realised std at the base vol_look=60 either; the iteration-1 H2 confound is closed",
     "idiosyncratic-vol parity is closed in both forms (total vol and residual vol)"
    ]
+  },
+  {
+   "iteration": 4,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H11 E5 execution - band fine grid: the iteration-2 band near-miss is a plateau, not a spike (band 3/4/5/6/7/8% of NAV)",
+    "H12 E3 weighting - rank tilt: weight the picks by composite rank (let winners run), lambda 1/2/3",
+    "H13 E5 execution - partial rebalance: move only alpha of the way to target each rebalance, alpha 0.5/0.75"
+   ],
+   "candidate_set": {
+    "H11": [
+     "band3",
+     "band4",
+     "band5",
+     "band6",
+     "band7",
+     "band8"
+    ],
+    "H12": [
+     "tilt1",
+     "tilt2",
+     "tilt3"
+    ],
+    "H13": [
+     "alpha0.5",
+     "alpha0.75"
+    ]
+   },
+   "trials_planned": 11,
+   "semantics": {
+    "H11": "unchanged from iteration 2 (v9_iter2.band_build); reopening rule: the axis reopens only if >=3 adjacent band values all clear B1/B2/B4 and the bootstrap gate, else closed permanently",
+    "H12": "w_k ~ 1 + lambda*(n-1-k)/(n-1) for k in descending comp order at the decision date; lambda=0 is equal weight",
+    "H13": "w_adj = w_cur + alpha*(w_target - w_cur) at each rebalance then the gross-limit rescale; alpha=1 is the base"
+   },
+   "combination_rule": "if a single change clears B1/B2/B4 + bootstrap and improves >=1 flat metric, the next iteration candidate is that change plus the idle-cash T-bill sweep (54.59/1.5017, p5 +0.0105), re-tested against the full bar",
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "PENDING",
+   "status": "pre-registered, not yet run",
+   "evidence": "results/v9_iter4.json"
   }
  ],
  "next_hypotheses": [
-  "open a new axis: no iteration-1/2/3 hypothesis remains open"
+  "H11 band fine grid 3/4/5/6/7/8",
+  "H12 rank tilt lambda 1/2/3",
+  "H13 partial rebalance alpha 0.5/0.75"
  ],
  "decision_iteration": 3,
- "iteration_status": "iteration 3 NO-GO recorded; every iteration-1 errata re-test is closed; the next iteration must open a new axis",
+ "iteration_status": "iteration 4 pre-registered 2026-12-26 (band fine grid, rank tilt, partial rebalance); iteration 3 NO-GO stands",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
   "n_trials": 106,
