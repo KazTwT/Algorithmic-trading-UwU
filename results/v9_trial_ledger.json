@@ -1,5 +1,5 @@
 {
- "iteration": 4,
+ "iteration": 5,
  "trials": [
   {
    "iteration": 1,
@@ -392,6 +392,62 @@
    "sharpe": 0.8118,
    "cagr": 21.61,
    "maxdd": -28.01
+  },
+  {
+   "iteration": 5,
+   "source": "v9_iter5_H14",
+   "name": "gate_down",
+   "sharpe": 1.4467,
+   "cagr": 51.23,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 5,
+   "source": "v9_iter5_H14",
+   "name": "gate_up",
+   "sharpe": 1.4133,
+   "cagr": 50.7,
+   "maxdd": -26.47
+  },
+  {
+   "iteration": 5,
+   "source": "v9_iter5_H14",
+   "name": "gate_both",
+   "sharpe": 1.4274,
+   "cagr": 50.75,
+   "maxdd": -28.62
+  },
+  {
+   "iteration": 5,
+   "source": "v9_iter5_H15",
+   "name": "corr80",
+   "sharpe": 1.4159,
+   "cagr": 49.5,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 5,
+   "source": "v9_iter5_H15",
+   "name": "corr90",
+   "sharpe": 1.4859,
+   "cagr": 53.8,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 5,
+   "source": "v9_iter5_H16",
+   "name": "gate_ma5",
+   "sharpe": 1.3827,
+   "cagr": 48.58,
+   "maxdd": -33.19
+  },
+  {
+   "iteration": 5,
+   "source": "v9_iter5_H16",
+   "name": "gate_ma10",
+   "sharpe": 1.3059,
+   "cagr": 45.02,
+   "maxdd": -33.32
   }
  ]
 }
