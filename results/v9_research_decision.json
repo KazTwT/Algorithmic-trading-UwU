@@ -2,7 +2,7 @@
  "generated_utc": "2026-12-26",
  "status": "ACTIVE",
  "decision": "NO-GO",
- "iteration": 5,
+ "iteration": 7,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -1110,22 +1110,107 @@
     "H19": "vol_look in {20, 40, 120} in the unchanged headline recipe; 60 is the base"
    },
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "status": "ran 2026-12-26, NO-GO recorded",
+   "evidence": "results/v9_iter6.json",
+   "trials_run": 8,
+   "results": {
+    "H17:lev_daily": {
+     "cagr": 47.98,
+     "sharpe": 1.3444,
+     "maxdd": -33.97,
+     "p5": -0.3456
+    },
+    "H17:lev_2": {
+     "cagr": 45.54,
+     "sharpe": 1.3182,
+     "maxdd": -31.9,
+     "p5": -0.3616
+    },
+    "H18:erc60": {
+     "cagr": 43.72,
+     "sharpe": 1.3853,
+     "maxdd": -27.46,
+     "p5": -0.1943
+    },
+    "H18:erc120": {
+     "cagr": 43.67,
+     "sharpe": 1.3771,
+     "maxdd": -26.45,
+     "p5": -0.1948
+    },
+    "H19:vol20": {
+     "cagr": 15.15,
+     "sharpe": 1.5202,
+     "maxdd": -7.57,
+     "p5": -0.0049
+    },
+    "H19:vol40": {
+     "cagr": 54.33,
+     "sharpe": 1.4747,
+     "maxdd": -25.85,
+     "p5": -0.0405
+    },
+    "H19:vol120": {
+     "cagr": 48.41,
+     "sharpe": 1.4462,
+     "maxdd": -25.85,
+     "p5": -0.0928
+    },
+    "H19:vol21": {
+     "cagr": 54.19,
+     "sharpe": 1.4713,
+     "maxdd": -25.85,
+     "p5": -0.0426
+    }
+   },
+   "closed_axes": [
+    "leverage cadence (H17)",
+    "ERC weights (H18)",
+    "vol-target window (H19)"
+   ],
+   "erratum": "vol_look=20 disables the vol target (engine guard len(look) > 20); the short-window hypothesis is re-run at vol_look=21 and recorded as H19:vol21",
+   "note": "every trial fails the bootstrap gate; vol20 is an erratum (vol_look=20 disables the vol target via the len(look) > 20 guard) and was re-run as vol21; the vol target is nearly inert (multiplier averages 3.44 vs the 3.5 ceiling), so the headline book is effectively 3.5 x gate x caps"
+  },
+  {
+   "iteration": 7,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H20 E5 leverage - constant leverage (vol-target-free): a constant multiplier k on the gate x caps book at matched risk beats the vol-targeted book",
+    "H21 E4 leverage - gate power: gross proportional to G^p with p = 0.5 (more gross in the mid states) or p = 2 (less) beats the linear gate ramp p = 1"
+   ],
+   "candidate_set": {
+    "H20": [
+     "k3.3",
+     "k3.5",
+     "k3.7"
+    ],
+    "H21": [
+     "p0.5",
+     "p2.0"
+    ]
+   },
+   "trials_planned": 5,
+   "semantics": {
+    "H20": "HB.headline(lev=k*3.5, regime=G*k, vol_look=20): vol_look=20 skips the vol target (the len(look) > 20 guard), regime=G*k sets gross = k*G, lev=k*3.5 raises the ceiling and the per-name cap so the constant multiplier is not clipped; k in {3.3, 3.5, 3.7} brackets the matched-risk point k = 1.485/0.4315 = 3.44",
+    "H21": "HB.headline(regime=G**p) for p in {0.5, 2.0}; the vol target, caps, ceiling and grid are unchanged"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
    "decision": "PENDING",
    "status": "pre-registered, not yet run",
-   "evidence": "results/v9_iter6.json"
+   "evidence": "results/v9_iter7.json"
   }
  ],
  "next_hypotheses": [
-  "H17 leverage cadence: daily / every-2nd-session gross re-target",
-  "H18 equal-risk-contribution weights (60d / 120d covariance)",
-  "H19 vol-target window 20 / 40 / 120"
+  "H20 constant leverage (vol-target-free) k 3.3 / 3.5 / 3.7",
+  "H21 gate power p 0.5 / 2.0"
  ],
- "decision_iteration": 5,
- "iteration_status": "iteration 5 NO-GO recorded 2026-12-26 (7 trials, every trial worse than the base); iteration 6 pre-registered 2026-12-26 (leverage cadence, ERC weights, vol-target window)",
+ "decision_iteration": 6,
+ "iteration_status": "iteration 6 NO-GO recorded 2026-12-26 (8 trials, every trial fails the bootstrap gate; vol20 erratum re-run as vol21); iteration 7 pre-registered 2026-12-26 (leverage family: constant leverage k 3.3/3.5/3.7, gate power p 0.5/2.0)",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
-  "n_trials": 106,
-  "dsr": 0.9993,
+  "n_trials": 132,
+  "dsr": 0.9991,
   "file": "results/v9_dsr.json"
  }
 }

@@ -500,3 +500,72 @@ H19 vol20 / vol40 / vol120 (3).
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
 parameter-neighbourhood flatness test. The holdout is read once per family at the end of
 the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 6 — decision: NO-GO (8 trials, 69.0 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter6.json`, ledger 64 trials. Every trial fails the bootstrap gate.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H17 | lev_daily | 47.98 | 1.3444 | −33.97 | 89.8 | 568 | −23.35 | −0.3456 | ✗/✗/✗/✗ |
+| H17 | lev_2 | 45.54 | 1.3182 | −31.90 | 89.4 | 317 | −23.68 | −0.3616 | ✗/✗/✗/✗ |
+| H18 | erc60 | 43.72 | 1.3853 | −27.46 | 88.5 | 412 | −23.66 | −0.1943 | ✗/✗/✗/✗ |
+| H18 | erc120 | 43.67 | 1.3771 | −26.45 | 89.0 | 412 | −22.78 | −0.1948 | ✗/✗/✗/✗ |
+| H19 | vol20 | 15.15 | 1.5202 | −7.57 | 87.1 | 158 | −2.17 | −0.0049 | ✗/✓/✓/✓ |
+| H19 | vol40 | 54.33 | 1.4747 | −25.85 | 88.4 | 234 | −12.42 | −0.0405 | ✓/✓/✗/✗ |
+| H19 | vol120 | 48.41 | 1.4462 | −25.85 | 88.1 | 372 | −10.72 | −0.0928 | ✗/✓/✗/✗ |
+| H19 | vol21 | 54.19 | 1.4713 | −25.85 | 88.3 | 234 | −11.92 | −0.0426 | ✓/✓/✗/✗ |
+
+**What the iteration found**
+
+- **H17 — re-targeting gross off-grid is a cost, not a signal.** lev_daily 47.98 / 1.3444 /
+  −33.97, lev_2 45.54 / 1.3182 / −31.90. Turnover per rebalance collapses (0.211 / 0.299
+  vs 0.652) only because the book rebalances 2,260 / 1,130 times instead of 452; the
+  annual turnover explodes and the book loses 6–8pp of CAGR. Leverage cadence is closed.
+- **H18 — ERC weights are worse than equal weight.** erc60 43.72 / 1.3853 / −27.46,
+  erc120 43.67 / 1.3771 / −26.45 (the ERC fixed point is exact: max relative deviation
+  0.0). Equal weight is the optimum; ERC is closed.
+- **H19 — the vol-target window is a plateau at 40–60 and the 20-day window disables the
+  target.** vol20 is an erratum: `vol_look=20` makes the engine's `len(look) > 20` guard
+  false, so the vol target is skipped entirely and the book runs at gate × caps (avg gross
+  0.4315, vol 9.58%). It is the highest-Sharpe book in the loop (1.5202) and clears
+  B2/B3/B4 but not B1 (15.15% CAGR) or the bootstrap (p5 −0.0049). Re-run as vol21 (the
+  shortest window that keeps the target): 54.19 / 1.4713 / −25.85, p5 −0.0426. vol40
+  54.33 / 1.4747, vol120 48.41 / 1.4462. The 60-day window is the right one; the
+  vol-target window is closed.
+- **The structural fact iteration 6 leaves behind:** the vol target is nearly inert. Its
+  multiplier averages 3.44 against the 3.5 ceiling (avg gross 1.485 vs the vol-target-free
+  0.4315 × 3.5 = 1.510), so the headline book is effectively `3.5 × gate × caps` and the
+  vol target only de-levers when the picks' 60-day vol exceeds 28.3%.
+
+**Decision: NO-GO (iteration 6) — no candidate clears the bar; not adopted.** The
+combination rule did not trigger (no single change cleared the bootstrap gate).
+Iteration 7 tests the leverage axis directly.
+
+### Iteration 7 — pre-registered 2026-12-26
+
+Iteration 6 showed the vol target is nearly inert and that the vol-target-free book is the
+highest-Sharpe book in the loop (1.5202 at 9.58% vol). Iteration 7 tests the leverage axis
+directly — the one lever the user has explicitly endorsed ("we use leverage to increase
+numbers, like we did on V8") — with two questions that are not re-runs of the closed
+leverage ladder (the 2.0–4.0x dial) or the closed target-vol dials:
+
+| id | axis | hypothesis |
+|---|---|---|
+| H20 | E5 leverage — constant leverage (vol-target-free) | the vol target's rare de-lever is worth nothing: a constant multiplier k on the gate × caps book at matched risk beats the vol-targeted book |
+| H21 | E4 leverage — gate power | the linear gate ramp mis-allocates leverage across the vote states: gross ∝ G^p with p = 0.5 (more gross in the mid states) or p = 2 (less) beats p = 1 |
+
+**H20 semantics.** `HB.headline(lev=k*3.5, regime=G*k, vol_look=20)`: `vol_look=20` skips
+the vol target (the `len(look) > 20` guard), `regime=G*k` sets gross = k·G, and
+`lev=k*3.5` raises the ceiling and the per-name cap so the constant multiplier is not
+clipped. k ∈ {3.3, 3.5, 3.7} brackets the matched-risk point (k = 1.485 / 0.4315 = 3.44).
+
+**H21 semantics.** `HB.headline(regime=G**p)` for p ∈ {0.5, 2.0}; the vol target, caps,
+ceiling and grid are unchanged.
+
+**Candidate set (5 trials, fixed):** H20 k 3.3 / 3.5 / 3.7 (3); H21 p 0.5 / 2.0 (2).
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
