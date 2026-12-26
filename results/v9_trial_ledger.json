@@ -1,5 +1,5 @@
 {
- "iteration": 2,
+ "iteration": 3,
  "trials": [
   {
    "iteration": 1,
@@ -256,6 +256,54 @@
    "sharpe": 1.4393,
    "cagr": 52.37,
    "maxdd": -25.85
+  },
+  {
+   "iteration": 3,
+   "source": "v9_iter3_H9",
+   "name": "ewma20",
+   "sharpe": 1.4841,
+   "cagr": 54.36,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 3,
+   "source": "v9_iter3_H9",
+   "name": "ewma40",
+   "sharpe": 1.4874,
+   "cagr": 54.24,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 3,
+   "source": "v9_iter3_H9",
+   "name": "asym20_60",
+   "sharpe": 1.4852,
+   "cagr": 53.74,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 3,
+   "source": "v9_iter3_H10",
+   "name": "idio_b60_r60",
+   "sharpe": 1.4022,
+   "cagr": 44.43,
+   "maxdd": -27.85
+  },
+  {
+   "iteration": 3,
+   "source": "v9_iter3_H10",
+   "name": "idio_b120_r60",
+   "sharpe": 1.3994,
+   "cagr": 44.3,
+   "maxdd": -27.83
+  },
+  {
+   "iteration": 3,
+   "source": "v9_iter3_H10",
+   "name": "idio_b60_r120",
+   "sharpe": 1.3964,
+   "cagr": 44.66,
+   "maxdd": -26.64
   }
  ]
 }

@@ -2,7 +2,7 @@
  "generated_utc": "2026-12-26",
  "status": "ACTIVE",
  "decision": "NO-GO",
- "iteration": 2,
+ "iteration": 3,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -441,9 +441,9 @@
     "put10_2020_total": -0.0359
    },
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
-   "decision": "PENDING",
+   "decision": "NO-GO",
    "holdout_read": true,
-   "status": "ran 2026-12-26, evidence committed, decision pending",
+   "status": "ran 2026-12-26, evidence committed, decision NO-GO",
    "evidence": "results/v9_iter2.json",
    "trials_run": 15,
    "all_pass": false,
@@ -451,20 +451,221 @@
    "best_p5": {
     "name": "H7:stop20_cash",
     "p5": -0.0036
-   }
+   },
+   "decision_text": "NO-GO (iteration 2) - no candidate clears the bootstrap gate or all of B1-B4; not adopted; continue to V9 research iteration 3",
+   "closed_axes": [
+    "no-trade band",
+    "name-level trailing stop",
+    "put-spread tail hedge"
+   ]
+  },
+  {
+   "iteration": 3,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H9 E5 vol estimator re-test at the base vol_look=60: EWMA20 / EWMA40 / asymmetric max(EWMA20, 60d)",
+    "H10 E6 idiosyncratic-vol parity re-test: w ~ 1/sigma of the residual return vs SPY (beta over beta_look, residual std over resid_look)"
+   ],
+   "candidate_set": {
+    "H9": [
+     "ewma20",
+     "ewma40",
+     "asym20_60"
+    ],
+    "H10": [
+     "idio_b60_r60",
+     "idio_b120_r60",
+     "idio_b60_r120"
+    ]
+   },
+   "trials_planned": 6,
+   "semantics": {
+    "H9": "HB.headline(vol_fn=fn, vol_look=60) with the iteration-1 estimators unchanged; the base is the 60-day realised std of the same window",
+    "H10": "beta_i = cov(r_i, r_spy)/var(r_spy) over beta_look; e_i = r_i - beta_i*r_spy over resid_look; sigma_i = std(e_i); w_i ~ 1/sigma_i; primary (60,60), neighbourhood (120,60) and (60,120)"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "decision_text": "NO-GO (iteration 3) - all 6 re-test trials fail the bootstrap gate (p5 < 0); best H9 ewma40 54.24/1.4874/-25.85 p5 -0.0065 clears B1/B2/B4 but not B3; not adopted",
+   "evidence": "results/v9_iter3.json",
+   "trials_run": 6,
+   "elapsed_s": 53.1,
+   "rebuild_max_abs_diff": 3.913536161803677e-15,
+   "all_pass": false,
+   "holdout_read": true,
+   "holdout_read_note": "the iteration-3 metrics are full-sample (evaluate() is imported from v9_iter1); the dev_window block is the separate dev-only screen",
+   "results": {
+    "H9:ewma20": {
+     "cagr": 54.36,
+     "sharpe": 1.4841,
+     "maxdd": -25.85,
+     "vol": 32.88,
+     "time_underwater_pct": 88.3,
+     "longest_underwater": 234,
+     "worst_12m": -11.79,
+     "boot_p5": -0.0162,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": true,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false
+     },
+     "flat_rel": {
+      "time_underwater": 0.0,
+      "longest_underwater": 0.369,
+      "worst_12m": -0.01
+     },
+     "turnover_per_rebal": 0.6545
+    },
+    "H9:ewma40": {
+     "cagr": 54.24,
+     "sharpe": 1.4874,
+     "maxdd": -25.85,
+     "vol": 32.72,
+     "time_underwater_pct": 88.4,
+     "longest_underwater": 372,
+     "worst_12m": -11.76,
+     "boot_p5": -0.0065,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": true,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": true,
+      "B5_boot": false
+     },
+     "flat_rel": {
+      "time_underwater": -0.001,
+      "longest_underwater": -0.003,
+      "worst_12m": -0.008
+     },
+     "turnover_per_rebal": 0.6533
+    },
+    "H9:asym20_60": {
+     "cagr": 53.74,
+     "sharpe": 1.4852,
+     "maxdd": -25.85,
+     "vol": 32.5,
+     "time_underwater_pct": 88.3,
+     "longest_underwater": 360,
+     "worst_12m": -11.29,
+     "boot_p5": -0.0042,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": true,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false
+     },
+     "flat_rel": {
+      "time_underwater": 0.0,
+      "longest_underwater": 0.03,
+      "worst_12m": 0.033
+     },
+     "turnover_per_rebal": 0.6515
+    },
+    "H10:idio_b60_r60": {
+     "cagr": 44.43,
+     "sharpe": 1.4022,
+     "maxdd": -27.85,
+     "vol": 29.27,
+     "time_underwater_pct": 88.8,
+     "longest_underwater": 417,
+     "worst_12m": -23.96,
+     "boot_p5": -0.1744,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": false,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false
+     },
+     "flat_rel": {
+      "time_underwater": -0.006,
+      "longest_underwater": -0.124,
+      "worst_12m": -1.053
+     },
+     "turnover_per_rebal": 0.6502
+    },
+    "H10:idio_b120_r60": {
+     "cagr": 44.3,
+     "sharpe": 1.3994,
+     "maxdd": -27.83,
+     "vol": 29.27,
+     "time_underwater_pct": 88.7,
+     "longest_underwater": 416,
+     "worst_12m": -23.95,
+     "boot_p5": -0.1767,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": false,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false
+     },
+     "flat_rel": {
+      "time_underwater": -0.005,
+      "longest_underwater": -0.121,
+      "worst_12m": -1.052
+     },
+     "turnover_per_rebal": 0.6504
+    },
+    "H10:idio_b60_r120": {
+     "cagr": 44.66,
+     "sharpe": 1.3964,
+     "maxdd": -26.64,
+     "vol": 29.58,
+     "time_underwater_pct": 88.6,
+     "longest_underwater": 404,
+     "worst_12m": -21.77,
+     "boot_p5": -0.1741,
+     "all_pass": false,
+     "bar": {
+      "B1_cagr": false,
+      "B2_maxdd": false,
+      "B3_flat": false,
+      "B4_sharpe": false,
+      "B5_boot": false
+     },
+     "flat_rel": {
+      "time_underwater": -0.003,
+      "longest_underwater": -0.089,
+      "worst_12m": -0.865
+     },
+     "turnover_per_rebal": 0.6486
+    }
+   },
+   "best_p5": {
+    "name": "H9:asym20_60",
+    "p5": -0.0042
+   },
+   "best_sharpe": {
+    "name": "H9:ewma40",
+    "sharpe": 1.4874,
+    "cagr": 54.24,
+    "p5": -0.0065
+   },
+   "findings": [
+    "H9 at vol_look=60: ewma40 54.24/1.4874/-25.85 p5 -0.0065 clears B1, B2 and B4 but all three flat metrics are marginally worse (B3 false); ewma20 54.36/1.4841 p5 -0.0162; asym20_60 53.74/1.4852 p5 -0.0042",
+    "H10 true idiosyncratic-vol parity is worse than the total-vol version: 44.43/1.4022/-27.85 p5 -0.1744 (b60_r60), 44.30/1.3994 (b120_r60), 44.66/1.3964 (b60_r120) - the neighbourhood is flat and all fail",
+    "no vol estimator beats the 60-day realised std at the base vol_look=60 either; the iteration-1 H2 confound is closed",
+    "idiosyncratic-vol parity is closed in both forms (total vol and residual vol)"
+   ]
   }
  ],
  "next_hypotheses": [
-  "H6 no-trade band 5/10/20% of NAV",
-  "H7 name-level trailing stop X in {10,15,20}% x {refill, cash}",
-  "H8 tail hedge: 10/25 put spread and 10% put at frac 0.25/0.50/1.00"
+  "open a new axis: no iteration-1/2/3 hypothesis remains open"
  ],
- "decision_iteration": 1,
- "iteration_status": "evidence committed (results/v9_iter2.json), decision pending",
+ "decision_iteration": 3,
+ "iteration_status": "iteration 3 NO-GO recorded; every iteration-1 errata re-test is closed; the next iteration must open a new axis",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
-  "n_trials": 100,
-  "dsr": 0.9992,
+  "n_trials": 106,
+  "dsr": 0.9993,
   "file": "results/v9_dsr.json"
  }
 }

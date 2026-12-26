@@ -189,14 +189,19 @@ The iteration-1 record above is kept as written; these corrections supersede it:
 - **E11 — dev-window count.** 1,759 sessions, not 1,756 (fixed above).
 - **E12 — docstring.** `build_phase` said "7-session grid"; `V8.REBAL = 5` (fixed).
 
-### Iteration 2 — pre-registered 2026-12-25, ran 2026-12-26 (decision pending)
+### Iteration 2 — pre-registered 2026-12-25, ran 2026-12-26, result NO-GO
 
 Evidence: `results/v9_iter2.json` (15 trials, 95.8 s, rebuild max|diff| 3.9e-15),
 `results/v9_dsr.json` (N=100, DSR 0.9992). All 15 candidates fail the bootstrap gate
 (p5 < 0). The closest are H7 `stop20_cash` (53.91 / 1.4881 / −25.85, p5 −0.0036),
 H6 `band5` (57.58 / 1.5707 / −25.14, p5 −0.0052) and H7 `stop20_refill`
 (53.77 / 1.4853 / −25.85, p5 −0.0074); H6 `band20` has the best CAGR (58.76 / 1.4971 /
-−24.44) but p5 −0.2555. The NO-GO decision is recorded by the next queue item (item 4 loop).
+−24.44) but p5 −0.2555.
+
+**Decision: NO-GO (iteration 2) — no candidate clears the bootstrap gate or all of
+B1–B4; not adopted; continue to V9 research iteration 3.** V8 stays the sole production
+strategy. The three iteration-2 axes (no-trade band, name-level trailing stop, put-spread
+tail hedge) are closed and are not re-tested.
 
 **Two of the five iteration-1 leads are already closed and are NOT re-tested.**
 
@@ -243,3 +248,57 @@ Fair-vol pricing is the primary read; a `vol+3` (realistic IV) variant is the co
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
 parameter-neighbourhood flatness test. The holdout is read once per family at the end of
 the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 3 — pre-registered 2026-12-26
+
+Two errata from iteration 1 are the only open hypotheses. Both are re-tests of a
+confounded or mislabelled iteration-1 trial on the frozen four-cap headline book, each
+a single change. Script: `tools/loop/v9_iter3.py`; evidence: `results/v9_iter3.json`.
+
+| id | axis | hypothesis |
+|---|---|---|
+| H9 | E5 vol estimator (re-test) | the three iteration-1 vol estimators, re-run at the base `vol_look=60` instead of 120, beat the 60-day realised std |
+| H10 | E6 idiosyncratic-vol parity (re-test) | weighting by 1/σ of the residual return vs SPY (true idiosyncratic vol) beats equal weight |
+
+**H9 semantics.** `HB.headline(vol_fn=fn, vol_look=60)` with the iteration-1 estimators
+unchanged: `ewma20` (EWMA halflife 20), `ewma40` (halflife 40), `asym20_60`
+(max(EWMA20, 60d realised std)). The base is the 60-day realised std of the same
+60-session window, so the only difference is the estimator.
+
+**H10 semantics.** For each pick i at decision j: beta_i = cov(r_i, r_spy) / var(r_spy)
+over the trailing `beta_look` sessions; residual e_i = r_i − beta_i·r_spy over the
+trailing `resid_look` sessions; σ_i = std(e_i); w_i ∝ 1/σ_i. Primary (60, 60);
+neighbourhood (120, 60) and (60, 120).
+
+**Candidate set (6 trials, fixed):**
+
+- H9: `ewma20`, `ewma40`, `asym20_60` at `vol_look=60` (3)
+- H10: `idio_b60_r60`, `idio_b120_r60`, `idio_b60_r120` (3)
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+**Result (ran 2026-12-26, 53.1 s, rebuild max|diff| 3.9e-15): NO-GO.** All 6 trials fail
+the bootstrap gate (p5 < 0).
+
+| trial | CAGR | Sharpe | maxDD | p5 | bar |
+|---|---:|---:|---:|---:|---|
+| H9 ewma20 | 54.36 | 1.4841 | −25.85 | −0.0162 | B1 B2 |
+| H9 ewma40 | 54.24 | 1.4874 | −25.85 | −0.0065 | B1 B2 B4 |
+| H9 asym20_60 | 53.74 | 1.4852 | −25.85 | −0.0042 | B2 |
+| H10 idio_b60_r60 | 44.43 | 1.4022 | −27.85 | −0.1744 | none |
+| H10 idio_b120_r60 | 44.30 | 1.3994 | −27.83 | −0.1767 | none |
+| H10 idio_b60_r120 | 44.66 | 1.3964 | −26.64 | −0.1741 | none |
+
+H9 `ewma40` is the closest: it clears B1, B2 and B4 but all three flat metrics are
+marginally worse (time underwater 88.4 vs 88.3, longest 372 vs 371, worst 12m −11.76 vs
+−11.67 → B3 false) and p5 −0.0065. H10 is worse than the total-vol version it replaces
+(44.43 / 1.4022 vs 45.32 / 1.4108) and the (beta_look, resid_look) neighbourhood is flat.
+
+**Decision: NO-GO (iteration 3) — no candidate clears the bar; not adopted.** The
+iteration-1 errata re-tests are closed: no vol estimator beats the 60-day realised std at
+`vol_look=60`, and idiosyncratic-vol parity is closed in both forms. DSR 0.9993 at N=106
+(`results/v9_dsr.json`). No hypothesis from iterations 1–3 remains open; iteration 4 must
+open a new axis.
