@@ -52,8 +52,281 @@
     "H4 E3 idiosyncratic-vol parity weighting (w ~ 1/sigma_i, 60d)",
     "H5 E6 after-tax measurement for V8 and the sweep variant"
    ],
-   "decision": "PENDING",
-   "results": null
+   "trials": 17,
+   "elapsed_s": 122.8,
+   "rebuild_max_abs_diff": 3.913536161803677e-15,
+   "decision": "NO-GO",
+   "decision_text": "NO-GO (iteration 1) - no candidate clears all bars; not adopted; continue to V9 research iteration 2 (queue item 4 loop)",
+   "results": {
+    "H1:phase1": {
+     "cagr": 38.8,
+     "sharpe": 1.154,
+     "maxdd": -32.88,
+     "vol": 33.15,
+     "time_underwater_pct": 91.2,
+     "longest_underwater": 409,
+     "worst_12m": -30.68,
+     "boot_p5": -0.614,
+     "all_pass": false
+    },
+    "H1:phase2": {
+     "cagr": 31.05,
+     "sharpe": 0.9686,
+     "maxdd": -42.0,
+     "vol": 33.81,
+     "time_underwater_pct": 92.6,
+     "longest_underwater": 658,
+     "worst_12m": -40.12,
+     "boot_p5": -0.8786,
+     "all_pass": false
+    },
+    "H1:phase3": {
+     "cagr": 37.96,
+     "sharpe": 1.1242,
+     "maxdd": -53.81,
+     "vol": 33.63,
+     "time_underwater_pct": 90.9,
+     "longest_underwater": 451,
+     "worst_12m": -48.25,
+     "boot_p5": -0.7552,
+     "all_pass": false
+    },
+    "H1:phase4": {
+     "cagr": 44.93,
+     "sharpe": 1.2583,
+     "maxdd": -28.12,
+     "vol": 34.07,
+     "time_underwater_pct": 90.8,
+     "longest_underwater": 801,
+     "worst_12m": -21.81,
+     "boot_p5": -0.543,
+     "all_pass": false
+    },
+    "H1:phase5": {
+     "cagr": 55.11,
+     "sharpe": 1.5072,
+     "maxdd": -25.85,
+     "vol": 32.65,
+     "time_underwater_pct": 87.8,
+     "longest_underwater": 371,
+     "worst_12m": -11.67,
+     "boot_p5": -0.0102,
+     "all_pass": false
+    },
+    "H1:phase6": {
+     "cagr": 40.58,
+     "sharpe": 1.1954,
+     "maxdd": -32.88,
+     "vol": 33.04,
+     "time_underwater_pct": 90.8,
+     "longest_underwater": 409,
+     "worst_12m": -30.68,
+     "boot_p5": -0.5855,
+     "all_pass": false
+    },
+    "H1:phase_div2": {
+     "cagr": 46.72,
+     "sharpe": 1.3731,
+     "maxdd": -25.69,
+     "vol": 31.52,
+     "time_underwater_pct": 88.7,
+     "longest_underwater": 282,
+     "worst_12m": -16.77,
+     "boot_p5": -0.2562,
+     "all_pass": false
+    },
+    "H1:phase_div3": {
+     "cagr": 41.8,
+     "sharpe": 1.276,
+     "maxdd": -28.47,
+     "vol": 31.17,
+     "time_underwater_pct": 89.9,
+     "longest_underwater": 296,
+     "worst_12m": -24.97,
+     "boot_p5": -0.4011,
+     "all_pass": false
+    },
+    "H1:phase_div7": {
+     "cagr": 44.01,
+     "sharpe": 1.333,
+     "maxdd": -27.44,
+     "vol": 30.94,
+     "time_underwater_pct": 89.5,
+     "longest_underwater": 295,
+     "worst_12m": -20.81,
+     "boot_p5": -0.3453,
+     "all_pass": false
+    },
+    "H2:ewma20": {
+     "cagr": 53.89,
+     "sharpe": 1.479,
+     "maxdd": -25.85,
+     "vol": 32.76,
+     "time_underwater_pct": 88.2,
+     "longest_underwater": 234,
+     "worst_12m": -11.35,
+     "boot_p5": -0.0239,
+     "all_pass": false
+    },
+    "H2:ewma40": {
+     "cagr": 52.02,
+     "sharpe": 1.4711,
+     "maxdd": -25.85,
+     "vol": 31.93,
+     "time_underwater_pct": 88.1,
+     "longest_underwater": 360,
+     "worst_12m": -11.09,
+     "boot_p5": -0.0431,
+     "all_pass": false
+    },
+    "H2:asym20_60": {
+     "cagr": 53.58,
+     "sharpe": 1.4838,
+     "maxdd": -25.85,
+     "vol": 32.45,
+     "time_underwater_pct": 88.2,
+     "longest_underwater": 360,
+     "worst_12m": -11.41,
+     "boot_p5": -0.0081,
+     "all_pass": false
+    },
+    "H3:vote_breadth": {
+     "cagr": 52.02,
+     "sharpe": 1.4783,
+     "maxdd": -30.22,
+     "vol": 31.72,
+     "time_underwater_pct": 88.6,
+     "longest_underwater": 255,
+     "worst_12m": -16.74,
+     "boot_p5": -0.1871,
+     "all_pass": false
+    },
+    "H3:vote_breadth_credit": {
+     "cagr": 51.88,
+     "sharpe": 1.474,
+     "maxdd": -30.27,
+     "vol": 31.76,
+     "time_underwater_pct": 88.3,
+     "longest_underwater": 400,
+     "worst_12m": -16.98,
+     "boot_p5": -0.1892,
+     "all_pass": false
+    },
+    "H3:breadth_only": {
+     "cagr": 33.5,
+     "sharpe": 1.2567,
+     "maxdd": -34.97,
+     "vol": 25.59,
+     "time_underwater_pct": 89.2,
+     "longest_underwater": 324,
+     "worst_12m": -31.38,
+     "boot_p5": -0.4748,
+     "all_pass": false
+    },
+    "H3:gate_min": {
+     "cagr": 36.54,
+     "sharpe": 1.4106,
+     "maxdd": -21.92,
+     "vol": 24.14,
+     "time_underwater_pct": 87.7,
+     "longest_underwater": 372,
+     "worst_12m": -13.73,
+     "boot_p5": -0.1475,
+     "all_pass": false
+    },
+    "H4:idio_vol_parity": {
+     "cagr": 45.32,
+     "sharpe": 1.4108,
+     "maxdd": -27.29,
+     "vol": 29.6,
+     "time_underwater_pct": 88.5,
+     "longest_underwater": 416,
+     "worst_12m": -22.97,
+     "boot_p5": -0.1642,
+     "all_pass": false
+    }
+   },
+   "phase_spread": {
+    "cagr": {
+     "0": 53.8,
+     "1": 38.8,
+     "2": 31.05,
+     "3": 37.96,
+     "4": 44.93,
+     "5": 55.11,
+     "6": 40.58
+    },
+    "sharpe": {
+     "0": 1.4859,
+     "1": 1.154,
+     "2": 0.9686,
+     "3": 1.1242,
+     "4": 1.2583,
+     "5": 1.5072,
+     "6": 1.1954
+    },
+    "maxdd": {
+     "0": -25.85,
+     "1": -32.88,
+     "2": -42.0,
+     "3": -53.81,
+     "4": -28.12,
+     "5": -25.85,
+     "6": -32.88
+    },
+    "cagr_mean": 43.18,
+    "cagr_min": 31.05,
+    "cagr_max": 55.11,
+    "sharpe_mean": 1.2419,
+    "sharpe_min": 0.9686,
+    "sharpe_max": 1.5072
+   },
+   "regime_inputs": {
+    "breadth_mean": 0.593,
+    "breadth_2017_2023": 0.643,
+    "credit_mean": 0.736,
+    "corr_breadth_vote": 0.85,
+    "corr_credit_vote": 0.816
+   },
+   "after_tax": {
+    "v8": {
+     "pre_cagr": 53.8,
+     "annual_st37_cagr": 33.9,
+     "deferred_lt20_cagr": 50.11
+    },
+    "v8_sweep": {
+     "pre_cagr": 54.59,
+     "annual_st37_cagr": 34.39,
+     "deferred_lt20_cagr": 50.87
+    }
+   },
+   "dev_window": {
+    "end": "2023-12-29",
+    "n": 1759,
+    "base": {
+     "cagr": 37.05,
+     "sharpe": 1.2476,
+     "maxdd": -25.85,
+     "vol": 28.54
+    }
+   },
+   "holdout_read": false,
+   "findings": [
+    "phase spread: grid anchor moves CAGR 31.05..55.11 and Sharpe 0.9686..1.5072 (mean 43.18 / 1.2419); the adopted 53.80% is a favourable draw, not the centre",
+    "phase 5 (55.11 / 1.5072) is a date-alignment artefact, p5 -0.0102 - not a candidate",
+    "phase diversification k=2,3,7 lowers CAGR and Sharpe (46.72/1.3731, 41.80/1.2760, 44.01/1.3330)",
+    "no vol estimator beats the 60-day realised std (best ewma20 53.89/1.4790, p5 -0.0239)",
+    "breadth correlates 0.85 with the vote and credit 0.82 - the gate is saturated",
+    "idiosyncratic-vol parity is worse (45.32/1.4108, DD -27.29)",
+    "after-tax: annual ST37 turns 53.80% into 33.90% CAGR; deferred LT20 gives 50.11%"
+   ],
+   "next_hypotheses": [
+    "E5 execution: no-trade band (5/10/20% of NAV) to cut turnover 0.652/rebalance",
+    "universe: liquidity floor at 0.25x/0.5x/2x/4x the $100M floor",
+    "signal ensemble: rank blend of tstat with mom_12_1 or ker",
+    "name-level trailing stop (exit X% below the 60-day high)",
+    "E7 tail hedge via the cashflow hook (put spread)"
+   ]
   }
  ]
 }
