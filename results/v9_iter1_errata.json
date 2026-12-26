@@ -1,0 +1,81 @@
+{
+ "generated_utc": "2026-12-26",
+ "audit_of": "results/v9_iter1.json + results/v9_research_decision.json (iteration 1)",
+ "reproduce": "tmp/phase_fresh.py (fresh caps per phase), tmp/audit_check.py (boundary check)",
+ "defects": [
+  {
+   "id": "E1",
+   "what": "holdout_read=false is wrong: every candidate's headline metrics are full-sample (2017-01-04..2025-12-30, 2260 sessions), which includes the holdout 2024-01-02..2025-12-30",
+   "effect": "the holdout was read for every candidate. The dev-window screen is reported separately (dev_window block) and would have kept H3 vote_breadth / vote_breadth_credit alive (38.41/1.3261, 38.32/1.3268 vs base 37.05/1.2476); the full-sample read kills them (52.02/1.4783, 51.88/1.4740 vs 53.80/1.4859). NO-GO unchanged."
+  },
+  {
+   "id": "E2",
+   "what": "B5 (cost/capacity/stress) was never evaluated; the bar key B5_boot is the bootstrap gate, not B5",
+   "effect": "no candidate is rescued: all 17 fail the bootstrap gate (p5 < 0) and at least one of B1-B4"
+  },
+  {
+   "id": "E3",
+   "what": "the deflated Sharpe for the running N was not reported",
+   "effect": "results/v9_dsr.json (N=100 = 68 prior trial_ledger rows + 32 v9 trials) gives DSR 0.9992 for the frozen headline book"
+  },
+  {
+   "id": "E4",
+   "what": "phases 1-6 reused phase-0 caps (HB._EXPO memoised by the rebuild check before the H1 loop) and each phase k carries k leading zero-return days (V8.sample_returns default start bound at def time)",
+   "effect": "corrected fresh-caps spread: CAGR 28.35..55.09 mean 40.89, Sharpe 0.9219..1.5067 mean 1.1968 (recorded 31.05..55.11 mean 43.18 / 0.9686..1.5072 mean 1.2419). The boundary fix moves phase 1 by +0.02pp (36.26 -> 36.28). The adopted phase 0 is a more favourable draw than recorded; phase 5 (55.09/1.5067) is still the phase-0 alignment and still not a candidate (p5 -0.0102). NO-GO unchanged."
+  },
+  {
+   "id": "E5",
+   "what": "H2 ran all three vol estimators with vol_look=120 while the base uses 60",
+   "effect": "estimator and lookback are confounded; 'no vol estimator beats the 60-day realised std' is not established - re-test at vol_look=60 in iteration 3"
+  },
+  {
+   "id": "E6",
+   "what": "H4 idio_w weights by 1/std of ARGS[11] = total returns (S['ret']), not idiosyncratic returns",
+   "effect": "the trial is inverse total-vol weighting, not idiosyncratic-vol parity; the label is wrong"
+  },
+  {
+   "id": "E7",
+   "what": "H5 annual_st37 = (1 + 0.63*cagr)^yrs is degenerate: annual_st37_cagr = 0.63*cagr exactly (33.90 = 0.63*53.80)",
+   "effect": "not a tax model; do not quote 33.90% as an after-tax CAGR. deferred_lt20 (50.11%) is a proper end-of-horizon haircut."
+  },
+  {
+   "id": "E8",
+   "what": "v9_iter1.py wrote the ledger with mode 'w' and no read",
+   "effect": "latent only - the file did not exist before iteration 1, so no trial was lost; v9_iter2.py reads and appends"
+  },
+  {
+   "id": "E9",
+   "what": "the H5 sweep variant HB.headline(rf=rf, rf_positive_only=True) is an 18th engine run not recorded as a trial",
+   "effect": "iteration-1 ledger N is 17; the sweep variant is not a candidate"
+  },
+  {
+   "id": "E10",
+   "what": "the iteration-1 lead list called the liquidity floor untested",
+   "effect": "wrong - dv_mono.py/dv_split.py covered it (FLOOR 1e8 is a spike; neighbours 5e7/2e8 average 1.271 Sharpe); corrected in the iteration-2 pre-registration"
+  },
+  {
+   "id": "E11",
+   "what": "the doc's development-window count said 1,756 sessions; the JSON and the data say 1,759",
+   "effect": "doc corrected to 1,759"
+  },
+  {
+   "id": "E12",
+   "what": "v9_iter1.py build_phase docstring says '7-session rebalance grid'; V8.REBAL = 5",
+   "effect": "docstring corrected"
+  }
+ ],
+ "phase_spread_recorded": {
+  "cagr": {"0": 53.8, "1": 38.8, "2": 31.05, "3": 37.96, "4": 44.93, "5": 55.11, "6": 40.58},
+  "sharpe": {"0": 1.4859, "1": 1.154, "2": 0.9686, "3": 1.1242, "4": 1.2583, "5": 1.5072, "6": 1.1954},
+  "maxdd": {"0": -25.85, "1": -32.88, "2": -42.0, "3": -53.81, "4": -28.12, "5": -25.85, "6": -32.88},
+  "cagr_mean": 43.18, "cagr_min": 31.05, "cagr_max": 55.11,
+  "sharpe_mean": 1.2419, "sharpe_min": 0.9686, "sharpe_max": 1.5072
+ },
+ "phase_spread_fresh_caps": {
+  "cagr": {"0": 53.8, "1": 36.26, "2": 28.35, "3": 34.08, "4": 41.98, "5": 55.09, "6": 37.68},
+  "sharpe": {"0": 1.4859, "1": 1.0928, "2": 0.9219, "3": 1.0319, "4": 1.2104, "5": 1.5067, "6": 1.128},
+  "maxdd": {"0": -25.85, "1": -32.89, "2": -41.66, "3": -58.93, "4": -29.26, "5": -25.85, "6": -32.89},
+  "cagr_mean": 40.89, "cagr_min": 28.35, "cagr_max": 55.09,
+  "sharpe_mean": 1.1968, "sharpe_min": 0.9219, "sharpe_max": 1.5067
+ }
+}

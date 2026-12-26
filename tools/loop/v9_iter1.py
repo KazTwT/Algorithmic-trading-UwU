@@ -87,7 +87,7 @@ def bar_check(m, base_m):
 # H1 — rebalance phase
 # --------------------------------------------------------------------------- #
 def build_phase(k):
-    """Shift the 7-session rebalance grid by k sessions (V8.START moves)."""
+    """Shift the 5-session rebalance grid by k sessions (V8.START moves)."""
     dates = C.index
     i0 = int(np.searchsorted(dates.values, np.datetime64(V8.START)))
     old = V8.START

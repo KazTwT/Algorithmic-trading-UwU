@@ -1,11 +1,12 @@
 # V9 research decision — charter, ledger, iteration log
 
-**Status: ACTIVE — iteration 1 complete 2026-12-25. Decision: NO-GO (no candidate yet).**
+**Status: ACTIVE — iteration 1 NO-GO (2026-12-25); iteration 2 pre-registered 2026-12-25 and ran 2026-12-26 (15 trials, evidence committed, decision pending).**
 V8 stays the sole production strategy and the frozen default. V9 is a paper candidate only.
 
 Machine-readable twin: `results/v9_research_decision.json`.
 Experiment ledger (every trial, append-only): `results/v9_trial_ledger.json`.
-Iteration-1 evidence: `results/v9_iter1.json`, script `tools/loop/v9_iter1.py`.
+Iteration-1 evidence: `results/v9_iter1.json`, script `tools/loop/v9_iter1.py`; errata: `results/v9_iter1_errata.json`.
+Iteration-2 evidence: `results/v9_iter2.json`, script `tools/loop/v9_iter2.py`; deflated Sharpe: `results/v9_dsr.json`.
 
 ## 1. The binding bar (user directive — never lowered, never self-approved)
 
@@ -45,10 +46,11 @@ part, 2.5bp/side, regime = 11-window SPY SMA vote clipped 0..1, signal = 60-day 
 
 ## 3. Protocol (pre-registered)
 
-- **Development window** 2017-01-04 .. 2023-12-29 (1,756 sessions) — hypotheses are formed
+- **Development window** 2017-01-04 .. 2023-12-29 (1,759 sessions) — hypotheses are formed
   and screened here.
 - **Holdout** 2024-01-02 .. 2025-12-30 (504 sessions) — read **once** per candidate family,
-  at the end of the iteration, never used to pick a variant.
+  at the end of the iteration, never used to pick a variant. (Iteration 1's decision table
+  is full-sample, so it read the holdout for every candidate — see E1.)
 - **Every trial is counted** in `results/v9_trial_ledger.json`; the deflated Sharpe is
   recomputed with the running N (Bailey & López de Prado 2014).
 - **Parameter-neighbourhood flatness**: a candidate that only works at one parameter value
@@ -112,20 +114,23 @@ default). **No candidate clears the bar — decision NO-GO.**
   (53.89 / 1.4790) and still fails B4 and the bootstrap.
 - **H3 — the gate is already saturated.** Breadth correlates 0.85 with the vote, credit
   0.82; adding either dilutes it. `gate_min` cuts maxDD to −21.92% but costs 17pp CAGR.
-- **H4 — idiosyncratic-vol parity is worse** (45.32 / 1.4108, DD −27.29).
-- **H5 — after-tax measurement.** Annual short-term 37% turns 53.80% into 33.90% CAGR;
-  deferred long-term 20% gives 50.11%. The sweep variant is +0.5pp on both (34.39 /
-  50.87). Tax is the largest single drag on the book — larger than any lever tested so far.
+- **H4 — inverse total-vol parity is worse** (45.32 / 1.4108, DD −27.29); the trial
+  weighted by 1/σ of total returns, not idiosyncratic vol (E6).
+- **H5 — after-tax measurement.** The deferred long-term 20% haircut gives 50.11% CAGR
+  (sweep variant 50.87%). The annual short-term 37% figure (33.90%) is degenerate — it
+  is exactly 0.63 × CAGR, not a tax model (E7).
 - Dev-window screen (2017-01-04..2023-12-29, 1,759 sessions): base 37.05% / 1.2476 /
-  −25.85. The holdout was **not** read.
+  −25.85. The decision table above is full-sample, so the holdout was read for every
+  candidate (E1).
 
-**Leading hypotheses for iteration 2** (not yet pre-registered — queue item 4 loop):
+**Leading hypotheses for iteration 2** (pre-registered in the iteration-2 section below):
 
 1. **E5 execution — no-trade band.** Turnover 0.652 per rebalance at 2.5bp/side is
    ~0.8%/yr of drag; a band (5/10/20% of NAV) trades only when the target moves enough.
    The audit's own conclusion is that the book is improvable by trading it cheaper.
-2. **Universe — liquidity floor.** `MIN_DOLLAR_VOL` at 0.25× / 0.5× / 2× / 4× the $100M
-   floor is an untested axis (the 23-candidate neighbourhood did not cover it).
+2. **Universe — liquidity floor.** ~~Untested axis~~ — already closed by `dv_mono.py` /
+   `dv_split.py` (FLOOR 1e8 is a spike; neighbours 5e7 / 2e8 average 1.271 Sharpe);
+   corrected in the iteration-2 pre-registration (E10).
 3. **Signal ensemble — rank blend.** The composite is `tstat` alone (W = (0,0,1,0,0,0));
    a rank blend with `mom_12_1` or `ker` is new (the alpha search tested replacements,
    not blends).
@@ -136,7 +141,62 @@ default). **No candidate clears the bar — decision NO-GO.**
 **Decision: NO-GO (iteration 1) — no candidate clears all bars; not adopted; continue to
 V9 research iteration 2 (queue item 4 loop).** V8 stays the sole production strategy.
 
-### Iteration 2 — pre-registered 2026-12-25
+**Errata (audit, 2026-12-26) — `results/v9_iter1_errata.json`**
+
+The iteration-1 record above is kept as written; these corrections supersede it:
+
+- **E1 — the holdout was read.** Every candidate's headline metrics are full-sample
+  (2017-01-04..2025-12-30, 2,260 sessions), which includes the holdout. The
+  `holdout_read: false` flag was wrong. The dev-window screen is reported separately and
+  would have kept H3 `vote_breadth` / `vote_breadth_credit` alive (38.41 / 1.3261,
+  38.32 / 1.3268 vs base 37.05 / 1.2476); the full-sample read kills them
+  (52.02 / 1.4783, 51.88 / 1.4740 vs 53.80 / 1.4859). NO-GO unchanged.
+- **E2 — B5 was never evaluated.** `bar_check` has B1–B4 plus `B5_boot` (the bootstrap
+  gate), not the B5 cost/capacity/stress clause. No candidate is rescued: all 17 fail
+  the bootstrap (p5 < 0) and at least one of B1–B4.
+- **E3 — no deflated Sharpe in the record.** `results/v9_dsr.json` (N=100 = 68 prior
+  `trial_ledger.json` rows + 32 v9 trials) gives DSR 0.9992 for the frozen headline book.
+- **E4 — the phase spread used stale caps and a boundary confound.** `HB._EXPO` was
+  memoised by the rebuild check before the H1 loop, so phases 1–6 reused phase-0 caps;
+  each phase k also carries k leading zero-return days (`V8.sample_returns` default
+  start bound at def time). Fresh caps per phase:
+
+  | phase | 0 | 1 | 2 | 3 | 4 | 5 | 6 | mean |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|
+  | CAGR (fresh) | 53.80 | 36.26 | 28.35 | 34.08 | 41.98 | 55.09 | 37.68 | 40.89 |
+  | Sharpe (fresh) | 1.4859 | 1.0928 | 0.9219 | 1.0319 | 1.2104 | 1.5067 | 1.1280 | 1.1968 |
+  | CAGR (recorded) | 53.80 | 38.80 | 31.05 | 37.96 | 44.93 | 55.11 | 40.58 | 43.18 |
+  | Sharpe (recorded) | 1.4859 | 1.1540 | 0.9686 | 1.1242 | 1.2583 | 1.5072 | 1.1954 | 1.2419 |
+
+  The boundary fix moves phase 1 by +0.02pp (36.26 → 36.28). The adopted phase 0 is a
+  more favourable draw than recorded; phase 5 (55.09 / 1.5067) is still the phase-0
+  alignment and still not a candidate (p5 −0.0102). NO-GO unchanged.
+- **E5 — H2 is confounded.** All three estimators ran with `vol_look=120` while the
+  base uses 60. "No vol estimator beats the 60-day realised std" is not established;
+  re-test at `vol_look=60` in iteration 3.
+- **E6 — H4 is mislabelled.** `idio_w` weights by 1/std of `ARGS[11]` = total returns
+  (`S["ret"]`), not idiosyncratic returns. The trial is inverse total-vol weighting.
+- **E7 — H5's annual ST37 number is degenerate.** `(1 + 0.63·cagr)^yrs` gives
+  `annual_st37_cagr = 0.63·cagr` exactly (33.90 = 0.63 × 53.80). Do not quote 33.90% as
+  an after-tax CAGR; `deferred_lt20` (50.11%) is a proper end-of-horizon haircut.
+- **E8 — ledger write mode.** `v9_iter1.py` wrote the ledger with `"w"` and no read;
+  latent only (the file did not exist before iteration 1). `v9_iter2.py` reads and appends.
+- **E9 — one uncounted run.** The H5 sweep variant is an 18th engine run not recorded as
+  a trial; iteration-1 ledger N is 17.
+- **E10 — the liquidity-floor lead was wrong.** `dv_mono.py` / `dv_split.py` covered it
+  (FLOOR 1e8 is a spike; neighbours 5e7 / 2e8 average 1.271 Sharpe); corrected in the
+  iteration-2 pre-registration.
+- **E11 — dev-window count.** 1,759 sessions, not 1,756 (fixed above).
+- **E12 — docstring.** `build_phase` said "7-session grid"; `V8.REBAL = 5` (fixed).
+
+### Iteration 2 — pre-registered 2026-12-25, ran 2026-12-26 (decision pending)
+
+Evidence: `results/v9_iter2.json` (15 trials, 95.8 s, rebuild max|diff| 3.9e-15),
+`results/v9_dsr.json` (N=100, DSR 0.9992). All 15 candidates fail the bootstrap gate
+(p5 < 0). The closest are H7 `stop20_cash` (53.91 / 1.4881 / −25.85, p5 −0.0036),
+H6 `band5` (57.58 / 1.5707 / −25.14, p5 −0.0052) and H7 `stop20_refill`
+(53.77 / 1.4853 / −25.85, p5 −0.0074); H6 `band20` has the best CAGR (58.76 / 1.4971 /
+−24.44) but p5 −0.2555. The NO-GO decision is recorded by the next queue item (item 4 loop).
 
 **Two of the five iteration-1 leads are already closed and are NOT re-tested.**
 

@@ -1,7 +1,7 @@
 {
- "generated_utc": "2026-12-25",
+ "generated_utc": "2026-12-26",
  "status": "ACTIVE",
- "decision": "PENDING",
+ "decision": "NO-GO",
  "iteration": 2,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
@@ -310,7 +310,7 @@
      "vol": 28.54
     }
    },
-   "holdout_read": false,
+   "holdout_read": true,
    "findings": [
     "phase spread: grid anchor moves CAGR 31.05..55.11 and Sharpe 0.9686..1.5072 (mean 43.18 / 1.2419); the adopted 53.80% is a favourable draw, not the centre",
     "phase 5 (55.11 / 1.5072) is a date-alignment artefact, p5 -0.0102 - not a candidate",
@@ -326,7 +326,57 @@
     "signal ensemble: rank blend of tstat with mom_12_1 or ker",
     "name-level trailing stop (exit X% below the 60-day high)",
     "E7 tail hedge via the cashflow hook (put spread)"
-   ]
+   ],
+   "holdout_read_note": "corrected 2026-12-26 (errata E1): the decision table is full-sample (2017-01-04..2025-12-30, 2260 sessions) and includes the holdout; the dev_window block is the separate dev-only screen",
+   "errata": [
+    "E1 holdout_read was false; the decision table is full-sample",
+    "E2 B5 (cost/capacity/stress) was never evaluated; B5_boot is the bootstrap gate",
+    "E3 no deflated Sharpe in the record; results/v9_dsr.json gives DSR 0.9992 at N=100",
+    "E4 phase 1-6 reused phase-0 caps and carry k leading zero days; fresh-caps spread below",
+    "E5 H2 ran all estimators at vol_look=120 vs base 60 (confounded)",
+    "E6 H4 weighted by 1/std of total returns, not idiosyncratic vol",
+    "E7 H5 annual_st37 is degenerate (0.63*cagr exactly); deferred_lt20 stands",
+    "E8 ledger written with mode w and no read (latent; file did not exist before)",
+    "E9 H5 sweep variant is an 18th uncounted engine run",
+    "E10 liquidity-floor lead was already closed by dv_mono/dv_split",
+    "E11 dev-window count is 1759, not 1756",
+    "E12 build_phase docstring said 7-session grid; V8.REBAL = 5"
+   ],
+   "phase_spread_fresh_caps": {
+    "cagr": {
+     "0": 53.8,
+     "1": 36.26,
+     "2": 28.35,
+     "3": 34.08,
+     "4": 41.98,
+     "5": 55.09,
+     "6": 37.68
+    },
+    "sharpe": {
+     "0": 1.4859,
+     "1": 1.0928,
+     "2": 0.9219,
+     "3": 1.0319,
+     "4": 1.2104,
+     "5": 1.5067,
+     "6": 1.128
+    },
+    "maxdd": {
+     "0": -25.85,
+     "1": -32.89,
+     "2": -41.66,
+     "3": -58.93,
+     "4": -29.26,
+     "5": -25.85,
+     "6": -32.89
+    },
+    "cagr_mean": 40.89,
+    "cagr_min": 28.35,
+    "cagr_max": 55.09,
+    "sharpe_mean": 1.1968,
+    "sharpe_min": 0.9219,
+    "sharpe_max": 1.5067
+   }
   },
   {
    "iteration": 2,
@@ -392,12 +442,29 @@
    },
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
    "decision": "PENDING",
-   "holdout_read": false
+   "holdout_read": true,
+   "status": "ran 2026-12-26, evidence committed, decision pending",
+   "evidence": "results/v9_iter2.json",
+   "trials_run": 15,
+   "all_pass": false,
+   "holdout_read_note": "the iteration-2 metrics are full-sample too (evaluate() is imported from v9_iter1); the dev_window block is the separate dev-only screen",
+   "best_p5": {
+    "name": "H7:stop20_cash",
+    "p5": -0.0036
+   }
   }
  ],
  "next_hypotheses": [
   "H6 no-trade band 5/10/20% of NAV",
   "H7 name-level trailing stop X in {10,15,20}% x {refill, cash}",
   "H8 tail hedge: 10/25 put spread and 10% put at frac 0.25/0.50/1.00"
- ]
+ ],
+ "decision_iteration": 1,
+ "iteration_status": "evidence committed (results/v9_iter2.json), decision pending",
+ "errata_file": "results/v9_iter1_errata.json",
+ "dsr": {
+  "n_trials": 100,
+  "dsr": 0.9992,
+  "file": "results/v9_dsr.json"
+ }
 }
