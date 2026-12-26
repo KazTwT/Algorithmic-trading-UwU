@@ -1,6 +1,6 @@
 # V9 research decision — charter, ledger, iteration log
 
-**Status: ACTIVE — iterations 1–4 NO-GO (iteration 4: 11 trials, band axis closed permanently); iteration 5 pre-registered 2026-12-26 (gate-crossing rebalance trigger, correlation-aware selection, smoothed gate).**
+**Status: ACTIVE — iterations 1–5 NO-GO (iteration 5: 7 trials, every trial worse than the base); iteration 6 pre-registered 2026-12-26 (leverage cadence, equal-risk contribution weights, vol-target window).**
 V8 stays the sole production strategy and the frozen default. V9 is a paper candidate only.
 
 Machine-readable twin: `results/v9_research_decision.json`.
@@ -9,6 +9,7 @@ Iteration-1 evidence: `results/v9_iter1.json`, script `tools/loop/v9_iter1.py`; 
 Iteration-2 evidence: `results/v9_iter2.json`, script `tools/loop/v9_iter2.py`; deflated Sharpe: `results/v9_dsr.json`.
 Iteration-3 evidence: `results/v9_iter3.json`, script `tools/loop/v9_iter3.py`.
 Iteration-4 evidence: `results/v9_iter4.json`, script `tools/loop/v9_iter4.py`.
+Iteration-5 evidence: `results/v9_iter5.json`, script `tools/loop/v9_iter5.py`.
 
 ## 1. The binding bar (user directive — never lowered, never self-approved)
 
@@ -420,6 +421,80 @@ name is ≤ ρ; the keep-list (RANK_BUFFER 40) is unchanged. ρ ∈ {0.8, 0.9}.
 
 **Candidate set (7 trials, fixed):** H14 gate_down / gate_up / gate_both (3); H15
 corr80 / corr90 (2); H16 gate_ma5 / gate_ma10 (2).
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 5 — decision: NO-GO (7 trials, 60.6 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter5.json`, ledger 56 trials. Every trial fails the bootstrap gate
+and every trial is worse than the base on CAGR.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H14 | gate_down | 51.23 | 1.4467 | −25.85 | 88.6 | 404 | −15.11 | −0.0983 | ✗/✓/✗/✗ |
+| H14 | gate_up | 50.70 | 1.4133 | −26.47 | 88.6 | 412 | −20.73 | −0.1678 | ✗/✗/✗/✗ |
+| H14 | gate_both | 50.75 | 1.4274 | −28.62 | 88.5 | 430 | −21.81 | −0.1425 | ✗/✗/✗/✗ |
+| H15 | corr80 | 49.50 | 1.4159 | −25.85 | 88.5 | 359 | −12.88 | −0.2158 | ✗/✓/✗/✗ |
+| H15 | corr90 | 53.80 | 1.4859 | −25.85 | 88.3 | 371 | −11.67 | −0.0000 | ✗/✓/✗/✓ |
+| H16 | gate_ma5 | 48.58 | 1.3827 | −33.19 | 88.7 | 403 | −18.59 | −0.2724 | ✗/✗/✗/✗ |
+| H16 | gate_ma10 | 45.02 | 1.3059 | −33.32 | 89.2 | 434 | −27.05 | −0.3633 | ✗/✗/✗/✗ |
+
+**What the iteration found**
+
+- **H14 — forcing a rebalance on a gate crossing is a cost, not a signal.** All three
+  variants lose CAGR (51.23 / 50.70 / 50.75 vs 53.80) and two of three deepen the maxDD
+  (−26.47, −28.62). 35 down-crossings and 35 up-crossings in the sample; the forced
+  rebalances (482 / 476 / 506 vs 452) buy nothing. Gate-crossing trigger is closed.
+- **H15 — the correlation filter is a no-op at 0.9 and a drag at 0.8.** corr90 is
+  bit-identical to the base (no pair of picks ever exceeds 0.90 correlation), corr80
+  costs 4.3pp of CAGR (49.50 / 1.4159). Correlation-aware selection is closed.
+- **H16 — smoothing the gate is the worst change in the loop.** gate_ma5 48.58 / 1.3827
+  / −33.19, gate_ma10 45.02 / 1.3059 / −33.32. The raw 11-window vote is already the
+  right speed; a 5/10-day mean lags the de-risking and deepens the drawdown by 7pp.
+  Smoothed gate is closed.
+- **The loop has now closed every execution, selection and regime lever it has tried.**
+  Iterations 1–5: 56 trials, zero candidates clear the bootstrap gate. The only change
+  that ever cleared it is the mechanical idle-cash sweep (p5 +0.0105), which fails B1 at
+  bill+1.5% financing.
+
+**Decision: NO-GO (iteration 5) — no candidate clears the bar; not adopted.** The
+combination rule did not trigger (no single change cleared the bootstrap gate).
+Iteration 6 opens three axes that have never been run: the leverage cadence, equal-risk
+contribution weights, and the vol-target window.
+
+### Iteration 6 — pre-registered 2026-12-26
+
+Iteration 5 closed the last timing/selection/regime levers. Iteration 6 tests three
+axes that are not re-runs of anything closed:
+
+| id | axis | hypothesis |
+|---|---|---|
+| H17 | E5 execution — leverage cadence | re-targeting gross every session (or every 2nd session) while names change only on the 5-session grid keeps risk constant and applies the gate daily, beating the 5-session grid |
+| H18 | E3 weighting — equal risk contribution | weighting the picks by ERC on the 60-day covariance beats equal weight |
+| H19 | E2 risk — vol-target window | the vol target's 60-day window is untested (the parameter neighbourhood swept the vol-target *level*, not its window); a 20/40/120-day window beats 60 |
+
+**H17 semantics.** `force_rebal[j] = True` on every session (`lev_daily`) or on every
+2nd session (`lev_2`, `(j − i0) % 2 == 0`). On a grid session the base selection runs
+unchanged. On an off-grid session `select_names` returns the current holdings and
+`weight_fn` returns their current relative weights, so the engine re-targets only the
+gross (gate × vol target × caps) and leaves the names and their relative weights alone.
+A held name with a non-finite return in the vol window falls back to the base selection
+(the engine's `risk_window` raises on NaN). Turnover is reported per rebalance and per
+year (the daily cadence trades far more often, so the per-rebalance figure alone would
+flatter it).
+
+**H18 semantics.** `weight_fn` solves the ERC fixed point `w_i ∝ 1/(Σw)_i` on the
+60-day (`erc60`) or 120-day (`erc120`) covariance of the picks (500 multiplicative
+iterations, normalised each step); the engine then normalises and applies the gross.
+
+**H19 semantics.** `vol_look` ∈ {20, 40, 120} in the unchanged headline recipe
+(`HB.headline(vol_look=k)`); 60 is the base.
+
+**Candidate set (7 trials, fixed):** H17 lev_daily / lev_2 (2); H18 erc60 / erc120 (2);
+H19 vol20 / vol40 / vol120 (3).
 
 **Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the

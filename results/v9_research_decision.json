@@ -2,7 +2,7 @@
  "generated_utc": "2026-12-26",
  "status": "ACTIVE",
  "decision": "NO-GO",
- "iteration": 4,
+ "iteration": 5,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -1025,18 +1025,103 @@
     "H16": "regime_series = G.rolling(k).mean() (k = 5 / 10), no look-ahead (the mean at j uses data up to j)"
    },
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "status": "ran 2026-12-26, NO-GO recorded",
+   "evidence": "results/v9_iter5.json",
+   "trials_run": 7,
+   "results": {
+    "H14:gate_down": {
+     "cagr": 51.23,
+     "sharpe": 1.4467,
+     "maxdd": -25.85,
+     "p5": -0.0983
+    },
+    "H14:gate_up": {
+     "cagr": 50.7,
+     "sharpe": 1.4133,
+     "maxdd": -26.47,
+     "p5": -0.1678
+    },
+    "H14:gate_both": {
+     "cagr": 50.75,
+     "sharpe": 1.4274,
+     "maxdd": -28.62,
+     "p5": -0.1425
+    },
+    "H15:corr80": {
+     "cagr": 49.5,
+     "sharpe": 1.4159,
+     "maxdd": -25.85,
+     "p5": -0.2158
+    },
+    "H15:corr90": {
+     "cagr": 53.8,
+     "sharpe": 1.4859,
+     "maxdd": -25.85,
+     "p5": 0.0
+    },
+    "H16:gate_ma5": {
+     "cagr": 48.58,
+     "sharpe": 1.3827,
+     "maxdd": -33.19,
+     "p5": -0.2724
+    },
+    "H16:gate_ma10": {
+     "cagr": 45.02,
+     "sharpe": 1.3059,
+     "maxdd": -33.32,
+     "p5": -0.3633
+    }
+   },
+   "closed_axes": [
+    "gate-crossing rebalance trigger (H14)",
+    "correlation-aware selection (H15)",
+    "smoothed gate (H16)"
+   ],
+   "note": "every trial worse than the base on CAGR; corr90 is bit-identical to the base (no pair of picks ever exceeds 0.90 correlation)"
+  },
+  {
+   "iteration": 6,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H17 E5 execution - leverage cadence: re-target gross every session (or every 2nd session) while names change only on the 5-session grid",
+    "H18 E3 weighting - equal risk contribution: weight the picks by ERC on the 60-day / 120-day covariance instead of equal weight",
+    "H19 E2 risk - vol-target window: vol_look 20 / 40 / 120 instead of 60"
+   ],
+   "candidate_set": {
+    "H17": [
+     "lev_daily",
+     "lev_2"
+    ],
+    "H18": [
+     "erc60",
+     "erc120"
+    ],
+    "H19": [
+     "vol20",
+     "vol40",
+     "vol120"
+    ]
+   },
+   "trials_planned": 7,
+   "semantics": {
+    "H17": "force_rebal[j] = True every session (lev_daily) or every 2nd session (lev_2, (j - i0) % 2 == 0); on a grid session the base selection runs unchanged; on an off-grid session select_names returns the current holdings and weight_fn returns their current relative weights, so only the gross (gate x vol target x caps) is re-targeted; a held name with a non-finite return in the vol window falls back to the base selection",
+    "H18": "weight_fn solves the ERC fixed point w_i ~ 1/(Sigma w)_i on the 60-day (erc60) or 120-day (erc120) covariance of the picks, 500 multiplicative iterations, normalised each step",
+    "H19": "vol_look in {20, 40, 120} in the unchanged headline recipe; 60 is the base"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
    "decision": "PENDING",
    "status": "pre-registered, not yet run",
-   "evidence": "results/v9_iter5.json"
+   "evidence": "results/v9_iter6.json"
   }
  ],
  "next_hypotheses": [
-  "H14 gate-crossing rebalance trigger (down / up / both)",
-  "H15 correlation-aware selection rho 0.8 / 0.9",
-  "H16 smoothed gate 5d / 10d"
+  "H17 leverage cadence: daily / every-2nd-session gross re-target",
+  "H18 equal-risk-contribution weights (60d / 120d covariance)",
+  "H19 vol-target window 20 / 40 / 120"
  ],
- "decision_iteration": 4,
- "iteration_status": "iteration 4 NO-GO recorded 2026-12-26 (11 trials, band axis closed permanently); iteration 5 pre-registered 2026-12-26 (gate-crossing rebalance trigger, correlation-aware selection, smoothed gate)",
+ "decision_iteration": 5,
+ "iteration_status": "iteration 5 NO-GO recorded 2026-12-26 (7 trials, every trial worse than the base); iteration 6 pre-registered 2026-12-26 (leverage cadence, ERC weights, vol-target window)",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
   "n_trials": 106,
