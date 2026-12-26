@@ -1,5 +1,5 @@
 {
- "iteration": 6,
+ "iteration": 7,
  "trials": [
   {
    "iteration": 1,
@@ -512,6 +512,46 @@
    "sharpe": 1.4713,
    "cagr": 54.19,
    "maxdd": -25.85
+  },
+  {
+   "iteration": 7,
+   "source": "v9_iter7_H20",
+   "name": "k3.3",
+   "sharpe": 1.4821,
+   "cagr": 51.62,
+   "maxdd": -24.42
+  },
+  {
+   "iteration": 7,
+   "source": "v9_iter7_H20",
+   "name": "k3.5",
+   "sharpe": 1.4807,
+   "cagr": 54.9,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 7,
+   "source": "v9_iter7_H20",
+   "name": "k3.7",
+   "sharpe": 1.4794,
+   "cagr": 58.21,
+   "maxdd": -27.27
+  },
+  {
+   "iteration": 7,
+   "source": "v9_iter7_H21",
+   "name": "p0.5",
+   "sharpe": 1.4189,
+   "cagr": 53.96,
+   "maxdd": -26.98
+  },
+  {
+   "iteration": 7,
+   "source": "v9_iter7_H21",
+   "name": "p2.0",
+   "sharpe": 1.5197,
+   "cagr": 51.97,
+   "maxdd": -24.56
   }
  ]
 }
