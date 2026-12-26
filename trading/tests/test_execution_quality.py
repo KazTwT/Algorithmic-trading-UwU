@@ -279,12 +279,7 @@ class RouterAndOvernightExecutionTests(TestCase):
     def setUp(self):
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "broker"
-        self.settings.overnight_execution_mode = "guarded"
         self.settings.slippage_alert_cap_bps = 25
-        self.settings.overnight_entry_tolerance_pct = Decimal("0.50")
-        self.settings.overnight_exit_tolerance_pct = Decimal("2.00")
-        self.settings.overnight_max_spread_bps = 75
-        self.settings.overnight_exit_max_spread_bps = 300
         self.settings.save()
 
         self.portfolio = Portfolio.objects.create(
@@ -346,67 +341,3 @@ class RouterAndOvernightExecutionTests(TestCase):
         self.assertEqual(trade.decision_slippage_bps, Decimal("20.0000"))
         self.assertEqual(trade.slippage_source, SOURCE_DECISION)
 
-    def test_overnight_fill_is_measured_and_tagged(self):
-        from trading.services.overnight_execution import OvernightExecutionService
-
-        now = datetime(2026, 12, 7, 20, 5, tzinfo=ET)
-        plan = {
-            "ready": True,
-            "as_of": date(2026, 12, 7),
-            "regime": "CALM",
-            "allocations": {self.tqqq: 0, self.bil: 40},
-            "targets": [],
-            "equity": Decimal("100000.00"),
-        }
-        prices = {
-            "TQQQ": (date(2026, 12, 7), Decimal("50.00")),
-            "BIL": (date(2026, 12, 7), Decimal("100.00")),
-        }
-
-        def quote(ticker):
-            if ticker == "TQQQ":
-                bid, ask = "50.00", "50.10"
-            else:
-                bid, ask = "99.95", "100.05"
-            return {
-                "bid": bid,
-                "ask": ask,
-                "bid_size": 1000,
-                "ask_size": 1000,
-                "timestamp": (now - timedelta(seconds=3)).isoformat(),
-            }
-
-        venue = FakeVenue(slippage=Decimal("0.10"))
-        service = OvernightExecutionService(
-            self.portfolio,
-            settings=self.settings,
-            now=now,
-            quote_provider=quote,
-        )
-        with (
-            patch(
-                "trading.services.order_router._is_broker_connected",
-                return_value=True,
-            ),
-            patch(
-                "trading.services.order_router._get_broker_executor",
-                return_value=venue,
-            ),
-        ):
-            result = service.execute(plan, prices=prices)
-
-        self.assertTrue(result["success"], result)
-        self.assertEqual([call["action"] for call in venue.calls], ["SELL", "BUY"])
-        for leg in result["executed"]:
-            trade = Trade.objects.get(pk=leg["trade_id"])
-            self.assertTrue(trade.is_overnight)
-            self.assertEqual(trade.slippage_session, SESSION_OVERNIGHT)
-            self.assertIsNotNone(trade.slippage_bps)
-            self.assertEqual(trade.slippage_source, SOURCE_DECISION)
-
-        sell = Trade.objects.get(pk=result["executed"][0]["trade_id"])
-        self.assertEqual(sell.decision_reference_price, Decimal("50.0000"))
-        self.assertEqual(sell.submit_reference_price, Decimal("50.0000"))
-        # Sell limit 50.00, filled 49.90, decision close 50.00 -> 20 bps.
-        self.assertEqual(sell.decision_slippage_bps, Decimal("20.0000"))
-        self.assertGreater(sell.submit_slippage_bps, Decimal("0"))

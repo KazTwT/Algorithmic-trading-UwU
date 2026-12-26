@@ -470,7 +470,7 @@ html[data-theme="light"] .gtick span{color:var(--t2)}
 .trig .v.up{color:var(--pos)}
 
 /* the vol ladder: four chips, the live rung lit.  This replaced the 11-window
-   vote, which was a V8 concept — V10 has no per-window votes at all. */
+   vote of the retired V10.1 ladder. */
 .bands{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:20px;
   padding-top:18px;border-top:1px solid var(--line)}
 .band{padding:9px 6px;border:1px solid var(--line);border-radius:var(--r);

@@ -745,7 +745,7 @@ class MomentumCalculator:
 
             # A provider response can repeat a date (pagination/overlap).  A
             # duplicate insert aborts the whole backfill; keep the last value.
-            from trading.services.v10_history import provider_daily_bar_fields
+            from trading.services.bar_provenance import provider_daily_bar_fields
 
             by_date = {}
             for data_point in api_data:

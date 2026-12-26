@@ -6,7 +6,7 @@
     <section class="panel span12">
       <div class="card-body">
         <div class="card-title">The loop, once a day</div>
-        <p class="lede"><span class="e5-tech">{% if top %}{{ portfolio_name }} is holding <b>{{ top_qty }} {{ top_ticker }}</b> — about <b>{{ top_weight_text }}</b> of its equity.{% else %}{{ portfolio_name }} holds no positions.{% endif %} The model reads the market as <b>{{ regime_name }}</b>{% if gross_text %} and is running at <b>{{ gross_text }}</b> gross{% endif %}. It will look again at <b>{{ next_eval }}</b> and send any change as a market order when the next session opens.</span><span class="e5-simp">{% if top %}{{ portfolio_name }} owns <b>{{ top_qty }} shares of {{ top_ticker }}</b>, about <b>{{ top_weight_text }}</b> of its money.{% else %}{{ portfolio_name }} owns nothing right now.{% endif %} {% if is_v8 %}It counts how many of SPY's {{ v8.window_count }} averages the index is above — <b>{{ v8.agree }}</b> today — and holds the strongest names, scaled by that count.{% else %}It thinks the market is <b>{{ regime_name|lower }}</b>, so it holds the fund that matches.{% endif %} It checks again at <b>{{ next_eval }}</b> and buys at the market price the next morning if it changes its mind.</span></p>
+        <p class="lede"><span class="e5-tech">{% if top %}{{ portfolio_name }} is holding <b>{{ top_qty }} {{ top_ticker }}</b> — about <b>{{ top_weight_text }}</b> of its equity.{% else %}{{ portfolio_name }} holds no positions.{% endif %} The model reads the market as <b>{{ regime_name }}</b>{% if gross_text %} and is running at <b>{{ gross_text }}</b> gross{% endif %}. It will look again at <b>{{ next_eval }}</b> and send any change as a market order when the next session opens.</span><span class="e5-simp">{% if top %}{{ portfolio_name }} owns <b>{{ top_qty }} shares of {{ top_ticker }}</b>, about <b>{{ top_weight_text }}</b> of its money.{% else %}{{ portfolio_name }} owns nothing right now.{% endif %} It counts how many of SPY's {{ v8.window_count }} averages the index is above — <b>{{ v8.agree }}</b> today — and holds the strongest names, scaled by that count. It checks again at <b>{{ next_eval }}</b> and buys at the market price the next morning if it changes its mind.</span></p>
         <div class="flow">
           {% for step in flow %}
           <div class="flow-s">
@@ -18,7 +18,6 @@
           {% endfor %}
         </div>
         <div class="flow-notes">
-          {% if is_v8 %}
           <div>
             <div class="lbl">1 · Read</div>
             <p><span class="e5-tech">One snapshot per session, taken from the close: every name in the universe (<b>{{ v8.universe }}</b> today), SPY's <b>{{ v8.window_count }}</b> moving-average windows (<b>{{ v8.window_min|default_if_none:"—" }}</b>–<b>{{ v8.window_max|default_if_none:"—" }}</b> sessions), and the realised vol of the target book over <b>{{ v8.vol_look|default_if_none:"—" }}</b> sessions. Nothing intraday is read, so the model cannot react to noise.</span><span class="e5-simp">Once a day it looks at every share it follows, how many of SPY's long-run averages the index is above, and how jumpy the market has been. It never watches during the day.</span></p>
@@ -35,24 +34,6 @@
             <div class="lbl">4 · Fill</div>
             <p><span class="e5-tech">The decision is made from the completed session's close at <b>{{ next_eval }}</b>{% if v8.rebal %}, and only on the <b>{{ v8.rebal }}-session</b> rebalance grid — most days it does nothing{% endif %}. The order goes in as a <b>market order</b> when the next session opens: the daemon runs every <b>{{ fill_interval }} minutes</b> while the market is open, so the fill is the price at that moment, not the opening print. Nothing intraday is read, so the model never reacts to noise.</span><span class="e5-simp">It decides after the close{% if v8.rebal %}, and only every {{ v8.rebal }} sessions{% endif %}. When it does, it buys at the market price the next morning. The target is fixed by the close, so it cannot panic during the day.</span></p>
           </div>
-          {% else %}
-          <div>
-            <div class="lbl">1 · Read</div>
-            <p><span class="e5-tech">One snapshot per session, taken from the close: the QQQ price, its <b>50</b>- and <b>200</b>-session averages, and realised <b>20</b>-day volatility. Nothing intraday is read, so the model cannot react to noise.</span><span class="e5-simp">Once a day it looks at the price, two long-run averages and how jumpy the market has been. It never watches during the day.</span></p>
-          </div>
-          <div>
-            <div class="lbl">2 · Decide</div>
-            <p><span class="e5-tech">Three risk-off gates are checked first: 20-day vol at or above <b>{{ panic_edge|floatformat:2|default:"—" }}</b>, the 50-day below the 200-day, or <b>{{ confirm|default_if_none:"—" }}</b> consecutive closes below the 200-day. If none fire, the vol ladder picks the rung. Today: <b>{{ regime_name }}</b>.</span><span class="e5-simp">It asks three questions: has the market got wild, has the short average fallen under the long one, or has the price stayed below the long average for {{ confirm|default_if_none:"—" }} days? If any is yes it goes to cash. Otherwise it picks a rung. Today: <b>{{ regime_name|lower }}</b>.</span></p>
-          </div>
-          <div>
-            <div class="lbl">3 · Target</div>
-            <p><span class="e5-tech">The rung picks one fund at <b>100%</b> of equity — Calm holds <b>TQQQ</b>, Elevated holds <b>QLD</b>, Choppy holds <b>QQQ</b>, Risk off holds <b>BIL</b>. The fund's own leverage sets the exposure; there is no separate size multiplier. Today that is <b>{{ top_qty|default:"—" }} {{ top_ticker|default:"—" }}</b>.</span><span class="e5-simp">Each rung means one fund, all of the money. Calm is the 3× Nasdaq fund, a rough market is the 2× one, a falling market is the 1× one, and risk off is cash. Today it holds <b>{{ top_qty|default:"—" }} {{ top_ticker|default:"—" }}</b>.</span></p>
-          </div>
-          <div>
-            <div class="lbl">4 · Fill</div>
-            <p><span class="e5-tech">The decision is made from the completed session's close at <b>{{ next_eval }}</b>. The order goes in as a <b>market order</b> when the next session opens: the daemon runs every <b>{{ fill_interval }} minutes</b> while the market is open, so the fill is the price at that moment, not the opening print. Nothing intraday is read, so the model never reacts to noise.</span><span class="e5-simp">It decides after the close and buys at the market price when the market opens the next morning. The target is fixed by the close, so it cannot panic during the day.</span></p>
-          </div>
-          {% endif %}
         </div>
       </div>
     </section>
@@ -60,23 +41,14 @@
     <section class="panel regime span12">
       <div class="rg-head">
         <div class="lbl">Current state</div>
-        {% if is_v8 %}
         <span class="chip">{{ regime_name }}{% if v8.vote is not None %} · vote {{ v8.vote_text }}{% endif %}</span>
-        {% else %}
-        <span class="chip">{{ regime_name }}{% if vol20 is not None %} · vol {{ gauge_now }}{% endif %}</span>
-        {% endif %}
       </div>
 
       <div class="rg-now">
         <span class="name">{{ regime_name }}</span>
-        {% if is_v8 %}
         <span class="age">{% if v8.age_sessions %}<b>{{ v8.age_sessions }} session{{ v8.age_sessions|pluralize }}</b> · since {{ v8.age_since_text }}{% else %}no replay available{% endif %}</span>
-        {% else %}
-        <span class="age">{% if age_sessions %}<b>{{ age_sessions }} session{{ age_sessions|pluralize }}</b> · since {{ age_since_text }}{% else %}no replay available{% endif %}</span>
-        {% endif %}
       </div>
 
-      {% if is_v8 %}
       <div class="votes">
         {% for w in v8.windows %}<span class="vote{% if w.diff %} diff{% endif %}"><span class="vw">{{ w.window }}d</span><span class="vs">{{ w.state }}</span></span>{% endfor %}
       </div>
@@ -113,77 +85,18 @@
         {% for pick in v8.picks %}<span class="vote"><span class="vw">{{ pick.ticker }}</span><span class="vs">{{ pick.weight_text }}</span></span>{% endfor %}
       </div>
       {% endif %}
-      {% else %}
-      <div class="machine">
-        {% for node in nodes %}
-        <span class="node{% if node.on %} on{% endif %}"{% if node.on %} aria-current="true"{% endif %}><span class="pip"><i></i></span><span class="nm">{{ node.name }}</span><span class="tk2">{{ node.ticker }}</span></span>
-        {% endfor %}
-      </div>
-
-      <div class="gauge">
-        <div class="gauge-head">
-          <div class="now">{{ gauge_now }}<small>vol</small></div>
-          <div class="lim">step to Elevated at <b>{{ calm_edge|floatformat:2|default:"—" }}</b> · panic at <b>{{ panic_edge|floatformat:2|default:"—" }}</b></div>
-        </div>
-
-        <div class="gtrack">
-          {% if vol20 is not None %}<div class="gmark" style="left:{{ gauge_left }}">{{ gauge_now }}</div>{% endif %}
-          {% for w in zones %}<div class="z z{{ forloop.counter }}" style="width:{{ w }}"></div>{% endfor %}
-          {% for tick in ticks %}
-          <div class="gtick" style="left:{{ tick.left }}"><span>{{ tick.label }}</span></div>
-          {% endfor %}
-        </div>
-
-        <p class="gnote">
-          {% if vol20 is not None and calm_edge is not None %}
-            {% if regime_status == "RISK_OFF" %}
-              Realised 20-day vol is <b>{{ gauge_now }}</b>, but a risk-off gate is open — the book is on <b>Risk off</b> regardless of the vol rung.
-            {% elif vol20 <= calm_edge %}
-              Realised 20-day vol is <b>{{ gauge_now }}</b> — <b>{{ calm_edge|floatformat:3 }}</b> is the step to Elevated, so the book stays on the Calm rung.
-            {% elif high_edge is not None and vol20 <= high_edge %}
-              Realised 20-day vol is <b>{{ gauge_now }}</b> — above the <b>{{ calm_edge|floatformat:2 }}</b> Calm step, below the <b>{{ high_edge|floatformat:2 }}</b> Choppy step, so the book is on Elevated.
-            {% else %}
-              Realised 20-day vol is <b>{{ gauge_now }}</b> — above the <b>{{ high_edge|floatformat:2 }}</b> Choppy step, so the book is on Choppy.
-            {% endif %}
-            Crossing a step moves the target at the next open.
-          {% else %}
-            No replay available, so the gauge has nothing to plot.
-          {% endif %}
-        </p>
-
-        <div class="trig">
-          <div><div class="k">QQQ vs 200-day</div><div class="v{% if sma_distance is not None and sma_distance >= 0 %} up{% endif %}">{{ distance_text }}</div></div>
-          <div><div class="k">Closes below 200-day</div><div class="v">{{ below_text }}</div></div>
-          <div><div class="k">Panic vol trigger</div><div class="v">{{ panic_edge|floatformat:2|default:"—" }} vol</div></div>
-          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry_pct|floatformat:2|default:"—" }}%</div></div>
-        </div>
-      </div>
-
-      <div class="bands">
-        {% for band in bands %}
-        <div class="band{% if band.on %} on{% endif %}">
-          <span class="bw">{{ band.name }}</span><span class="br">{{ band.range }}</span>
-        </div>
-        {% endfor %}
-      </div>
-      {% endif %}
     </section>
 
     <section class="panel span12">
       <div class="card-body">
         <div class="card-head">
           <div>
-            <div class="card-title">{% if is_v8 %}Rebalance log{% else %}Transition log{% endif %}</div>
-            <div class="card-sub">{% if is_v8 %}Every rebalance in the engine's own replay, newest first{% else %}Every state change in the engine's own replay, newest first{% endif %}</div>
+            <div class="card-title">Rebalance log</div>
+            <div class="card-sub">Every rebalance in the engine's own replay, newest first</div>
           </div>
-          {% if is_v8 %}
           <span class="chip">{{ v8.rebalance_log|length }} of {{ v8.rebalances }} rebalance{{ v8.rebalances|pluralize }}</span>
-          {% else %}
-          <span class="chip">{{ transition_total }} transition{{ transition_total|pluralize }}</span>
-          {% endif %}
         </div>
         <div class="tbl-wrap" style="margin-top:14px">
-          {% if is_v8 %}
           <table class="tbl">
             <thead><tr>
               <th>Date</th><th class="num">Gross</th><th>Target book</th>
@@ -200,28 +113,6 @@
               {% endfor %}
             </tbody>
           </table>
-          {% else %}
-          <table class="tbl">
-            <thead><tr>
-              <th>Date</th><th>From</th><th>To</th><th class="num">Vol</th>
-              <th class="num">Held</th><th>Trigger</th>
-            </tr></thead>
-            <tbody>
-              {% for row in transitions %}
-              <tr>
-                <td>{{ row.date|date:"j M" }}</td>
-                <td>{% if row.from %}{{ row.from|title }}{% else %}—{% endif %}</td>
-                <td class="strong">{{ row.to|title }}</td>
-                <td class="num">{% if row.vol is not None %}{{ row.vol|floatformat:3 }}{% else %}—{% endif %}</td>
-                <td class="num">{% if row.held %}{{ row.held }} session{{ row.held|pluralize }}{% else %}—{% endif %}</td>
-                <td>{{ row.trigger }}</td>
-              </tr>
-              {% empty %}
-              <tr><td colspan="6">No replay available — the transition log needs stored price history.</td></tr>
-              {% endfor %}
-            </tbody>
-          </table>
-          {% endif %}
         </div>
       </div>
     </section>
@@ -359,7 +250,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">What it costs, honestly</div>
-            <div class="card-sub">The <b>V8 research book</b> at four friction levels — the headline is row A.{% if not is_v8 %} V10.1 is a single leveraged ETF, so its costs are the fund's expense ratio plus one spread, not this ladder.{% endif %}</div>
+            <div class="card-sub">The <b>V8 research book</b> at four friction levels — the headline is row A.</div>
           </div>
           <span class="chip">9 years · {{ replay_sessions }} sessions</span>
         </div>

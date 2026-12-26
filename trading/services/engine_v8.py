@@ -13,8 +13,8 @@ this module is only the bridge between that arithmetic and the database:
   only changes when a bar is added.
 * **Sizing** converts target weights into whole-share allocations against the
   portfolio's own equity.  V8 is a *leveraged* book (gross up to 3.50x), so
-  unlike V10.1 the notional can exceed equity; the cash cushion only reserves
-  room for the open gap on the long side.
+  unlike the retired V10.1 book the notional can exceed equity; the cash
+  cushion only reserves room for the open gap on the long side.
 * **Execution** is left to ``AutoTraderService.rebalance()``; ``plan()`` is
   side-effect free so the same numbers can be inspected before anything trades.
 
@@ -42,7 +42,7 @@ from django.db.models import Count, Max, Min, Q, Sum
 
 from trading.models import IndexMembership, PriceData, Stock
 from trading.services.market_calendar import expected_decision_session, is_trading_day
-from trading.services.overnight_policy import rth_close_problem
+from trading.services.bar_provenance import rth_close_problem
 from trading.services.strategy_v8 import (
     DEFAULT_V8_CONFIG,
     PRICE_ALIASES,

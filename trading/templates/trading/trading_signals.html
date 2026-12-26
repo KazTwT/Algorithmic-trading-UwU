@@ -593,13 +593,13 @@
         <div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <h1 class="h3 fw-bold mb-0 text-dark" style="letter-spacing: -0.03em;">Signals Desk</h1>
-                <span class="badge bg-light text-dark border font-mono">V10.1 Regime Ladder</span>
-                <span class="badge bg-light text-dark border font-mono">1 ETF at a time</span>
+                <span class="badge bg-light text-dark border font-mono">V8 Regime Vote</span>
+                <span class="badge bg-light text-dark border font-mono">Top 4 US equities</span>
                 <span class="badge bg-light text-dark border font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Order</span>
             </div>
             <div class="text-secondary small mt-1">
-                Strategy V10.1 rotation queue: the QQQ regime ladder, re-entry clearance and
-                volatility ladder decide the target; this desk queues orders for the current plan.
+                Strategy V8 rebalance queue: the 11-window SPY regime vote, volatility target and
+                beta caps decide the target book; this desk queues orders for the current plan.
             </div>
         </div>
 
@@ -712,20 +712,20 @@
         </div>
     </div>
 
-    <!-- V10.1 target card: the strategy rotates one ETF at a time, so a
+    <!-- V8 target card: the strategy holds the top 4 ranked US equities, so a
          multi-slot capacity meter would be misleading. -->
     <div class="apple-card">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
             <div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">
-                        <i class="bi bi-arrow-left-right text-dark me-1"></i>V10.1 Rotation Target
+                        <i class="bi bi-arrow-left-right text-dark me-1"></i>V8 Target Book
                     </h2>
                     <span class="pill-green-badge font-mono">{{ market_regime }}</span>
                     <span class="pill-gray-badge font-mono">{{ selected_portfolio.name|default:"Primary Portfolio" }}</span>
                 </div>
                 <div class="text-secondary small mt-1 font-mono" style="font-size: 11.5px;">
-                    QQQ session close &rarr; next open execution &bull; cash-only, no margin &bull; one leveraged ETF at a time
+                    Session close &rarr; next open execution &bull; top 4 US equities &bull; 3.50x gross ceiling
                 </div>
             </div>
             <div class="text-end font-mono small">
@@ -734,9 +734,9 @@
             </div>
         </div>
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 font-mono small">
-            <span><i class="bi bi-graph-up-arrow text-success me-1"></i>QQQ close: <strong>{% if market_regime_data.qqq_close is not None %}${{ market_regime_data.qqq_close|floatformat:2 }}{% else %}&mdash;{% endif %}</strong></span>
-            <span><i class="bi bi-sliders text-secondary me-1"></i>200-SMA: <strong>{% if market_regime_data.qqq_sma200 is not None %}${{ market_regime_data.qqq_sma200|floatformat:2 }}{% else %}&mdash;{% endif %}</strong></span>
-            <span><i class="bi bi-activity text-secondary me-1"></i>20-day vol: <strong>{% if market_regime_data.qqq_vol20_pct is not None %}{{ market_regime_data.qqq_vol20_pct|floatformat:2 }}%{% else %}&mdash;{% endif %}</strong></span>
+            <span><i class="bi bi-graph-up-arrow text-success me-1"></i>Regime vote: <strong>{% if market_regime_data.regime_vote is not None %}{% widthratio market_regime_data.regime_vote 1 100 %}%{% else %}&mdash;{% endif %}</strong></span>
+            <span><i class="bi bi-sliders text-secondary me-1"></i>Gross exposure: <strong>{% if market_regime_data.gross is not None %}{{ market_regime_data.gross|floatformat:2 }}x{% else %}&mdash;{% endif %}</strong></span>
+            <span><i class="bi bi-activity text-secondary me-1"></i>Realised vol: <strong>{% if market_regime_data.realised_vol is not None %}{{ market_regime_data.realised_vol|floatformat:3 }}{% else %}&mdash;{% endif %}</strong></span>
             <span><i class="bi bi-calendar-check text-secondary me-1"></i>Decision session: <strong>{{ market_regime_data.as_of|default:"pending" }}</strong></span>
         </div>
     </div>
@@ -802,7 +802,7 @@
                                 </span>
                             </div>
                             <div class="text-muted small mt-1 font-mono" style="font-size: 0.72rem;">
-                                {{ signal.reason|default:"V10.1 rotation signal" }}
+                                {{ signal.reason|default:"V8 rebalance signal" }}
                             </div>
                         </td>
 
@@ -813,7 +813,7 @@
                                     <div class="prog-fill" style="width: {% if signal.signal_type == 'SELL' %}100%{% else %}60%{% endif %}; {% if signal.signal_type == 'SELL' %}background: #ef4444;{% endif %}"></div>
                                 </div>
                                 <span class="font-mono text-secondary" style="font-size: 11px;">
-                                    {% if signal.signal_type == 'SELL' %}Risk exit{% else %}Rotation{% endif %}
+                                    {% if signal.signal_type == 'SELL' %}Risk exit{% else %}Rebalance{% endif %}
                                 </span>
                             </div>
                         </td>
@@ -888,8 +888,8 @@
                     <tr>
                         <td colspan="7" class="text-center py-5 text-secondary">
                             <i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i>
-                            <div class="fw-semibold text-dark">No queued V10.1 orders.</div>
-                            <div class="small text-secondary mt-1">Run the V10.1 cycle to compute the QQQ regime target and reconcile the book.</div>
+                            <div class="fw-semibold text-dark">No queued V8 orders.</div>
+                            <div class="small text-secondary mt-1">Run the V8 cycle to compute the target book and reconcile the portfolio.</div>
                             {% if last_cycle_log %}
                             <div class="small text-secondary mt-2">
                                 <i class="bi bi-info-circle me-1"></i>
@@ -899,7 +899,7 @@
                             {% endif %}
                             <button class="btn-exec-rebalance mt-3" onclick="generateSignals()">
                                 <i class="bi bi-arrow-clockwise"></i>
-                                <span>Run V10.1 Cycle</span>
+                                <span>Run V8 Cycle</span>
                             </button>
                         </td>
                     </tr>
@@ -917,7 +917,7 @@
             <div class="modal-header border-bottom py-3 px-4">
                 <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
                     <i class="bi bi-lightning-charge-fill text-success"></i>
-                    Confirm Pending V10.1 Orders
+                    Confirm Pending V8 Orders
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -934,7 +934,7 @@
                 </div>
 
                 <p class="small text-secondary mb-3">
-                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in priority order (V10.1 target allocation).
+                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in priority order (V8 target allocation).
                 </p>
 
                 <div class="small text-muted mb-0">
@@ -1225,7 +1225,7 @@
                 showToast(data.message, true);
                 const tbody = document.querySelector('#signalsTable tbody');
                 if (tbody) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-secondary"><i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i><div>No queued V10.1 orders.</div><button class="btn-exec-rebalance mt-2" onclick="generateSignals()">Run V10.1 Cycle</button></td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-secondary"><i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i><div>No queued V8 orders.</div><button class="btn-exec-rebalance mt-2" onclick="generateSignals()">Run V8 Cycle</button></td></tr>`;
                 }
                 setTimeout(() => window.location.reload(), 600);
             } else {

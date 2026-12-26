@@ -1,11 +1,11 @@
 # Execution quality: realized slippage
 
-V10.1 decides at the completed regular-session (RTH) close and executes at the
-next open. The strategy, the 23/5 policy defaults, the SMA200 + 1.25 % buffer,
-the 20-day volatility ladder, and the 99.7 % cash sizing are unchanged. This
-document covers the measurement added around that unchanged path: what
-slippage means, where the prices are recorded, how to query the realized cost,
-and what still cannot be measured.
+V8 decides at the completed regular-session (RTH) close and executes at the
+next open. The strategy, the 60-session t-stat signal, the 11-window SPY regime
+vote, the 0.99 vol target, the four beta caps and the 3.50x gross ceiling are
+unchanged. This document covers the measurement added around that unchanged
+path: what slippage means, where the prices are recorded, how to query the
+realized cost, and what still cannot be measured.
 
 ## Definition
 
@@ -13,7 +13,7 @@ For every filled trade three prices are recorded:
 
 | Price | Meaning |
 | --- | --- |
-| `decision_reference_price` | The price the signal decided against. For V10.1 this is the verified RTH close used for sizing and the target allocation. A caller may instead record the submit-time quote and must label it in `decision_reference_source`. |
+| `decision_reference_price` | The price the signal decided against. For V8 this is the verified RTH close used for sizing and the target book. A caller may instead record the submit-time quote and must label it in `decision_reference_source`. |
 | `submit_reference_price` | The limit price sent to the broker. For a market order this is the market reference the router handed to the executor. |
 | `filled_price` | The broker's actual average fill for the trade. |
 
@@ -48,7 +48,7 @@ previous fill, or a default. A genuinely measured 0 bps remains a real 0.
 
 ### Regular session (RTH close -> next open)
 
-1. `trading/services/engine_v10.py::V10Engine.plan()` sizes the target against
+1. `trading/services/engine_v8.py::V8Engine.plan()` sizes the target against
    the verified RTH closes from `latest_quotes()` and exposes each target price
    in `plan["targets"]`.
 2. `trading/services/autotrader.py` builds `decision_references`
@@ -68,15 +68,11 @@ the same canonical close it prices the order from (`latest_close_price`) and
 still labels the source `rth_close`. If that close is missing, the row stays
 unknown.
 
-### Guarded 23/5 overnight window
+### Guarded 23/5 overnight window (retired)
 
-`trading/services/overnight_execution.py` already receives the plan's verified
-`prices` mapping (`ticker -> (session, RTH close)`). When it submits a night
-leg it passes that close to `route_order` as `decision_reference_price` and
-records the gated limit price as the submit reference. The fill then comes from
-the broker's night-session reconciliation. `is_overnight=True` causes the
-session to be stored as `overnight`, so overnight fills appear in their own
-report bucket instead of being mixed with the 09:30 book.
+The 23/5 overnight execution policy was retired with Strategy V10.1 on
+2026-12-25. V8 trades regular-session market orders only; the historical design
+notes are in [23-5-overnight.md](23-5-overnight.md).
 
 ### Persistence hook
 
@@ -84,9 +80,8 @@ report bucket instead of being mixed with the 09:30 book.
 trade reaches `FILLED` or `PARTIALLY_FILLED`, or a broker slice fill is
 appended, `trading/services/execution_quality.py::recompute_trade_quality()`
 computes and persists the measures. This is the guarantee that every fill path
-— paper ledger, broker sync, pending-order evaluator, and overnight
-reconciliation — gets a quality record. The hook uses a queryset update, so it
-cannot recurse.
+— paper ledger, broker sync and the pending-order evaluator — gets a quality
+record. The hook uses a queryset update, so it cannot recurse.
 
 For partial fills the actual average is the broker-reported `filled_price`;
 when a broker only reports slices, the quantity-weighted average of the
@@ -192,7 +187,7 @@ later reconciliation either makes the fill measurable or leaves the
 `unknown` marker in place.
 
 The cap is an observability threshold only. It does not block, resize, or
-cancel an order, and it does not change any V10.1 or 23/5 default.
+cancel an order, and it does not change any V8 default.
 
 ## Tests
 
@@ -203,7 +198,7 @@ rows — no broker network call and no live order. It covers:
 * a sell filling below its decision reference (positive cost),
 * a missing reference (stored `unknown`, `NULL`, not 0),
 * partial fills using the quantity-weighted actual average,
-* an end-to-end overnight fill measured against the night plan's RTH close,
+* an end-to-end fill measured against the plan's RTH close,
 * the RTH router recording the decision close and submit reference,
 * cap-breach alerting and a configurable cap,
 * the aggregate report's mean/median/p95, unknown count, ticker and session
@@ -224,7 +219,7 @@ rows — no broker network call and no live order. It covers:
   backfill is intentionally not attempted because the original submit and fill
   references were never stored.
 * Manual orders, bracket children, and stop/trailing orders do not have a
-  V10.1 decision close. They are measured against the submit reference when the
+  V8 decision close. They are measured against the submit reference when the
   router recorded one, otherwise they remain unknown.
 * The report is per trade, not per share-weighted portfolio cost. A very small
   fill and a very large fill carry the same weight in the mean/median.

@@ -1,7 +1,7 @@
 """Regression tests for the V10.1 runtime guards and cash-only policy."""
 
 import uuid
-from datetime import date, datetime, timedelta, timezone as dt_timezone
+from datetime import date, datetime, timezone as dt_timezone
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,11 +26,6 @@ from trading.services.process_lock import (
 from trading.services.snaptrade_client import (
     TradingExecutor,
     _best_buying_power,
-)
-from trading.services.v10_history import (
-    ensure_v10_history,
-    history_is_stale,
-    refresh_v10_history_if_stale,
 )
 
 ET = dt_timezone.utc  # explicit UTC inputs below avoid local-time ambiguity
@@ -642,101 +637,6 @@ class SymbolOrderLockLeakTests(TestCase):
                 leaked.release()
 
 
-class V10HistoryTargetBackfillTests(TestCase):
-    def test_missing_target_etf_is_reported_and_fetched(self):
-        from trading.models import PriceData
-
-        expected = date(2024, 1, 3)
-        bar = (expected, 100.0, 101.0, 99.0, 100.0, 1000, 100.0)
-        for ticker in ("QQQ", "QLD", "BIL"):
-            stock, _ = Stock.objects.get_or_create(ticker=ticker)
-            PriceData.objects.create(
-                stock=stock,
-                date=expected,
-                open_price=Decimal("100.00"),
-                high=Decimal("101.00"),
-                low=Decimal("99.00"),
-                close=Decimal("100.00"),
-                adjusted_close=Decimal("100.00"),
-                volume=1000,
-            )
-
-        with patch(
-            "trading.services.v10_history.expected_decision_session",
-            return_value=expected,
-        ):
-            self.assertTrue(history_is_stale())
-            fetched = []
-
-            def fetcher(ticker, start, end):
-                fetched.append(ticker)
-                return [bar]
-
-            result = ensure_v10_history(
-                min_rows=1,
-                end=date(2024, 1, 10),
-                fetcher=fetcher,
-            )
-
-        self.assertEqual(result["missing"], ["TQQQ"])
-        self.assertEqual(fetched, ["TQQQ"])
-        self.assertEqual(result["fetched"], {"TQQQ": 1})
-
-    def test_refresh_path_backfills_a_missing_non_qqq_target(self):
-        from trading.models import PriceData
-        from trading.services import v10_history
-
-        expected = date(2024, 1, 3)
-        days = []
-        cursor = expected
-        while len(days) < 210:
-            if cursor.weekday() < 5:
-                days.append(cursor)
-            cursor -= timedelta(days=1)
-        days = sorted(days)
-
-        for ticker in ("QQQ", "QLD", "BIL"):
-            stock, _ = Stock.objects.get_or_create(ticker=ticker)
-            PriceData.objects.bulk_create(
-                [
-                    PriceData(
-                        stock=stock,
-                        date=day,
-                        open_price=Decimal("100.00"),
-                        high=Decimal("101.00"),
-                        low=Decimal("99.00"),
-                        close=Decimal("100.00"),
-                        adjusted_close=Decimal("100.00"),
-                        volume=1000,
-                    )
-                    for day in days
-                ]
-            )
-
-        bars = [
-            (day, 100.0, 101.0, 99.0, 100.0, 1000, 100.0) for day in days
-        ]
-        old_attempt = v10_history._LAST_REFRESH_ATTEMPT
-        try:
-            v10_history._LAST_REFRESH_ATTEMPT = 0.0
-            with patch(
-                "trading.services.v10_history.expected_decision_session",
-                return_value=expected,
-            ):
-                result = refresh_v10_history_if_stale(
-                    fetcher=lambda ticker, start, end: bars,
-                    cooldown_seconds=0,
-                )
-        finally:
-            v10_history._LAST_REFRESH_ATTEMPT = old_attempt
-
-        self.assertTrue(result["attempted"])
-        self.assertEqual(result["missing"], ["TQQQ"])
-        self.assertTrue(
-            PriceData.objects.filter(stock__ticker="TQQQ").exists()
-        )
-
-
 class BrokerSyncCashOnlyTests(TestCase):
     class _AccountInfo:
         def get_all_account_positions(self, **kwargs):
@@ -812,10 +712,16 @@ class NoInventedExecutionPriceTests(TestCase):
     def test_signal_trade_refuses_missing_quote(self):
         from django.urls import reverse
 
-        response = self.client.post(
-            reverse("trading:execute_signal_trade", args=[self.signal.id]),
-            {"portfolio_id": self.portfolio.id},
-        )
+        # QQQ has no price rows here, so the V8 cross-section gate would reject
+        # it before the price gate.  Declare it in the cross-section so the
+        # missing-quote guard is the one under test.
+        with patch(
+            "trading.services.v8_panel.universe_tickers", return_value={"QQQ"}
+        ):
+            response = self.client.post(
+                reverse("trading:execute_signal_trade", args=[self.signal.id]),
+                {"portfolio_id": self.portfolio.id},
+            )
         self.assertEqual(response.status_code, 400)
         self.assertIn("No usable market price", response.json()["error"])
         self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
@@ -824,14 +730,19 @@ class NoInventedExecutionPriceTests(TestCase):
         from trading.services.risk_manager import get_risk_manager
         from trading.views import _execute_portfolio_buys_batch
 
-        executed, failed, _total, message = _execute_portfolio_buys_batch(
-            self.portfolio,
-            user_secret="",
-            use_broker=False,
-            trading_executor=None,
-            risk_mgr=get_risk_manager(),
-            sys_settings=SystemSettings.get_settings(),
-        )
+        # Same as above: the batch purges signals outside the V8 cross-section
+        # before it prices anything, so keep QQQ in the cross-section.
+        with patch(
+            "trading.services.v8_panel.universe_tickers", return_value={"QQQ"}
+        ):
+            executed, failed, _total, message = _execute_portfolio_buys_batch(
+                self.portfolio,
+                user_secret="",
+                use_broker=False,
+                trading_executor=None,
+                risk_mgr=get_risk_manager(),
+                sys_settings=SystemSettings.get_settings(),
+            )
         self.assertEqual(executed, [])
         self.assertTrue(any("No usable market price" in item["error"] for item in failed), failed)
         self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
@@ -1010,22 +921,26 @@ class TestRuntimeIsolationTests(TestCase):
             is_active=True,
         )
         stock = Stock.objects.create(ticker="BIL", name="BIL")
-        Trade.objects.create(
-            portfolio=portfolio,
-            stock=stock,
-            trade_type="BUY",
-            quantity=1,
-            status="FILLED",
-            is_settled=True,
-        )
-        # A filled trade also exercises the second, data/ audit writer.
-        Trade.record_filled_trade(
-            portfolio=portfolio,
-            stock=stock,
-            trade_type="BUY",
-            quantity=1,
-            price=Decimal("91.67"),
-        )
+        # The audit hook defers its write to transaction.on_commit, which never
+        # fires inside a TestCase's rolled-back atomic block.  Run the callbacks
+        # so the isolated audit file is actually created.
+        with self.captureOnCommitCallbacks(execute=True):
+            Trade.objects.create(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                quantity=1,
+                status="FILLED",
+                is_settled=True,
+            )
+            # A filled trade also exercises the second, data/ audit writer.
+            Trade.record_filled_trade(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                quantity=1,
+                price=Decimal("91.67"),
+            )
 
         after = production_log.stat().st_size if production_log.exists() else 0
         after_data = production_data_log.stat().st_size if production_data_log.exists() else 0

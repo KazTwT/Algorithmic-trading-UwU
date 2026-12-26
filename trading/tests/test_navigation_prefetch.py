@@ -18,7 +18,7 @@ class NavigationPrefetchTests(TestCase):
         self.assertIn('type="speculationrules"', html)
         self.assertIn('"prefetch"', html)
         self.assertIn("a[data-prefetch='true']", html)
-        self.assertGreaterEqual(html.count('data-prefetch="true"'), 7)
+        self.assertGreaterEqual(html.count('data-prefetch="true"'), 5)
 
         # Fallback for browsers without Speculation Rules: hover/focus/touch
         # appends a <link rel="prefetch"> for the same destinations.
@@ -33,7 +33,7 @@ class NavigationPrefetchTests(TestCase):
         html = response.content.decode("utf-8")
 
         anchors = re.findall(r"<a\b[^>]*data-prefetch=\"true\"[^>]*>", html)
-        self.assertGreaterEqual(len(anchors), 7)
+        self.assertGreaterEqual(len(anchors), 5)
         for anchor in anchors:
             match = re.search(r"\bhref=\"([^\"]+)\"", anchor)
             self.assertIsNotNone(match, anchor)

@@ -49,7 +49,7 @@ def _book(name: str = "Book A") -> Portfolio:
 class UniverseActionTests(TestCase):
     def setUp(self):
         self.plain = _stock("AAA")
-        self.locked = _stock("TQQQ")
+        self.locked = _stock("SPY")
         self.html = self.client.get(reverse("ui:universe")).content.decode("utf-8")
 
     def test_add_form_posts_to_the_add_endpoint(self):
@@ -71,8 +71,8 @@ class UniverseActionTests(TestCase):
             self.html,
         )
 
-    def test_v10_asset_rows_are_locked_not_removable(self):
-        row = self.html.split(">TQQQ<", 1)[1].split("</tr>", 1)[0]
+    def test_reference_asset_rows_are_locked_not_removable(self):
+        row = self.html.split(">SPY<", 1)[1].split("</tr>", 1)[0]
         self.assertIn("Locked", row)
         self.assertNotIn("delete", row.lower())
 
@@ -83,7 +83,7 @@ class UniverseActionTests(TestCase):
             re.S,
         )
         self.assertIsNotNone(match)
-        self.assertEqual(sorted(json.loads(match.group(1))), ["AAA", "TQQQ"])
+        self.assertEqual(sorted(json.loads(match.group(1))), ["AAA", "SPY"])
 
 
 class SignalsActionTests(TestCase):

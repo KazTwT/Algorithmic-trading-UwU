@@ -142,15 +142,6 @@
                     <span class="sidebar-label">Universe</span>
                 </a>
 
-                <!-- How It Works -->
-                <a href="{% url 'trading:how_it_works' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}page{% else %}false{% endif %}" title="How It Works & Quantitative Guide">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-                    </svg>
-                    <span class="sidebar-label">How It Works</span>
-                </a>
-
                 <!-- Settings -->
                 <a href="{% url 'trading:settings' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'settings' %}page{% else %}false{% endif %}" title="Settings & Engine Automation">
                     <svg class="icon-svg" viewBox="0 0 24 24">
@@ -158,15 +149,6 @@
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                     </svg>
                     <span class="sidebar-label">Settings</span>
-                </a>
-
-                <!-- Dev Simulator -->
-                <a href="{% url 'trading:simulator' %}" data-prefetch="true" class="nav-item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}page{% else %}false{% endif %}" title="Historical Simulator [DEV]">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <polyline points="12 6 12 12 16 14"></polyline>
-                    </svg>
-                    <span class="sidebar-label">Simulator</span>
                 </a>
             </nav>
 
@@ -219,10 +201,10 @@
 
                     {% if system_settings.auto_trading_enabled %}
                     <span class="status-divider d-none d-md-inline">|</span>
-                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11px; color: var(--brand-green-text); font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V10.1: Active.">
+                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11px; color: var(--brand-green-text); font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V8: Active.">
                         <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
                         <span id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk:{% else %}Auto-Trade:{% endif %}</span> <span id="topAutoCountdown" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">--:--</span>
-                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V10.1 Cycle" aria-label="Run Strategy V10.1 cycle" style="line-height: 1;">
+                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V8 Cycle" aria-label="Run Strategy V8 cycle" style="line-height: 1;">
                             <i class="bi bi-play-circle-fill" aria-hidden="true" style="font-size: 12px;"></i>
                         </button>
                     </span>

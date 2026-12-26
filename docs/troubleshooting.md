@@ -56,18 +56,20 @@ logs `stale lock reclaimed`. Do **not** delete the lock file while a pulsing
 daemon is alive: removing a locked file can let two POSIX processes lock
 different inodes.
 
-## `CYCLE_RUN ERROR` / stale V10 history
+## `CYCLE_RUN ERROR` / stale V8 panel
 
 Typical messages: `stale data`, `missing trading session`, `unadjusted close`,
 or `NO_MARKET_PRICE`.
 
 ```bash
-python manage.py seed_v10_history --gap-check
-python manage.py shell -c "from trading.services.v10_history import history_diagnostics, refresh_v10_history_if_stale; print(history_diagnostics()); print(refresh_v10_history_if_stale())"
+python manage.py refresh_v8_panel --dry-run
+python manage.py refresh_v8_panel
 ```
 
-The cycle refuses to trade on incomplete or stale QQQ/TQQQ/QLD/BIL history by
-design. Repair the missing sessions; do not lower the freshness gate.
+The cycle refuses to trade on an incomplete or stale V8 panel by design: the
+decision session must be the previous completed NYSE session and every bar
+must be a proven RTH close. Repair the missing sessions; do not lower the
+freshness gate.
 
 ## Kill switch engaged
 
@@ -101,17 +103,12 @@ curl -X POST http://127.0.0.1:8000/portfolio/<id>/sync/
 If the broker endpoint is down, wait for it; paper/ledger values are not a
 substitute for live broker confirmation.
 
-## Overnight orders are refused
+## Overnight orders
 
-The 20:00-20:30 ET book is limit-only and requires a fresh two-sided quote plus
-a verified prior RTH close. Common codes: `NO_QUOTE`, `WIDE_SPREAD`,
-`STALE_OVERNIGHT_QUOTE`, `STALE_VERIFIED_CLOSE`. Check
-`ALPACA_OVERNIGHT_QUOTE_FEED` (`overnight` free, `boats` paid) and the broker
-quote feed. If a sell leg cannot be placed, the funded buy is skipped by design.
-
-At 20:30 ET the cutoff cancels remaining night orders. A `CYCLE_RUN ERROR`
-naming an order that could not be cancelled means it may still be working:
-cancel it at the broker and verify the position before the next session.
+The 23/5 overnight execution policy was retired with Strategy V10.1 on
+2026-12-25. V8 trades regular-session market orders only; a night-session
+order is not part of the live book. The historical design notes are in
+[23-5-overnight.md](23-5-overnight.md).
 
 ## Audit trail is invalid or lock-degraded
 
@@ -167,6 +164,6 @@ brokerage must be reconnected.
 ## Escalation
 
 1. Preserve `logs/`, `data/`, and the audit sidecars; do not delete evidence.
-2. Record the exact health payload, the failing `CYCLE_RUN`/overnight message,
-   and the broker order ID.
+2. Record the exact health payload, the failing `CYCLE_RUN` message, and the
+   broker order ID.
 3. Keep the kill switch engaged until the book and broker agree.

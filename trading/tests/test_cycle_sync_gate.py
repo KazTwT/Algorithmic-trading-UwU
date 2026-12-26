@@ -62,7 +62,7 @@ class BrokerSyncGateTests(TestCase):
                 "trading.services.risk_manager.get_risk_manager",
                 return_value=risk,
             ),
-            patch("trading.services.engine_v10.V10Engine.plan") as plan,
+            patch("trading.services.engine_v8.V8Engine.plan") as plan,
         ):
             result = service.run_cycle(force=True)
 
@@ -102,7 +102,7 @@ class BrokerSyncGateTests(TestCase):
                 "trading.services.risk_manager.get_risk_manager",
                 return_value=risk,
             ),
-            patch("trading.services.engine_v10.V10Engine.plan") as plan,
+            patch("trading.services.engine_v8.V8Engine.plan") as plan,
         ):
             result = service.run_cycle(force=True)
 
@@ -140,7 +140,7 @@ class BrokerSyncGateTests(TestCase):
                 "trading.services.risk_manager.get_risk_manager",
                 return_value=risk,
             ),
-            patch("trading.services.engine_v10.V10Engine.plan") as plan,
+            patch("trading.services.engine_v8.V8Engine.plan") as plan,
         ):
             result = service.run_cycle(force=True)
 

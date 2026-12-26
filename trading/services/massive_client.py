@@ -157,7 +157,7 @@ class MassiveAPIClient:
             volumes = quotes.get("volume", [])
             # The chart API returns split/dividend-adjusted closes alongside
             # the raw OHLC arrays.  Persisting the raw close as adjusted (the
-            # old fallback) makes a split look like a real crash to the V10
+            # old fallback) makes a split look like a real crash to the
             # adjustment reader.
             adjcloses = (indicators.get("adjclose") or [{}])[0].get("adjclose") or []
 
@@ -191,8 +191,8 @@ class MassiveAPIClient:
                     and adjcloses[i] > 0
                 )
                 # Never substitute the raw close for a missing adjusted close.
-                # That marks the row as adjusted and hides a split from the V10
-                # reader; leaving it NULL lets missing_adjusted force a re-fetch.
+                # That marks the row as adjusted and hides a split from the
+                # adjustment reader; leaving it NULL lets missing_adjusted force a re-fetch.
                 adj = float(adjcloses[i]) if has_adjusted else None
 
                 bars.append({
@@ -208,9 +208,9 @@ class MassiveAPIClient:
                 })
 
             # Never hand today's unfinished bar to a writer: persisting it as a
-            # close makes the V10 host believe the completed session moved to a
+            # close makes the engine believe the completed session moved to a
             # date that has not closed yet.
-            from trading.services.v10_history import completed_sessions_only
+            from trading.services.bar_provenance import completed_sessions_only
 
             bars = completed_sessions_only(bars)
             logger.info(f"[FastDataHydration] Successfully fetched {len(bars)} historical bars for {clean_ticker} from Yahoo Finance.")
@@ -365,9 +365,9 @@ class MassiveAPIClient:
             aggs = self._fetch_from_yahoo_finance(ticker, start_date, end_date)
 
         # Daily closes are only usable after that session has closed.  Apply the
-        # same completeness rule to every provider, not just the V10 seeder.
+        # same completeness rule to every provider, not just the history seeder.
         if aggs and timespan == "day" and multiplier == 1:
-            from trading.services.v10_history import completed_sessions_only
+            from trading.services.bar_provenance import completed_sessions_only
 
             aggs = completed_sessions_only(aggs)
 

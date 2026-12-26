@@ -14,13 +14,12 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Count
 
 from trading.models import Stock
-from trading.services.engine_v10 import ASSET_TICKERS
 
 SYMBOL_PATTERN = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
 
 
 class Command(BaseCommand):
-    help = "Audit stock-universe size, retired rows, history, symbols, and V10 basket."
+    help = "Audit stock-universe size, retired rows, history, and symbols."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -129,32 +128,6 @@ class Command(BaseCommand):
             "retired_or_inactive",
             "none" if not inactive else f"{len(inactive)}: {', '.join(inactive[:25])}",
         )
-
-        v10_rows = dict(
-            Stock.objects.filter(ticker__in=ASSET_TICKERS).values_list(
-                "ticker", "is_active"
-            )
-        )
-        missing = [ticker for ticker in ASSET_TICKERS if ticker not in v10_rows]
-        inactive_v10 = [
-            ticker
-            for ticker in ASSET_TICKERS
-            if ticker in v10_rows and not v10_rows[ticker]
-        ]
-        if missing:
-            report(
-                "FAIL",
-                "v10_basket",
-                "missing " + ", ".join(missing),
-            )
-        elif inactive_v10:
-            report(
-                "WARN",
-                "v10_basket",
-                "present but inactive: " + ", ".join(inactive_v10),
-            )
-        else:
-            report("OK", "v10_basket", "all four ETFs present and active")
 
         if options["fail_on_issues"] and issues:
             raise CommandError("universe audit issues: " + " | ".join(issues))

@@ -1,4 +1,4 @@
-"""#233/#237: read-only diagnostics for the calendar and V10 readiness."""
+"""#233/#237: read-only diagnostics for the calendar and system health."""
 
 import json
 from io import StringIO
@@ -63,14 +63,7 @@ class DiagnosticCommandTests(TestCase):
         with self.assertRaises(CommandError):
             call_command("market_calendar", "--date", "not-a-date", stdout=StringIO())
 
-    def test_v10_readiness_reports_expected_session_window_and_tickers(self):
-        out = StringIO()
-        call_command("v10_readiness", "--json", stdout=out)
-        report = json.loads(out.getvalue())
-
-        self.assertIn("expected_decision_session", report)
-        self.assertIn("start", report["fetch_window"])
-        self.assertIn("end", report["fetch_window"])
-        self.assertEqual(
-            set(report["tickers"]), {"QQQ", "TQQQ", "QLD", "BIL"}
-        )
+    def test_retired_v10_readiness_command_is_gone(self):
+        # V10.1 was retired on 2026-12-25; the command must not come back.
+        with self.assertRaises(CommandError):
+            call_command("v10_readiness", "--json", stdout=StringIO())

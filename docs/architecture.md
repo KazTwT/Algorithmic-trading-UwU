@@ -1,21 +1,20 @@
-# Architecture: Strategy V8 and V10.1
+# Architecture: Strategy V8
 
 This document maps the running system. The live book is Strategy V8
-(`SystemSettings.strategy='v8'`, portfolio 4, broker mode); V10.1 remains
-selectable. Sections 3 and 4 describe the V10.1 engine in detail — the V8
-equivalent lives in `trading/services/strategy_v8.py` and `engine_v8.py`, with
-the audit in [v8_backtest_audit.md](v8_backtest_audit.md) and the kill criteria
-in [v8_kill_criteria.md](v8_kill_criteria.md). For the locked V10.1 strategy
-evidence, see [strategy_v10_scorecard.md](strategy_v10_scorecard.md). For
-operating policy and known risks, see [PROJECT.md](../PROJECT.md) and the GitHub
-issue tracker.
+(`SystemSettings.strategy='v8'`, portfolio 4, broker mode). Strategy V10.1
+(leveraged-ETF rotation) was retired on 2026-12-25 — see
+[v10_retirement.md](v10_retirement.md); the lineage is V8 → V9 (candidate,
+paper only). The V8 audit is [v8_backtest_audit.md](v8_backtest_audit.md) and
+the written kill criteria are [v8_kill_criteria.md](v8_kill_criteria.md). For
+operating policy and known risks, see [PROJECT.md](../PROJECT.md) and the
+GitHub issue tracker.
 
 ## 1. High-level view
 
 ```text
 +---------------------+        +-----------------------------+
 | Browser dashboard   |  HTTP  | Django views / templates    |
-| Bootstrap + Chart.js| -----> | trading/views.py            |
+| v12 UI (SVG charts) | -----> | trading/ui_views.py         |
 +---------------------+        +--------------+--------------+
                                               |
                                               v
@@ -34,15 +33,16 @@ issue tracker.
                         |                                           |
                         v                                           v
               +-------------------+                     +-------------------+
-              | V10Engine         |                     | OrderRouter       |
+              | V8Engine          |                     | OrderRouter       |
               | replay + sizing   |                     | netting + orders  |
               +---------+---------+                     +---------+---------+
                         |                                           |
                         v                                           v
               +-------------------+                     +-------------------+
               | trading_pricedata |                     | Paper ledger or   |
-              | QQQ/TQQQ/QLD/BIL  |                     | Alpaca / SnapTrade|
-              +-------------------+                     +-------------------+
+              | equity panel +    |                     | Alpaca / SnapTrade|
+              | SPY/QQQ/HYG/IWM   |                     +-------------------+
+              +-------------------+
 ```
 
 The web process and the daemon are separate processes. They share the database
@@ -55,7 +55,9 @@ opposite orders.
 ### Web request path
 
 1. A dashboard request enters `momentum_trader.urls`.
-2. `trading.urls` routes to `trading/views.py`.
+2. `trading.urls` routes the site root to `trading/ui_views.py` (the v12 UI);
+   the pre-v12 pages in `trading/views.py` are mounted under `/legacy/` only
+   while `LEGACY_UI_ENABLED` is on.
 3. Views read the portfolio ledger and the latest stored prices.
 4. Operator actions (manual trade, sync, run cycle, liquidate) call the same
    service layer used by the daemon.
@@ -65,13 +67,16 @@ opposite orders.
 
 1. `run_autotrader` acquires the OS single-instance lock.
 2. It applies schema checks, restores the connected portfolio if needed, seeds
-   the SPY benchmark and refreshes V10 ETF history.
+   the SPY benchmark and refreshes the V8 panel tail (`refresh_v8_panel_if_stale`).
 3. `AutoTraderService.run_cycle()` checks the kill switch, automation interval,
    market-hours gate and manual-liquidation cooldown.
 4. In broker mode it syncs broker positions and refuses to continue if the sync
    is not confirmed.
-5. `V10Engine.plan()` replays the stored QQQ history, checks freshness, sizes
-   whole shares and returns one target allocation.
+5. `V8Engine.plan()` replays the stored panel, checks freshness, sizes whole
+   shares and returns the target book. `rebalance_due()` gates the cycle to the
+   backtest's rebalance grid (anchored at `REBAL_ANCHOR`); an off-grid cycle is
+   a logged no-op and a grid session is traded once
+   (`SystemSettings.v8_last_rebalance_session`).
 6. `AutoTraderService.rebalance()` acquires its cache lock and calls
    `OrderRouter.rebalance()`.
 7. The router computes net deltas, sells first, then buys, and records trades.
@@ -79,35 +84,56 @@ opposite orders.
 
 ## 3. Strategy and sizing
 
-`trading/services/strategy_v10.py` is a pure state machine. It receives a frame
-of QQQ close, SMA50, SMA200, volatility and optional RSI fields, and returns a
-`V10Decision`.
+`trading/services/strategy_v8.py` is the single source of truth: the live
+engine and `manage.py backtest_v8` both call `replay()` and `select()` from it,
+so a backtest number and a live plan cannot drift apart.
 
-The audited defaults:
+The audited defaults (`V8Config`):
 
 | Parameter | Value | Meaning |
 |---|---|---|
-| `slow_sma` | 200 | Regime trend filter |
-| `fast_sma` | 50 | Dead-cross guard |
-| `confirm_sessions` | 5 | Consecutive closes below SMA200 before risk-off |
-| `reentry_confirm` | 3 | Consecutive closes above the re-entry band |
-| `reentry_buffer` | 0.0125 | Re-entry must clear SMA200 by 1.25% |
-| `vol_window` | 20 | Realised volatility window |
-| `vol_calm` | 0.20 | At or below: TQQQ |
-| `vol_high` | 0.32 | At or below: QLD; above: QQQ |
-| `panic_vol` | 0.60 | Immediate risk-off |
-| `cash_asset` | BIL | Risk-off/cash proxy |
+| `top_n` | 4 | Names held |
+| `rank_buffer` | 40 | Incumbent kept while still inside the top 40 |
+| `rebal` | 5 | Rebalance every 5 sessions on the SPY calendar |
+| `signal_window` | 60 | Sessions in the t-stat signal |
+| `vol_look` | 60 | Realised-vol window for the vol target |
+| `target_vol` | 0.99 | Vol target |
+| `look` | 85 | Beta lookback |
+| `min_dollar_vol` | 1e8 | 60-session median dollar-volume floor |
+| `windows` | 10..300 (11) | SPY SMA windows in the regime vote |
+| `gross_ceiling` | 3.50 | Gross exposure ceiling |
+| `cap_reference_ceiling` | 2.50 | Ceiling the beta caps were derived at |
+| `cost_bps` | 2.5 | Cost per side |
+| `financing` | 0.025 | Annual financing on the debit |
 
-`engine_v10.py` converts the decision into whole-share targets:
+The book:
+
+- **Signal** — a 60-session t-stat of daily returns (`mean/std * sqrt(60)`),
+  z-scored across the universe each session.
+- **Eligibility** — close above its own 200-session SMA, 60-session median
+  dollar volume above `min_dollar_vol`, positive ATR, positive volume.
+- **Selection** — top `top_n` by signal, with the `rank_buffer` keep rule.
+- **Regime** — the fraction of 11 SPY SMA windows in which SPY closes above its
+  own average; a continuous gross multiplier in `[0, 1]`.
+- **Vol target** — 60-session realised vol of the equal-weight picks, scaled to
+  `target_vol` and clipped to `[0.2, gross_ceiling]`.
+- **Caps** — four beta caps (SPY 0.95, QQQ-residual 1.25, HYG-residual 0.75,
+  IWM-residual 0.50), each multiplying gross by `min(1, cap/beta)`.
+- **Ceiling** — gross never exceeds 3.50x; the realised average is ~1.49x.
+
+`engine_v8.py` converts the replay into whole-share targets:
 
 - equity comes from the portfolio's calculated total value;
-- the budget is capped by `CASH_CUSHION = 0.997`;
-- each target uses the latest raw close, not the adjusted close;
-- a stale quote, missing quote or unaffordable target refuses the whole cycle;
+- the budget is capped by `CASH_CUSHION = 0.997` and the replay's gross;
+- each target uses the latest stored close;
+- a stale decision session, a short cross-section, an unproven RTH close, a
+  missing target quote or a book above the $10M capacity ceiling returns
+  `ready=False` with a message, never a partial book;
 - every held ticker not named by the target is queued for a sell to zero.
 
-The engine does not persist strategy state. It replays the stored bars each
-cycle, so a restart or missed cycle cannot leave a stale counter behind.
+The engine does not persist strategy state. It replays the stored panel each
+cycle (cached by a data fingerprint), so a restart or missed cycle cannot leave
+a stale counter behind.
 
 ## 4. Execution and risk controls
 
@@ -123,20 +149,19 @@ cycle, so a restart or missed cycle cannot leave a stale counter behind.
 
 `trading/services/risk_manager.py` owns:
 
-- 1.0x margin ceiling clamping for V10;
+- the V8 gross ceiling and per-name weight (`gross_ceiling / top_n`) when the
+  caller passes the V8 strategy context; manual orders stay on the generic
+  1.0x margin ceiling and 30% concentration rule;
 - cash availability after committed buys;
-- concentration limits, with the V10 ETF carve-out;
 - duplicate-order and in-flight-order checks;
 - circuit breaker and kill-switch gates.
 
-### Cash-only policy
+### Leverage policy
 
-The account is never intentionally leveraged. TQQQ and QLD provide embedded
-fund leverage; the portfolio itself remains at or below 1.0x gross. A stale
-`SystemSettings` row cannot raise the V10 margin ceiling above 1.0x.
-
-Broker sync persists settled cash as the spending limit and ignores RegT
-buying-power figures, matching the execution cap.
+V8 is a leveraged book: gross runs up to 3.50x and pays 2.5% financing on the
+debit, inside the audit's $10M capacity ceiling. The engine's own caps are the
+only place the leverage is set; the risk gate defers to them only for the V8
+context.
 
 ## 5. Data layer
 
@@ -154,28 +179,31 @@ Core models:
 | `AutomationLog` | Human-readable cycle and risk event history. |
 | `SystemSettings` | Execution mode, interval, strategy, kill-switch and risk settings. |
 
-`trading/services/v10_history.py` is the readiness authority. It reports row
-counts, first/last dates and missing adjusted closes for QQQ, TQQQ, QLD and BIL.
-`completed_sessions_only()` prevents a live same-day Yahoo bar from being stored
-as a close.
+`trading/services/v8_panel.py` keeps the stored V8 universe panel current. The
+staged CSV panel (`data/stage_a`, `data/tsmom`, `data/refs/membership.csv`) is
+a snapshot cut on one date, so the live book fetches the missing tail and
+splices it onto the stored adjusted scale (Yahoo re-bases adjusted prices for
+every dividend, so a raw append would print a fake return on the join date).
+The refresh is a no-op when the previous completed session is already stored.
 
 Data-path guarantees:
 
-- Daemon boot seeds only the four V10.1 ETFs, never the retired S&P 500
-  scanner universe.
-- On-demand backfill runs per missing ticker (QQQ, TQQQ, QLD or BIL), with a
-  bounded lookback and a cooldown.
+- `seed_v8_universe` loads the staged panel, the four reference series and the
+  survivorship mask into `trading_pricedata` / `trading_indexmembership`.
+- `refresh_v8_panel` fetches the missing tail and splices it onto the stored
+  scale; the daemon calls it on boot and the live cycle calls it on demand when
+  the stored tail is stale.
 - `expected_decision_session()` returns the just-completed session after the
   regular/early close, so a post-close cycle is not misclassified as stale.
 
 ### 23/5 overnight policy
 
-From 2026-12-06 Nasdaq and NYSE Arca trade a 23-hour weekday session. V10.1
-still reads only regular-session (09:30-16:00 ET) closes: `PriceData` rows carry
-`session_kind`/`close_minute_et`, and `V10Engine` refuses any bar it cannot
-prove is an RTH close. Optional overnight execution is a separate, default-off
-policy (limit-only, 20:00-20:30 ET, 20:30 cancel, no bracket/OCO). See
-[23-5-overnight.md](23-5-overnight.md) for the sourced design and failure modes.
+From 2026-12-06 Nasdaq and NYSE Arca trade a 23-hour weekday session. V8 reads
+only regular-session (09:30-16:00 ET) closes: `PriceData` rows carry
+`session_kind`/`close_minute_et`, and `V8Engine` refuses any bar it cannot
+prove is an RTH close. The V10.1 overnight execution policy was retired with
+V10.1; its design notes remain as historical references in
+[23-5-overnight.md](23-5-overnight.md).
 
 ## 6. Broker integration
 
@@ -206,13 +234,13 @@ The site root is the Instrument v12 UI: `trading/ui_views.py` and
 `trading/static/ui/v12.css` and `v12.js` (hand-rolled CSS, SVG charts, no
 Bootstrap or Chart.js):
 
-- `desk.html` - equity, P/L, buying power, open orders, holdings, rotation
-  desk, order history and operational controls.
+- `desk.html` - equity, P/L, buying power, open orders, holdings, order history
+  and operational controls.
 - `account.html` - per-portfolio holdings, trades and CSV exports.
 - `activity.html` - the activity feed.
 - `signals.html` - signal queue and momentum columns.
 - `settings.html` - execution mode, risk settings and automation controls.
-- `simulator.html` - historical simulation tools.
+- `simulator.html` - V8 historical simulation over the research panel.
 - `universe.html` - universe and coverage.
 - `how.html` - the strategy explainer.
 

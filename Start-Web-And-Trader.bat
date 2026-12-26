@@ -1,7 +1,7 @@
 @echo off
-title Strategy V10.1 Web Platform ^& Autonomous Trader
+title Strategy V8 Web Platform ^& Autonomous Trader
 echo ========================================================
-echo   Launching Strategy V10.1 Platform
+echo   Launching Strategy V8 Platform
 echo   1. Starting Django Web Server (http://127.0.0.1:8000/)
 echo   2. Starting 24/7 Autonomous Background Trader
 echo ========================================================

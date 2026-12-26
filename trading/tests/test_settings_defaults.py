@@ -28,7 +28,9 @@ class SystemSettingsDefaultAuditTests(TestCase):
         self.assertFalse(self.settings.developer_mode)
 
     def test_execution_defaults_are_regular_session_only(self):
-        self.assertEqual(self.settings.overnight_execution_mode, "off")
+        # The 23/5 overnight policy was retired with V10.1; the regular-session
+        # guard is the only execution window left.
+        self.assertFalse(hasattr(self.settings, "overnight_execution_mode"))
         self.assertTrue(self.settings.market_hours_only)
         self.assertTrue(self.settings.auto_kill_switch_on_anomaly)
 

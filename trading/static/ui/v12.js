@@ -861,11 +861,6 @@ window.fmtPct = function (v, dp) {
       execution_mode: 'Execution mode',
       market_hours_only: 'Market hours only',
       auto_unpend_signals: 'Auto-unpend signals',
-      overnight_execution_mode: 'Overnight execution',
-      overnight_entry_tolerance_pct: 'Overnight entry tolerance',
-      overnight_exit_tolerance_pct: 'Overnight exit tolerance',
-      overnight_max_spread_bps: 'Max entry spread',
-      overnight_exit_max_spread_bps: 'Max exit spread',
       low_bandwidth_mode: 'Low bandwidth mode',
       auto_kill_switch_on_anomaly: 'Auto kill switch on anomaly',
       max_signals: 'Max signals per cycle',
@@ -1048,20 +1043,18 @@ window.fmtPct = function (v, dp) {
   })();
 
   /* ---- 4g2. fields the current mode ignores ----------------------------- */
-  /* Overnight tolerances/spreads only mean something when overnight execution
-     is on, and max short exposure only when short selling is on.  The server
-     renders them disabled; this keeps that in step while the form is edited,
-     so a field that just became live is submittable and one that went dead is
-     not posted (the save view keeps the stored value for absent fields). */
+  /* Max short exposure only means something when short selling is on.  The
+     server renders it disabled; this keeps that in step while the form is
+     edited, so a field that just became live is submittable and one that went
+     dead is not posted (the save view keeps the stored value for absent
+     fields). */
   (function () {
     var form = document.querySelector('[data-save-settings]');
     if (!form) return;
-    var mode = form.querySelector('[name="overnight_execution_mode"]');
     var shortBtn = form.querySelector('[data-switch="short_selling_enabled"]');
 
     function sync() {
       var on = {
-        overnight: !mode || mode.value !== 'off',
         short: !shortBtn || shortBtn.getAttribute('aria-checked') === 'true'
       };
       Array.prototype.forEach.call(form.querySelectorAll('[data-dep]'), function (row) {
@@ -1097,7 +1090,7 @@ window.fmtPct = function (v, dp) {
     var emptyText = empty && empty.querySelector('p')
       ? empty.querySelector('p').textContent : '';
 
-    /* V8 replays the research panel and V10.1 the stored QQQ bars, so the
+    /* V8 replays the research panel or the stored price panel, so the
        endpoint, the date bounds and the note all follow the picker. */
     function applyStrategy() {
       if (!strategy) return;
@@ -1164,9 +1157,7 @@ window.fmtPct = function (v, dp) {
           : r.total_trades + ' trade' + (r.total_trades === 1 ? '' : 's');
       }
 
-      var headV10 = document.getElementById('r-head-v10');
       var headV8 = document.getElementById('r-head-v8');
-      if (headV10) headV10.hidden = isV8;
       if (headV8) headV8.hidden = !isV8;
 
       var rows = document.getElementById('r-trades');
@@ -1300,7 +1291,7 @@ window.fmtPct = function (v, dp) {
         rand.disabled = true;
         fetch(rand.getAttribute('data-random-date') + '?duration=' +
               encodeURIComponent(form.duration_days.value || '60') +
-              '&strategy=' + encodeURIComponent(strategy ? strategy.value : 'v10'), {
+              '&strategy=' + encodeURIComponent(strategy ? strategy.value : 'v8'), {
           headers: { 'X-Requested-With': 'XMLHttpRequest' },
           credentials: 'same-origin'
         }).then(function (res) {

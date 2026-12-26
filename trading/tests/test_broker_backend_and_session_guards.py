@@ -19,7 +19,7 @@ from trading.services.order_router import (
     get_order_router,
 )
 from trading.services.risk_manager import RiskViolationError
-from trading.services.v10_history import completed_sessions_only
+from trading.services.bar_provenance import completed_sessions_only
 
 ET = dt_timezone(timedelta(hours=-5))
 
@@ -92,11 +92,12 @@ class RthBarPinningTests(TestCase):
             (saturday, 100.0, 101.0, 99.0, 100.0, 1000, 100.0),
             (holiday, 100.0, 101.0, 99.0, 100.0, 1000, 100.0),
         ]
-        with patch(
-            "trading.services.v10_history.get_eastern_time",
-            return_value=datetime(2026, 12, 28, 10, 0, tzinfo=ET),
-        ):
-            self.assertEqual(completed_sessions_only(bars), [])
+        self.assertEqual(
+            completed_sessions_only(
+                bars, now=datetime(2026, 12, 28, 10, 0, tzinfo=ET)
+            ),
+            [],
+        )
 
     def test_overnight_timestamp_is_pinned_to_the_et_session_date(self):
         # 02:00 UTC on Dec 1 is 21:00 ET on Nov 30.  The UTC date must not
@@ -135,13 +136,7 @@ class RthBarPinningTests(TestCase):
                 return json.dumps(payload).encode("utf-8")
 
         client = MassiveAPIClient.__new__(MassiveAPIClient)
-        with (
-            patch("urllib.request.urlopen", return_value=_Response()),
-            patch(
-                "trading.services.v10_history.get_eastern_time",
-                return_value=datetime(2026, 12, 1, 10, 0, tzinfo=ET),
-            ),
-        ):
+        with patch("urllib.request.urlopen", return_value=_Response()):
             bars = client._fetch_from_yahoo_finance(
                 "QQQ", "2026-11-01", "2026-12-10"
             )

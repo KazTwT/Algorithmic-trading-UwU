@@ -1,17 +1,17 @@
 # Contributing
 
-This repository runs two locked trading models: **V8** (cross-sectional momentum,
-the live book) and **V10.1** (leveraged-ETF rotation, selectable). Contributions
-are welcome when they preserve each model's auditability and do not silently
+This repository runs one locked production model: **V8** (cross-sectional
+momentum, the live book). **V9** is the paper-only candidate on its own
+account. Strategy V10.1 (leveraged-ETF rotation) was retired on 2026-12-25;
+see [docs/v10_retirement.md](docs/v10_retirement.md). Contributions are
+welcome when they preserve the model's auditability and do not silently
 change its mathematics.
 
 ## Golden rules
 
 1. **Do not change trading rules in a cleanup or UI branch.** V8's ranking,
    regime vote, vol target, beta caps and 3.50x ceiling are locked in
-   `trading/services/strategy_v8.py`; V10.1's regime ladder, 200-day SMA
-   buffer, 20-day volatility thresholds and 1.0x cash policy are locked in
-   `trading/services/strategy_v10.py`.
+   `trading/services/strategy_v8.py`.
 2. **Do not mix issue fixes with documentation or formatting changes.** Keep
    reviewable concerns separate.
 3. **Never commit secrets or runtime state.** `.env`, `db.sqlite3`, `tmp/`,
@@ -30,7 +30,7 @@ py -3.15 -m venv .venv
 Copy-Item .env.example .env
 # Fill in local-only values. Never commit .env.
 .venv\Scripts\python.exe manage.py migrate --noinput
-.venv\Scripts\python.exe manage.py seed_v10_history
+.venv\Scripts\python.exe manage.py seed_v8_universe
 ```
 
 On macOS/Linux, replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
@@ -62,11 +62,11 @@ payload and exits non-zero when the probe is degraded.
 - Keep timezone handling explicit. Django stores UTC; market-session logic uses
   the New York calendar in `trading/services/market_calendar.py`.
 - Keep strategy code pure where possible. Database reads belong in
-  `engine_v8.py` / `engine_v10.py`, not in `strategy_v8.py` / `strategy_v10.py`.
+  `engine_v8.py`, not in `strategy_v8.py`.
 - Route orders through `OrderRouter`; do not call broker clients directly from
   views.
-- Do not add a new strategy selector. V8 (live) and V10.1 are the only
-  selectable models.
+- Do not add a new strategy selector. V8 (live) and V9 (candidate, paper
+  only) are the only models.
 - Keep module docstrings truthful. If a module is a legacy surface, mark it as
   such and link the relevant issue instead of implying it is the current model.
 
@@ -121,7 +121,6 @@ Before opening a pull request, confirm:
 - [ ] `git status` contains only the intended files.
 - [ ] No `.env`, database, log, cache, `tmp/`, `scratch/`, or `.agents/` file is
       staged.
-- [ ] V8 and V10.1 formulas and thresholds are unchanged unless explicitly in
-      scope.
+- [ ] V8 formulas and thresholds are unchanged unless explicitly in scope.
 - [ ] Documentation links and commands are current.
 - [ ] Secrets were not pasted into Markdown, fixtures or examples.

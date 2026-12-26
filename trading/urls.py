@@ -19,8 +19,6 @@ _legacy_urlpatterns = [
     path('legacy/portfolio/', views.dashboard, name='portfolio_direct'),
     path('legacy/home/', views.dashboard, name='home'),
     path('legacy/personal-portfolio/', views.home_portfolio, name='personal_portfolio'),
-    path('legacy/how-it-works/', views.v10_how_it_works_math, name='how_it_works'),
-    path('legacy/how-it-works/math/', views.v10_how_it_works_math, name='how_it_works_math'),
     path('legacy/desk/', views.dashboard, name='dashboard_alt'),
     path('legacy/portfolio/<int:portfolio_id>/', views.portfolio_detail, name='portfolio_detail'),
     path('legacy/portfolio/<int:portfolio_id>/delete/', views.delete_portfolio, name='delete_portfolio'),
@@ -31,8 +29,6 @@ _legacy_urlpatterns = [
     path('legacy/signals/', views.trading_signals, name='trading_signals'),
     path('legacy/universe/', views.universe_view, name='universe'),
     path('legacy/settings/', views.settings_view, name='settings'),
-    path('legacy/test/', views.simulator_view, name='test_simulator'),
-    path('legacy/simulator/', views.simulator_view, name='simulator'),
 ]
 
 urlpatterns = [
@@ -82,9 +78,8 @@ urlpatterns = [
     path('api/kill-switch/toggle/', views.api_toggle_kill_switch, name='api_toggle_kill_switch'),
     path('api/kill-switch/reset/', views.api_toggle_kill_switch, name='api_reset_kill_switch'),
 
-    # Time Machine / Testing Simulator
+    # Historical simulator (Strategy V8)
     path('api/simulator/random-date/', views.api_random_simulation_date, name='api_random_simulation_date'),
-    path('api/simulator/run/', views.api_run_simulation, name='api_run_simulation'),
     path('api/simulator/run-v8/', views.api_run_v8_simulation, name='api_run_v8_simulation'),
 
     # Production Healthcheck Probes & Watchdog Telemetry

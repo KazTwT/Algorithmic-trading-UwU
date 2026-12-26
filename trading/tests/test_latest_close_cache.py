@@ -7,8 +7,7 @@ from django.core.cache import cache
 from django.test import TestCase
 
 from trading.models import PriceData, Stock
-from trading.services.v10_history import _upsert
-from trading.views import get_latest_close_prices
+from trading.views import _upsert_price_history, get_latest_close_prices
 
 
 def _fields(stock, day, close, **extra):
@@ -54,11 +53,21 @@ class LatestCloseResolverTests(TestCase):
             Decimal("102.0000"),
         )
 
-        # The V10 history upsert writes a newer session through the same
-        # PriceData table; the resolver must not keep serving the old close.
-        _upsert(
-            "QQQ",
-            [(date(2026, 11, 30), 103.0, 104.0, 102.0, 105.0, 1000, 105.0)],
+        # A newer session written through the same PriceData table must not
+        # leave the resolver serving the old close.
+        _upsert_price_history(
+            self.stock,
+            [
+                {
+                    "date": date(2026, 11, 30),
+                    "open": 103.0,
+                    "high": 106.0,
+                    "low": 102.0,
+                    "close": 105.0,
+                    "volume": 1000,
+                    "adjusted_close": 105.0,
+                }
+            ],
         )
 
         self.assertEqual(

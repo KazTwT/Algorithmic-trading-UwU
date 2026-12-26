@@ -85,16 +85,16 @@ class DocumentationFreshnessTests(SimpleTestCase):
         self.assertIn("SECURE_HTTPS=0", runbook)
         self.assertIn("http://127.0.0.1:8000/healthz/", runbook)
 
-    def test_env_template_lists_overnight_and_restore_aliases(self):
+    def test_env_template_lists_restore_aliases(self):
         example = self._text(".env.example")
         for var in (
-            "ALPACA_OVERNIGHT_QUOTE_FEED",
             "SNAPTRADE_USER_ID",
             "SNAPTRADE_USER_SECRET",
             "SNAPTRADE_ACCOUNT_ID",
         ):
             with self.subTest(var=var):
                 self.assertIn(var, example)
+        self.assertNotIn("ALPACA_OVERNIGHT_QUOTE_FEED", example)
 
     def test_troubleshooting_runbook_covers_failure_modes(self):
         runbook = self._text("docs/troubleshooting.md")
@@ -103,7 +103,7 @@ class DocumentationFreshnessTests(SimpleTestCase):
             "PARTIAL",
             "kill switch",
             "audit",
-            "20:30",
+            "refresh_v8_panel",
             "check --deploy",
         ):
             with self.subTest(topic=topic):
@@ -116,14 +116,11 @@ class DocumentationFreshnessTests(SimpleTestCase):
         self.assertIn("manage.py test trading portfolio", combined)
         self.assertIn("manage.py check", combined)
 
-    def test_readme_tracks_the_pinned_django_and_overnight_execution(self):
+    def test_readme_tracks_the_pinned_django_and_execution_quality(self):
         import re
 
         from trading.services.execution_quality import (
             DEFAULT_SLIPPAGE_ALERT_CAP_BPS,
-        )
-        from trading.services.overnight_execution import (
-            OVERNIGHT_TIME_IN_FORCE,
         )
 
         lock = self._text("requirements.lock")
@@ -131,22 +128,20 @@ class DocumentationFreshnessTests(SimpleTestCase):
         self.assertIsNotNone(match)
         readme = self._text("README.md")
         self.assertIn(f"Django {match.group(1)}.{match.group(2)}", readme)
-
-        # The documented overnight policy must match what the code submits.
-        self.assertIn(f"{OVERNIGHT_TIME_IN_FORCE} time-in-force", readme)
-        forbidden_clause = readme.split(
-            "are never sent into the night book"
-        )[0]
-        self.assertNotIn("MARKET, DAY", forbidden_clause)
-        source = (
-            Path(settings.BASE_DIR)
-            / "trading"
-            / "services"
-            / "overnight_execution.py"
-        ).read_text(encoding="utf-8")
-        self.assertIn("time_in_force=OVERNIGHT_TIME_IN_FORCE", source)
-
         self.assertIn(f"{DEFAULT_SLIPPAGE_ALERT_CAP_BPS} bps", readme)
+
+    def test_readme_documents_the_v10_retirement(self):
+        readme = self._text("README.md")
+        self.assertIn("docs/v10_retirement.md", readme)
+        self.assertIn("retired", readme.lower())
+        self.assertNotIn("Still selectable", readme)
+        self.assertNotIn("strategy_v10.py", readme)
+        self.assertNotIn("engine_v10.py", readme)
+        self.assertNotIn("seed_v10_history", readme)
+        self.assertNotIn("run_v10_paper_cycle", readme)
+        self.assertNotIn("v10_readiness", readme)
+        self.assertNotIn("overnight_preflight", readme)
+        self.assertNotIn("ALPACA_OVERNIGHT_QUOTE_FEED", readme)
 
     def test_every_management_command_is_documented(self):
         root = Path(settings.BASE_DIR)

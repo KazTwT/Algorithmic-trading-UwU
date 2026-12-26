@@ -1,4 +1,4 @@
-# Project Charter: Strategy V8 and V10.1
+# Project Charter: Strategy V8
 
 ## Status
 
@@ -9,9 +9,10 @@ volatility target, four beta caps and a 3.50x gross ceiling. The published
 headline (53.80% CAGR / 1.486 Sharpe / −25.85% maxDD) is a backtest, not live
 performance.
 
-**Also selectable:** Strategy V10.1, a cash-only leveraged-ETF rotation over
-QQQ, TQQQ, QLD and BIL. Its mathematical rules, target ladder and risk policy
-are locked.
+**Retired:** Strategy V10.1 (cash-only leveraged-ETF rotation over QQQ, TQQQ,
+QLD and BIL) was retired on 2026-12-25; see
+[docs/v10_retirement.md](docs/v10_retirement.md). The lineage is V8 → V9
+(candidate, paper only).
 
 **Not active:** the retired V5/V6/V7 multi-stock momentum scanner, the S&P 500
 universe roadmap, the removed V11 research engine, and the removed scratch
@@ -20,7 +21,7 @@ research suite.
 This document is the project charter. It explains what the repository is for,
 where the boundaries are, and which modules own which responsibilities. It is
 not a strategy backtest and it does not override the locked rules in
-`trading/services/strategy_v8.py` or `trading/services/strategy_v10.py`.
+`trading/services/strategy_v8.py`.
 
 ## Mission
 
@@ -48,11 +49,8 @@ Run auditable systematic books over one ledger that:
 | `trading/services/engine_v8.py` | V8 DB adapter: replay the stored panel, size whole-share targets, expose `plan()`. |
 | `trading/services/v8_panel.py` | Fetch the missing panel tail and splice it onto the stored adjusted scale. |
 | `trading/services/v8_decay.py` | Read-only V8 decay monitor against the written kill criteria. |
-| `trading/services/strategy_v10.py` | Pure regime state machine and target weights. Locked rules. |
-| `trading/services/engine_v10.py` | Read stored bars, replay the state machine, size whole-share targets, expose `plan()`. |
 | `trading/services/autotrader.py` | Cycle orchestration, sync gates, rebalance, risk checks, automation logs. |
 | `trading/services/order_router.py` | Order validation, netting, broker/paper routing and open-order lockout. |
-| `trading/services/v10_history.py` | V10 data readiness, diagnostics and on-demand backfill. |
 | `trading/services/risk_manager.py` | Cash/margin ceiling, concentration, duplicate-order and kill-switch gates. |
 | `trading/services/snaptrade_client.py` | SnapTrade connection, portfolio sync and order execution. |
 | `trading/services/alpaca_client.py` | Alpaca account/position sync and order execution. |
@@ -91,34 +89,17 @@ V8 (live book)
               |
               v
  v12 desk, AutomationLog, audit JSONL
-
-V10.1 (selectable)
-  Yahoo daily bars / seed_v10_history
-              |
-              v
-     trading_pricedata (PriceData)
-              |
-              v
-  V10Feed / regime replay (engine_v10)
-              |
-              v
-   plan(): one target allocation + whole shares
-              |
-              v
- AutoTraderService.rebalance() -> OrderRouter -> ledger / broker
 ```
 
 ## Locked operating invariants
 
-1. **One target per engine.** V10.1 emits a single target allocation, not a
-   ranked list. V8 emits a ranked book of at most four names plus its cash
-   residual.
-2. **Leverage is explicit.** V10.1 is capped at 1.0x and never borrows; TQQQ
-   and QLD provide its fund leverage. V8 runs up to 3.50x gross and pays 2.5%
+1. **One target per engine.** V8 emits a ranked book of at most four names
+   plus its cash residual.
+2. **Leverage is explicit.** V8 runs up to 3.50x gross and pays 2.5%
    financing on the debit, inside the audit's $10M capacity ceiling.
 3. **Completed sessions only.** A live partial bar must not be stored or used
    as a close.
-4. **Fresh decision session only.** If the latest stored QQQ session is not the
+4. **Fresh decision session only.** If the latest stored session is not the
    expected completed session, the cycle refuses to rebalance.
 5. **Confirmed broker state only.** A broker-mode cycle must sync positions
    before sizing. A failed sync is not permission to trade on local values.
@@ -175,7 +156,7 @@ Do not mix issue fixes into documentation-only changes.
 
 ## Change policy
 
-- Preserve the V8 and V10.1 formulas and thresholds unless a separate strategy
+- Preserve the V8 formulas and thresholds unless a separate strategy
   review explicitly approves a change.
 - Keep strategy, execution, data and UI responsibilities in their current
   modules.

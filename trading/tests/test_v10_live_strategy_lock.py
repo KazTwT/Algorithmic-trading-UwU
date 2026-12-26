@@ -21,7 +21,6 @@ class LiveStrategyLockTests(TestCase):
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "paper"
         self.settings.auto_trading_enabled = True
-        self.settings.slot_mode = "multi_slot"
         self.settings.save()
         self.portfolio = Portfolio.objects.create(
             name="Live Strategy Lock",
@@ -81,16 +80,12 @@ class LiveStrategyLockTests(TestCase):
                 "trading.services.engine_v8.V8Engine.plan",
                 return_value=self._v8_plan(),
             ) as v8_plan,
-            patch(
-                "trading.services.multi_slot.MultiSlotEngine.plan"
-            ) as multi_slot_plan,
         ):
             result = service.run_cycle(force=True)
 
         self.assertTrue(result["success"], result)
         self.assertEqual(result["strategy"], "v8")
         v8_plan.assert_called_once()
-        multi_slot_plan.assert_not_called()
         self.assertEqual(rebalance.call_args.args[0], {self.tqqq: 300})
         self.assertEqual(rebalance.call_args.kwargs["strategy_context"], "v8")
 
@@ -129,13 +124,11 @@ class LiveStrategyLockTests(TestCase):
                 "trading.services.engine_v8.V8Engine.plan",
                 return_value=self._v8_plan(),
             ) as v8_plan,
-            patch("trading.services.engine_v10.V10Engine.plan") as v10_plan,
         ):
             result = service.run_cycle(force=True)
 
         self.assertTrue(result["success"], result)
         self.assertEqual(result["strategy"], "v8")
         v8_plan.assert_called_once()
-        v10_plan.assert_not_called()
         self.settings.refresh_from_db()
         self.assertEqual(self.settings.strategy, "v8")

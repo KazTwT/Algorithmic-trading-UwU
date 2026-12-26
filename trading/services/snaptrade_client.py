@@ -305,7 +305,8 @@ def _balance_entries(balance_data):
 def _best_buying_power(entries, reference_equity=None):
     """Broker-reported *cash* buying power across entries.
 
-    Strategy V10.1 is cash-only with $0 margin debt.  ``regt_buying_power`` and
+    The book sizes from its own cash and equity, not broker margin.
+    ``regt_buying_power`` and
     the generic ``buying_power`` field are the broker's margin figures (Alpaca
     reports about 2x equity for a margin account), so preferring them let the
     sync advertise twice the spendable cash and the risk gate size purchases

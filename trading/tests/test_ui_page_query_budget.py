@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
-from types import SimpleNamespace
-from unittest.mock import patch
 
 from django.core.cache import cache
 from django.db import connection
@@ -132,65 +130,6 @@ class DeskQueryBudgetTests(TestCase):
         self.assertLessEqual(
             len(large.captured_queries), len(small.captured_queries) + 2
         )
-
-
-class V10ReplayCacheTests(TestCase):
-    """The replay walks every stored session, so it is cached per data state."""
-
-    def _fake_engine(self):
-        calls = {"load_bars": 0}
-
-        class FakeEngine:
-            config = {"max_leverage": 3.0}
-
-            def load_bars(self):
-                calls["load_bars"] += 1
-                return {"QQQ": [1]}
-
-        class FakeFeed:
-            def __init__(self, bars, config):
-                self.regime_series = SimpleNamespace(dates=[date(2026, 1, 2)])
-
-            def frame(self, day):
-                return {}
-
-        decision = SimpleNamespace(
-            state="state", regime="CALM", qqq_vol20=0.1, notes=""
-        )
-        return calls, FakeEngine, FakeFeed, decision
-
-    def test_second_call_reuses_the_cached_replay(self):
-        from trading import ui_views
-
-        calls, engine, feed, decision = self._fake_engine()
-        with patch("trading.services.engine_v10.V10Engine", engine), patch(
-            "trading.services.engine_v10.V10Feed", feed
-        ), patch(
-            "trading.services.strategy_v10.generate_v10_decision",
-            return_value=decision,
-        ):
-            first = ui_views._v10_replay()
-            second = ui_views._v10_replay()
-
-        self.assertEqual(calls["load_bars"], 1)
-        self.assertEqual(first, second)
-        self.assertEqual(len(first[1]), 1)
-
-    def test_a_new_bar_invalidates_the_cached_replay(self):
-        from trading import ui_views
-
-        calls, engine, feed, decision = self._fake_engine()
-        with patch("trading.services.engine_v10.V10Engine", engine), patch(
-            "trading.services.engine_v10.V10Feed", feed
-        ), patch(
-            "trading.services.strategy_v10.generate_v10_decision",
-            return_value=decision,
-        ):
-            ui_views._v10_replay()
-            _stock("QQQ", bar=timezone.now().date())
-            ui_views._v10_replay()
-
-        self.assertEqual(calls["load_bars"], 2)
 
 
 class SettingsMemoTests(TestCase):

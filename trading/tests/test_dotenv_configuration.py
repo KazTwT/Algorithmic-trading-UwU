@@ -32,7 +32,6 @@ DOCUMENTED_KEYS = (
     "APCA_API_SECRET_KEY",
     "ALPACA_API_KEY",
     "ALPACA_SECRET_KEY",
-    "ALPACA_OVERNIGHT_QUOTE_FEED",
     "SAVED_SNAPTRADE_USER_ID",
     "SAVED_SNAPTRADE_USER_SECRET",
     "SAVED_SNAPTRADE_ACCOUNT_ID",
@@ -61,7 +60,6 @@ def _source_texts():
         root / "trading" / "services" / "process_lock.py",
         root / "trading" / "services" / "risk_manager.py",
         root / "trading" / "management" / "commands" / "ensure_superuser.py",
-        root / "trading" / "management" / "commands" / "overnight_preflight.py",
     ]
     return {
         path: path.read_text(encoding="utf-8")

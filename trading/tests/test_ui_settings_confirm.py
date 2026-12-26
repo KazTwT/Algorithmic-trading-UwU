@@ -61,7 +61,6 @@ class SettingsSaveConfirmTests(TestCase):
             "execution_mode",
             "kill_switch_active",
             "strategy",
-            "overnight_execution_mode",
             "max_portfolio_margin_ratio",
         ):
             self.assertIn(name, names)

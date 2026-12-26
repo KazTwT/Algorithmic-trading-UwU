@@ -56,9 +56,9 @@ class CheckDataIntegritySchemaDriftTests(TestCase):
         out = StringIO()
 
         with patch(
-            "trading.management.commands.check_data_integrity.history_diagnostics",
+            "trading.management.commands.check_data_integrity.panel_last_session",
             side_effect=OperationalError(
-                "no such column: pricedata.session_kind"
+                "no such column: trading_pricedata.session_kind"
             ),
         ):
             call_command("check_data_integrity", stdout=out)

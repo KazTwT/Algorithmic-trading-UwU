@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 def market_status(request):
     """Context processor providing real-time market hours status, API integration status, and portfolios.
 
-    The V10.1 display regime is view-specific (``get_display_regime``); it is
+    The display regime is view-specific (``get_display_regime``); it is
     deliberately not computed here.  Only the dashboard, settings and signals
     views render it, and each already supplies its own payload, so computing
     the retired SPY macro regime on every page was pure overhead.

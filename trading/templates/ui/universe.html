@@ -125,7 +125,7 @@
                       {% if r.is_active %}Disable{% else %}Enable{% endif %}
                     </button>
                     {% if r.locked %}
-                    <span class="badge" title="Locked Strategy V10.1 asset — it cannot be removed">Locked</span>
+                    <span class="badge" title="Locked V8 reference asset — it cannot be removed">Locked</span>
                     {% else %}
                     <button type="button" class="btn btn-ghost btn-sm"
                             data-post="{{ r.delete_url }}"
@@ -182,7 +182,6 @@
           <div class="kv-row"><span>History for the signal</span><b>60 sessions</b></div>
           <div class="kv-row"><span>History for the beta</span><b>85 sessions</b></div>
           <div class="kv-row"><span>Ranking cut</span><b>top 4</b></div>
-          <div class="kv-row"><span>Slot weight</span><b>{{ slot_max_weight_pct|floatformat:2 }}%</b></div>
         </div>
         <p class="note" style="margin-top:12px">A ticker with a gap in the middle of its history
           is rejected outright rather than interpolated — a fabricated bar would silently

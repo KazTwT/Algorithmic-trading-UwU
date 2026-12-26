@@ -1,7 +1,7 @@
 {% extends 'trading/base.html' %}
 {% load static humanize tz %}
 
-{% block title %}Strategy V10.1 &mdash; Leveraged ETF Rotation Terminal{% endblock %}
+{% block title %}Strategy V8 &mdash; Cross-Sectional Momentum Terminal{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -475,7 +475,7 @@
                                     {% if pos.is_long_term %}
                                     <span class="pill-green-badge mono" title="Long-term holding: held through normal rotation">Long-term</span>
                                     {% else %}
-                                    <span class="pill-blue-badge mono" title="Normal trade: managed by the V10.1 rotation cycle">Normal</span>
+                                    <span class="pill-blue-badge mono" title="Normal trade: managed by the V8 rebalance cycle">Normal</span>
                                     {% endif %}
                                 </div>
                             </td>
@@ -520,18 +520,18 @@
             </div>
         </div>
 
-        <!-- Right Column: Strategy V10.1 Rotation Desk -->
+        <!-- Right Column: Strategy V8 Desk -->
         <div class="sub-card">
             <div class="sub-header flex-wrap gap-2">
-                <div class="sub-title">V10.1 Rotation</div>
+                <div class="sub-title">V8 Book</div>
             </div>
             <div class="p-3">
                 <div class="d-flex align-items-center justify-content-between">
-                    <span class="fw-bold">{{ market_regime_data.label|default:"V10.1" }}</span>
+                    <span class="fw-bold">{{ market_regime_data.label|default:"V8" }}</span>
                     <span class="text-secondary font-mono small">{{ market_regime_data.status|default:"RISK_OFF" }}</span>
                 </div>
                 <div class="text-secondary small mt-2">
-                    {{ market_regime_data.description|default:"Waiting for QQQ history before the next rotation." }}
+                    {{ market_regime_data.description|default:"Waiting for the V8 price panel before the next rebalance." }}
                 </div>
                 {% if signals %}
                 <div class="mt-3">
@@ -539,7 +539,7 @@
                     <div class="d-flex justify-content-between align-items-center py-1" id="sig-row-{{ sig.id }}">
                         <span>
                             <span class="ticker-symbol">{{ sig.stock.ticker }}</span>
-                            <span class="ticker-desc">{% if sig.signal_type == 'BUY' %}V10.1 buy{% else %}V10.1 exit{% endif %}</span>
+                            <span class="ticker-desc">{% if sig.signal_type == 'BUY' %}V8 buy{% else %}V8 exit{% endif %}</span>
                         </span>
                         {% if sig.signal_type == 'SELL' %}
                         <button type="button" class="btn-exec-dismiss" onclick="dismissSignal('{{ sig.id |escapejs }}')">Dismiss</button>
@@ -549,11 +549,11 @@
                 </div>
                 {% else %}
                 <div class="text-secondary small mt-3">
-                    No active signals. V10.1 will queue the next rotation when the QQQ regime changes.
+                    No active signals. V8 will queue the next rebalance when the regime vote changes.
                 </div>
                 {% endif %}
                 <div class="text-secondary small mt-3 font-mono">
-                    Single-fund rotation: BIL, QQQ, QLD or TQQQ only.
+                    Cross-sectional momentum: top 4 US equities, 3.50x gross ceiling.
                 </div>
             </div>
         </div>
@@ -630,7 +630,7 @@
                 <div class="row g-2 mb-2">
                     <div class="col-sm-6">
                         <label class="form-label small text-secondary mb-1">Asset Ticker</label>
-                        <input type="text" class="form-control font-mono fw-bold text-uppercase" id="dashTradeTicker" placeholder="BIL, QQQ, QLD, TQQQ" value="BIL" required oninput="updateTradeEstimate()">
+                        <input type="text" class="form-control font-mono fw-bold text-uppercase" id="dashTradeTicker" placeholder="e.g. AAPL" value="" required oninput="updateTradeEstimate()">
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label small text-secondary mb-1">Action</label>
@@ -780,7 +780,7 @@
 {% endblock %}
 
 {% block extra_js %}
-{{ trade_prices|json_script:"v10-trade-prices" }}
+{{ trade_prices|json_script:"v8-trade-prices" }}
 <script>
 // Helper to extract CSRF token reliably from cookie
 function getCookie(name) {
@@ -798,9 +798,9 @@ function getCookie(name) {
     return cookieValue;
 }
 
-// Current raw closes (V10.1 ETF basket + anything held), rendered by the view.
+// Current raw closes (V8 book + anything held), rendered by the view.
 const KNOWN_PRICES = JSON.parse(
-    document.getElementById('v10-trade-prices').textContent
+    document.getElementById('v8-trade-prices').textContent
 );
 
 function setHoldingsView(mode) {

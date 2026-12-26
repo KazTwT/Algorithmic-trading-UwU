@@ -1,4 +1,4 @@
-﻿"""Immediate fills must leave an ORDER_EXEC audit row.
+"""Immediate fills must leave an ORDER_EXEC audit row.
 
 ``evaluate_pending_orders`` writes an ``ORDER_EXEC`` SUCCESS row for every
 fill it confirms, but a fill that settles inside ``route_order`` (a

@@ -21,7 +21,7 @@ from trading.services.numeric import (
     parse_positive_finite_decimal,
 )
 from trading.services.price_cache import invalidate_latest_close_cache
-from trading.services.v10_history import provider_daily_bar_fields
+from trading.services.bar_provenance import provider_daily_bar_fields
 from portfolio.models import (
     MAX_PAPER_CASH,
     Portfolio,
@@ -109,7 +109,7 @@ def get_latest_close_prices(stock_ids):
 
         from django.db import connection
 
-        from trading.services.overnight_policy import rth_close_problem
+        from trading.services.bar_provenance import rth_close_problem
 
         placeholders = ",".join(["%s"] * len(missing_ids))
         to_cache = {}
@@ -166,7 +166,7 @@ def _latest_stored_close(stock_id):
 def _latest_verified_stored_close(stock_id):
     """Newest stored RTH close for one stock (bounded tail scan)."""
 
-    from trading.services.overnight_policy import rth_close_problem
+    from trading.services.bar_provenance import rth_close_problem
 
     rows = (
         PriceData.objects.filter(stock_id=stock_id, close__isnull=False)
@@ -319,11 +319,6 @@ def home_portfolio(request):
     return render(request, 'trading/personal_portfolio.html')
 
 
-def v10_how_it_works_math(request):
-    """Render the Strategy V10.1 quantitative specification."""
-    return render(request, 'trading/how_it_works_v10.html')
-
-
 def _dashboard_context(request, portfolio=None):
     """Build the dashboard context.
 
@@ -345,7 +340,7 @@ def _dashboard_context(request, portfolio=None):
     
     # Get momentum statistics (cached for 120s).  A missing market-data key
     # must degrade to an empty panel, never a 500: the dashboard still renders
-    # the V10.1 state from the local history.
+    # the V8 state from the local history.
     momentum_stats = cache.get(f"dashboard_momentum_stats_{calculation_date}")
     if momentum_stats is None:
         try:
@@ -576,7 +571,7 @@ def _dashboard_context(request, portfolio=None):
             'type': 'TRADE',
             'action': f"{t.trade_type} {t.quantity} {t.stock.ticker}",
             'badge_class': 'bg-success-subtle text-success border border-success-subtle' if t.trade_type == 'BUY' else 'bg-danger-subtle text-danger border border-danger-subtle',
-            'details': f"{t.order_type} @ ${t.price or t.filled_price or 0:.2f} · Status: {t.status}",
+            'details': f"{t.order_type} @ ${t.price or t.filled_price or 0:.2f} Â· Status: {t.status}",
             'source_page': 'Portfolio Desk',
             'icon': 'bi-arrow-left-right',
         })
@@ -593,16 +588,16 @@ def _dashboard_context(request, portfolio=None):
     activity_timeline.sort(key=lambda x: x['timestamp'], reverse=True)
     activity_timeline = activity_timeline[:10]
 
-    signals = cache.get("dashboard_unexecuted_signals_v10")
+    signals = cache.get("dashboard_unexecuted_signals_v8")
     if signals is None:
-        # V10.1 is a single-ETF rotation.  Legacy momentum signals for
-        # individual equities are no longer strategy output and must never be
+        # V8 trades its own cross-section.  Legacy momentum signals for
+        # individual equities are not strategy output and must never be
         # presented as actionable trades.
-        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+        from trading.services.v8_panel import universe_tickers
 
         signals = list(
             TradingSignal.objects.filter(
-                is_executed=False, stock__ticker__in=_V10_ASSETS
+                is_executed=False, stock__ticker__in=universe_tickers()
             )
             .select_related("stock", "momentum_score")
             .order_by("-signal_date", "signal_type", "id")[:8]
@@ -615,39 +610,31 @@ def _dashboard_context(request, portfolio=None):
                     s.display_score = 75
             except Exception:
                 s.display_score = 75
-        cache.set("dashboard_unexecuted_signals_v10", signals, 15)
+        cache.set("dashboard_unexecuted_signals_v8", signals, 15)
 
     # Real prices for the quick-trade estimate.  The old template carried a
-    # hardcoded legacy ticker table (NVDA/AAPL/MSFT...) which made a V10.1 BIL
-    # order look like a $150 stock and mis-stated the cash requirement.
-    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSET_TICKERS
-
+    # hardcoded legacy ticker table (NVDA/AAPL/MSFT...) which mis-stated the
+    # cash requirement for the book's own holdings.
     trade_prices = {}
     for pos in active_positions:
         px = pos.current_price or getattr(pos.stock, "_cached_latest_close", None)
         if px and float(px) > 0:
             trade_prices[pos.stock.ticker.upper()] = float(px)
     # Use the indexed MAX(date) resolver instead of walking every stored bar
-    # for the V10 ETF basket on each dashboard render.
-    v10_stocks = list(
-        Stock.objects.filter(ticker__in=_V10_ASSET_TICKERS).only("id", "ticker")
+    # for the V8 cross-section on each dashboard render.
+    from trading.services.v8_panel import universe_tickers
+
+    v8_stocks = list(
+        Stock.objects.filter(ticker__in=universe_tickers()).only("id", "ticker")
     )
-    latest_v10_prices = get_latest_close_prices([s.id for s in v10_stocks])
-    for stock in v10_stocks:
-        close = latest_v10_prices.get(stock.id)
+    latest_v8_prices = get_latest_close_prices([s.id for s in v8_stocks])
+    for stock in v8_stocks:
+        close = latest_v8_prices.get(stock.id)
         if close is not None and float(close) > 0:
             trade_prices[stock.ticker.upper()] = float(close)
 
-    try:
-        from trading.services.engine_v10 import V10Engine
-
-        v10_price_provenance = V10Engine().latest_provenance()
-    except Exception:
-        v10_price_provenance = {}
-
     context = {
         'trade_prices': trade_prices,
-        'v10_price_provenance': v10_price_provenance,
         'calculation_date': calculation_date,
         'momentum_stats': momentum_stats,
         'top_performers': top_performers,
@@ -775,7 +762,7 @@ def portfolio_detail(request, portfolio_id):
     total_positions_value = sum(pos.current_value for pos in positions)
     total_unrealized_pnl = sum(pos.unrealized_pnl for pos in positions)
 
-    # V10.1 is a one-fund book; the retired 25-slot capacity view is gone.
+    # V8 is a four-name book; the retired 25-slot capacity view is gone.
     per_stock_cap = SystemSettings.get_settings().max_capital_per_stock or Decimal("5000.00")
 
     from trading.services.order_router import _is_broker_connected
@@ -855,10 +842,10 @@ def trading_signals(request):
         signals = []
     else:
         target_portfolios = [selected_portfolio] if selected_portfolio else active_portfolios
-        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+        from trading.services.v8_panel import universe_tickers
 
-        # A GET only filters in memory.  Deleting non-V10/executed/orphan rows
-        # here made a page refresh mutate the signal table.
+        # A GET only filters in memory.  Deleting non-universe/executed/orphan
+        # rows here made a page refresh mutate the signal table.
         active_stock_ids = set(
             Stock.objects.filter(
                 position__portfolio__in=target_portfolios,
@@ -868,7 +855,7 @@ def trading_signals(request):
 
         all_signals = list(
             TradingSignal.objects.filter(
-                is_executed=False, stock__ticker__in=_V10_ASSETS
+                is_executed=False, stock__ticker__in=universe_tickers()
             )
             .select_related("stock", "momentum_score")
             .order_by("-signal_date", "signal_type", "momentum_score__rank", "id")
@@ -907,7 +894,7 @@ def trading_signals(request):
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 
-    # Market regime reported by the same V10.1 replay the execution host uses.
+    # Market regime reported by the same V8 replay the execution host uses.
     from trading.services.market_regime import get_display_regime
     market_regime_data = get_display_regime(
         calculation_date=timezone.now().date(),
@@ -950,19 +937,18 @@ def trading_signals(request):
 def api_momentum_data(request):
     """API endpoint for momentum chart data"""
     # The legacy momentum chart was serialising every scanner ticker across up
-    # to ten years (tens of MB).  V10.1 only ever ranks its four ETFs, and one
-    # year is plenty for a trend chart.
+    # to ten years (tens of MB).  One year is plenty for a trend chart.
     days = _coerce_int(request.GET.get('days'), 30, minimum=1, maximum=365)
     end_date = timezone.now().date()
     start_date = end_date - timedelta(days=days)
-    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+    from trading.services.v8_panel import universe_tickers
 
     # Get momentum scores over time
     scores_by_date = {}
     scores = MomentumScore.objects.filter(
         calculation_date__gte=start_date,
         calculation_date__lte=end_date,
-        stock__ticker__in=_V10_ASSETS,
+        stock__ticker__in=universe_tickers(),
     ).order_by('calculation_date').values(
         'calculation_date', 'momentum_score', 'stock__ticker'
     )[:3650]
@@ -1835,14 +1821,14 @@ def execute_signal_trade(request, signal_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
-    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+    from trading.services.v8_panel import universe_tickers
 
-    if signal.signal_type == "BUY" and signal.stock.ticker.upper() not in _V10_ASSETS:
+    if signal.signal_type == "BUY" and signal.stock.ticker.upper() not in universe_tickers():
         return JsonResponse({
             'success': False,
             'error': (
-                f"{signal.stock.ticker} is not a V10.1 rotation asset. "
-                "Only BIL, QQQ, QLD, and TQQQ can be bought by Strategy V10.1."
+                f"{signal.stock.ticker} is not in the V8 cross-section. "
+                "Only names the V8 panel reads can be bought."
             ),
         }, status=400)
 
@@ -2004,11 +1990,11 @@ def execute_signal_trade(request, signal_id):
 
 
 def generate_signals(request):
-    """Run a Strategy V10.1 cycle now.
+    """Run a Strategy V8 cycle now.
 
-    V10.1 has no screening stage: it maps the QQQ regime ladder to one target
-    allocation and reconciles the book to it.  This endpoint is the operator's
-    "run the strategy now" button, so it forces one full cycle.
+    V8 has no screening stage: it ranks the cross-section, applies the regime
+    caps and reconciles the book to the target weights.  This endpoint is the
+    operator's "run the strategy now" button, so it forces one full cycle.
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
@@ -2036,22 +2022,22 @@ def generate_signals(request):
     try:
         result = AutoTraderService(portfolio=portfolio).run_cycle(force=True)
     except Exception as e:
-        logger.error(f"V10.1 cycle failed for portfolio {portfolio.name}: {e}")
+        logger.error(f"V8 cycle failed for portfolio {portfolio.name}: {e}")
         return JsonResponse({
             'success': False,
-            'error': 'Failed to run the V10.1 cycle. The details were written to the server log.'
+            'error': 'Failed to run the V8 cycle. The details were written to the server log.'
         })
 
     if not result.get('success'):
         return JsonResponse({
             'success': False,
-            'error': result.get('error') or result.get('message') or 'The V10.1 cycle did not trade.',
+            'error': result.get('error') or result.get('message') or 'The V8 cycle did not trade.',
             'regime': result.get('regime'),
         })
 
     return JsonResponse({
         'success': True,
-        'message': result.get('message', 'V10.1 cycle complete.'),
+        'message': result.get('message', 'V8 cycle complete.'),
         'portfolio': portfolio.name,
         'regime': result.get('regime'),
         'targets': result.get('targets', []),
@@ -2239,21 +2225,22 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
 
 def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings):
     """Internal helper to execute pending BUY signals adhering to buying power / max cap."""
-    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+    from trading.services.v8_panel import universe_tickers
 
-    # V10.1 is the sole strategy and only trades BIL/QQQ/QLD/TQQQ.  Pending
-    # signals for individual equities are stale legacy rows; purge them rather
-    # than letting a manual batch click buy them.
+    # V8 only trades its own cross-section.  Pending signals for names outside
+    # it are stale legacy rows; purge them rather than letting a manual batch
+    # click buy them.
+    universe = universe_tickers()
     stale = TradingSignal.objects.filter(
         signal_type="BUY", is_executed=False
-    ).exclude(stock__ticker__in=_V10_ASSETS)
+    ).exclude(stock__ticker__in=universe)
     if stale.exists():
         stale.delete()
 
     pending_buys = list(TradingSignal.objects.filter(
         signal_type='BUY',
         is_executed=False,
-        stock__ticker__in=_V10_ASSETS,
+        stock__ticker__in=universe,
     ).select_related('stock', 'momentum_score').order_by('momentum_score__rank', 'id'))
 
     if not pending_buys:
@@ -2472,7 +2459,7 @@ def execute_all_signals(request):
 
     # Bulk order execution mutates the same book as an automated rebalance.
     # Take the cross-process lock so a manual click cannot submit orders
-    # opposite to a V10.1 cycle already running in the daemon.
+    # opposite to a V8 cycle already running in the daemon.
     from trading.services.process_lock import (
         interprocess_lock,
         portfolio_rebalance_lock_name,
@@ -2565,7 +2552,7 @@ def execute_all_sells(request):
         }, status=400)
 
     # Same cross-process guard as the rebalance endpoints: a batch sell cannot
-    # overlap a V10.1 rotation that is already sizing the opposite leg.
+    # overlap a V8 rebalance that is already sizing the opposite leg.
     from trading.services.process_lock import (
         interprocess_lock,
         portfolio_rebalance_lock_name,
@@ -3409,13 +3396,13 @@ def delete_stock(request, ticker):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     stock = get_object_or_404(Stock, ticker=ticker.upper().strip())
     tk = stock.ticker
-    # Strategy V10.1's fixed basket is a production input.  Its bars are the
-    # regime history, needed even when the book currently holds BIL and no
+    # V8's reference tickers are a production input.  Their bars are the
+    # regime history, needed even when the book holds none of them and no
     # Position/Trade references the ETF.  Refuse the removal instead of
-    # cascading PriceData (and the whole SMA200/vol20 replay) away.
-    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+    # cascading PriceData (and the whole replay) away.
+    from trading.services.strategy_v8 import REFERENCE_TICKERS
 
-    if tk in _V10_ASSETS:
+    if tk in REFERENCE_TICKERS:
         return JsonResponse(
             {
                 'success': False,
@@ -3424,7 +3411,7 @@ def delete_stock(request, ticker):
                 'protected': True,
                 'ticker': tk,
                 'error': (
-                    f"{tk} is a locked Strategy V10.1 asset and cannot be "
+                    f"{tk} is a locked V8 reference asset and cannot be "
                     "removed from the universe."
                 ),
             },
@@ -3642,7 +3629,7 @@ def liquidate_all_positions(request, portfolio_id):
         manual_settings.save(update_fields=["manual_liquidation_at", "updated_at"])
         detail = (
             "[MANUAL OVERRIDE] Manual emergency liquidation completed. "
-            "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
+            "Automated V8 re-entry paused briefly; the next cycle resumes after the cooldown."
         )
         if not report.complete:
             detail += (
@@ -3752,7 +3739,7 @@ def settings_view(request):
         } if first_log else None,
     }
 
-    # Report the same V10.1 replay the execution host uses, not the retired
+    # Report the same V8 replay the execution host uses, not the retired
     # V7 RHI/SPY score.  The header also needs the active portfolio so the
     # paper/live pill is correct.
     from trading.services.market_regime import get_display_regime
@@ -3826,30 +3813,6 @@ def save_settings(request):
             chosen_strat = str(request.POST.get("strategy", "v8")).strip().lower()
             if chosen_strat == "v8":
                 s.strategy = "v8"
-        # The multi-slot allocator is research-only, so every settings write
-        # repairs a crafted/legacy row rather than letting it reach the daemon.
-        requested_multi_slot = (
-            str(request.POST.get("slot_mode", "")).strip().lower() == "multi_slot"
-        )
-        s.slot_mode = "v10_single"
-        if "core_slots" in request.POST:
-            try:
-                s.core_slots = max(0, min(20, int(request.POST.get("core_slots", "5") or 5)))
-            except (ValueError, TypeError):
-                s.core_slots = 5
-        if "active_slots" in request.POST:
-            try:
-                s.active_slots = max(1, min(50, int(request.POST.get("active_slots", "20") or 20)))
-            except (ValueError, TypeError):
-                s.active_slots = 20
-        if "slot_max_weight" in request.POST:
-            raw_weight = parse_finite_decimal(request.POST.get("slot_max_weight"))
-            if raw_weight is None:
-                s.slot_max_weight = Decimal("0.0400")
-            else:
-                s.slot_max_weight = max(
-                    Decimal("0.001"), min(Decimal("0.20"), raw_weight)
-                )
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):
@@ -3975,26 +3938,6 @@ def save_settings(request):
                 ]
             )
 
-        if "overnight_execution_mode" in request.POST:
-            from trading.services.overnight_policy import OVERNIGHT_MODES
-
-            requested_mode = (
-                (request.POST.get("overnight_execution_mode") or "off").strip().lower()
-            )
-            # Never accept an unknown value that could silently enable trading.
-            s.overnight_execution_mode = (
-                requested_mode if requested_mode in OVERNIGHT_MODES else "off"
-            )
-
-        def _overnight_decimal(field: str, current, maximum: Decimal):
-            raw = request.POST.get(field)
-            if raw is None or str(raw).strip() == "":
-                return current
-            value = parse_positive_finite_decimal(raw)
-            if value is None:
-                return current
-            return min(value, maximum)
-
         def _positive_bps(field: str, current, maximum: int):
             raw = request.POST.get(field)
             if raw is None or str(raw).strip() == "":
@@ -4007,28 +3950,6 @@ def save_settings(request):
                 return current
             return min(value, maximum)
 
-        if "overnight_entry_tolerance_pct" in request.POST:
-            s.overnight_entry_tolerance_pct = _overnight_decimal(
-                "overnight_entry_tolerance_pct",
-                s.overnight_entry_tolerance_pct,
-                Decimal("5.00"),
-            )
-        if "overnight_exit_tolerance_pct" in request.POST:
-            s.overnight_exit_tolerance_pct = _overnight_decimal(
-                "overnight_exit_tolerance_pct",
-                s.overnight_exit_tolerance_pct,
-                Decimal("10.00"),
-            )
-        if "overnight_max_spread_bps" in request.POST:
-            s.overnight_max_spread_bps = _positive_bps(
-                "overnight_max_spread_bps", s.overnight_max_spread_bps, 1000
-            )
-        if "overnight_exit_max_spread_bps" in request.POST:
-            s.overnight_exit_max_spread_bps = _positive_bps(
-                "overnight_exit_max_spread_bps",
-                s.overnight_exit_max_spread_bps,
-                2000,
-            )
         if "slippage_alert_cap_bps" in request.POST:
             # The settings form has always posted this field; without a handler
             # the value was silently discarded and the cap stayed at its default.
@@ -4079,8 +4000,6 @@ def save_settings(request):
             s.save()
 
         msg = f"Settings updated successfully! Cap: ${s.max_capital_per_stock:,.0f} | Auto-Trading: {'ON' if s.auto_trading_enabled else 'OFF'} | Rapid-Fire: {'ON' if s.rapid_fire_enabled else 'OFF'} ({s.rapid_fire_interval_seconds}s) | Interval: {s.execution_interval_minutes}m."
-        if requested_multi_slot:
-            msg += " Multi-Slot is research-only; Strategy V10.1 remains the live strategy."
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":
             return JsonResponse({"success": True, "message": msg})
 
@@ -4282,10 +4201,10 @@ def clear_automation_logs(request):
 
 
 # ---------------------------------------------------------------------------
-# Time Machine / Historical Testing & Accuracy Simulator (Strategy V10.1)
+# Historical simulator (Strategy V8)
 # ---------------------------------------------------------------------------
 
-def _v10_sim_bounds():
+def _stored_price_bounds():
     """First and last QQQ session stored in the operational price table."""
 
     from django.db.models import Max, Min
@@ -4297,27 +4216,8 @@ def _v10_sim_bounds():
     return {"min": agg["first"] or today, "max": agg["last"] or today}
 
 
-def simulator_view(request):
-    """The Time Machine simulator, now running Strategy V10.1."""
-    bounds = _v10_sim_bounds()
-    # The template's date input and label read min_date/max_date; keep the
-    # original min/max keys for any other callers.
-    bounds_context = dict(bounds)
-    bounds_context["min_date"] = bounds["min"]
-    bounds_context["max_date"] = bounds["max"]
-    recent_simulations = SimulationRun.visible_to(request.user).order_by("-created_at")[:10]
-    system_settings = SystemSettings.get_settings()
-
-    context = {
-        "bounds": bounds_context,
-        "recent_simulations": recent_simulations,
-        "settings": system_settings,
-    }
-    return render(request, "trading/simulator.html", context)
-
-
 def api_random_simulation_date(request):
-    """Random start date with enough warmup behind it for a decision."""
+    """Random start date with enough warmup behind it for a V8 decision."""
     import random
     from datetime import timedelta
 
@@ -4332,330 +4232,39 @@ def api_random_simulation_date(request):
             "error": "Simulation duration must be between 1 and 3650 days.",
         }, status=400)
 
-    if (request.GET.get("strategy") or "").strip().lower() == "v8":
-        from trading.services import v8_simulator
+    from trading.services import v8_simulator
 
-        if not v8_simulator.panel_available():
-            return JsonResponse({
-                "success": False,
-                "error": (
-                    "V8 needs the research panel or the stored price table; "
-                    "neither is available on this server."
-                ),
-            }, status=400)
-        try:
-            v8_bounds = v8_simulator.bounds()
-        except ValueError as exc:
-            return JsonResponse({"success": False, "error": str(exc)}, status=400)
-        span = (v8_bounds["max"] - v8_bounds["min"]).days
-        if span <= duration:
-            return JsonResponse({
-                "success": False,
-                "error": "Not enough staged panel history to run a V8 simulation.",
-            })
-        offset = random.randint(0, span - duration)
-        start = v8_bounds["min"] + timedelta(days=offset)
-        return JsonResponse({
-            "success": True,
-            "random_date": start.strftime("%Y-%m-%d"),
-        })
-
-    bounds = _v10_sim_bounds()
-    span = (bounds["max"] - bounds["min"]).days
-    warmup_days = 300  # ~200 sessions of SMA200 warmup plus the confirmation
-    if span <= duration + warmup_days:
+    if not v8_simulator.panel_available():
         return JsonResponse({
             "success": False,
-            "error": "Not enough stored QQQ history to run a V10.1 simulation.",
+            "error": (
+                "V8 needs the research panel or the stored price table; "
+                "neither is available on this server."
+            ),
+        }, status=400)
+    try:
+        v8_bounds = v8_simulator.bounds()
+    except ValueError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
+    span = (v8_bounds["max"] - v8_bounds["min"]).days
+    if span <= duration:
+        return JsonResponse({
+            "success": False,
+            "error": "Not enough staged panel history to run a V8 simulation.",
         })
-    offset = random.randint(warmup_days, span - duration)
-    start = bounds["min"] + timedelta(days=offset)
+    offset = random.randint(0, span - duration)
+    start = v8_bounds["min"] + timedelta(days=offset)
     return JsonResponse({
         "success": True,
         "random_date": start.strftime("%Y-%m-%d"),
     })
 
 
-def _v10_simulation_payload(result):
-    """Serialize a V10SimResult into the JSON shape simulator.html renders.
-
-    The simulator JavaScript expects dollar return, alpha, Sharpe/Sortino,
-    profit factor, win/loss averages and a richer trade log than the raw
-    V10SimResult dataclass exposes.  Keeping the mapping here ensures the API
-    and the template cannot drift apart again.
-    """
-    metrics = result.metrics or {}
-    closed_trades = list(result.closed_trades or [])
-    benchmark = (result.benchmark or {}).get("SPY", {}) or {}
-
-    initial_capital = float(result.initial_capital)
-    final_equity = float(result.final_equity)
-    total_return_pct = float(metrics.get("total_return_pct", 0.0) or 0.0)
-    benchmark_return_pct = float(benchmark.get("total_return_pct", 0.0) or 0.0)
-
-    def _average(items, key):
-        if not items:
-            return 0.0
-        return sum(float(item.get(key) or 0.0) for item in items) / len(items)
-
-    wins = [t for t in closed_trades if float(t.get("pnl") or 0.0) > 0]
-    losses = [t for t in closed_trades if float(t.get("pnl") or 0.0) <= 0]
-    total_pnl = sum(float(t.get("pnl") or 0.0) for t in closed_trades)
-
-    equity_curve = [
-        {
-            "date": str(row["date"]),
-            "equity": row["equity"],
-            "benchmark": row.get("spy", 0.0),
-            "drawdown": round(row["drawdown"] * 100.0, 2),
-            "regime": row["regime"],
-            "open_positions": int(row.get("positions") or 0),
-        }
-        for row in result.equity_curve
-    ]
-
-    trade_log = []
-    for trade in closed_trades:
-        pnl = float(trade.get("pnl") or 0.0)
-        pnl_pct = float(trade.get("pnl_pct") or 0.0) * 100.0
-        trade_log.append({
-            "date": str(trade.get("exit_date", "")),
-            "entry_date": str(trade.get("entry_date", "")),
-            "exit_date": str(trade.get("exit_date", "")),
-            "ticker": trade.get("ticker", ""),
-            "action": "SELL",
-            "quantity": trade.get("quantity", 0),
-            "shares": trade.get("quantity", 0),
-            "price": float(trade.get("exit_price") or 0.0),
-            "buy_price": float(trade.get("entry_price") or 0.0),
-            "sell_price": float(trade.get("exit_price") or 0.0),
-            "pnl": pnl,
-            "pnl_pct": round(pnl_pct, 2),
-            "is_win": pnl > 0,
-            "reason": trade.get("reason", ""),
-        })
-
-    return {
-        "initial_capital": initial_capital,
-        "final_equity": final_equity,
-        "total_return_pct": total_return_pct,
-        "total_return_usd": round(final_equity - initial_capital, 2),
-        "benchmark_return_pct": benchmark_return_pct,
-        "alpha_pct": round(total_return_pct - benchmark_return_pct, 2),
-        "win_rate_pct": float(metrics.get("win_rate_pct", 0.0) or 0.0),
-        "total_trades": int(metrics.get("trades", 0) or 0),
-        "winning_trades": int(metrics.get("wins", 0) or 0),
-        "losing_trades": int(metrics.get("losses", 0) or 0),
-        "max_drawdown_pct": float(metrics.get("max_drawdown_pct", 0.0) or 0.0),
-        "cagr_pct": float(metrics.get("cagr_pct", 0.0) or 0.0),
-        "sharpe": float(metrics.get("sharpe", 0.0) or 0.0),
-        "sharpe_ratio": float(metrics.get("sharpe", 0.0) or 0.0),
-        "sortino_ratio": float(metrics.get("sortino", 0.0) or 0.0),
-        "profit_factor": float(metrics.get("profit_factor", 0.0) or 0.0),
-        "expectancy_usd": round(total_pnl / len(closed_trades), 2) if closed_trades else 0.0,
-        "avg_win_usd": round(_average(wins, "pnl"), 2),
-        "avg_loss_usd": round(abs(_average(losses, "pnl")), 2),
-        "avg_win_pct": round(_average(wins, "pnl_pct") * 100.0, 2),
-        "avg_loss_pct": round(abs(_average(losses, "pnl_pct") * 100.0), 2),
-        "duration_days": result.sessions,
-        "end_date": str(result.end),
-        "equity_curve": equity_curve,
-        "trade_log": trade_log,
-        "regime_attribution": result.regime_attribution,
-    }
-
-
-def api_run_simulation(request):
-    """Run Strategy V10.1 over a historical window and return its metrics."""
-    import json
-    from datetime import datetime, timedelta
-    from decimal import Decimal as _Decimal
-
-    from trading.services.engine_v10 import V10Engine
-    from trading.services.execution_costs import CostModel
-    from trading.services.strategy_v10 import DEFAULT_V10_CONFIG
-    from trading.services.v10_simulator import V10Feed, V10SimConfig, V10Simulator
-
-    if request.method != "POST":
-        return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
-
-    try:
-        data = request.POST
-        if request.content_type == "application/json" and request.body:
-            try:
-                data = json.loads(request.body.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
-                return JsonResponse(
-                    {"success": False, "error": "Invalid JSON body."},
-                    status=400,
-                )
-            if not isinstance(data, dict):
-                return JsonResponse(
-                    {"success": False, "error": "Invalid JSON body."},
-                    status=400,
-                )
-
-        start_date_str = str(data.get("start_date") or "").strip()
-        if not start_date_str:
-            return JsonResponse(
-                {"success": False, "error": "Start date is required."},
-                status=400,
-            )
-        try:
-            start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
-        except (TypeError, ValueError):
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": "Start date must be a valid YYYY-MM-DD date.",
-                },
-                status=400,
-            )
-        try:
-            duration_days = int(data.get("duration_days", "60"))
-        except (TypeError, ValueError):
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": "duration_days must be a positive integer.",
-                },
-                status=400,
-            )
-        if duration_days < 1 or duration_days > 3650:
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": "duration_days must be between 1 and 3650.",
-                },
-                status=400,
-            )
-        import math
-
-        try:
-            initial_capital = float(data.get("initial_capital", "250000.00"))
-        except (TypeError, ValueError):
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": "initial_capital must be a positive number.",
-                },
-                status=400,
-            )
-        if not math.isfinite(initial_capital) or initial_capital <= 0:
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": "initial_capital must be a positive number.",
-                },
-                status=400,
-            )
-
-        engine = V10Engine()
-        bars = engine.load_bars()
-        if not bars.get("QQQ"):
-            # Distinguish "nothing stored" from "stored but unusable": the
-            # second case is a data-quality problem and telling the operator to
-            # "load price data" sends them looking for rows that already exist.
-            stored = PriceData.objects.filter(stock__ticker="QQQ").count()
-            if not stored:
-                return JsonResponse({
-                    "success": False,
-                    "error": (
-                        "No QQQ price history stored; load price data before "
-                        "simulating."
-                    ),
-                })
-            reasons = sorted(
-                {b["reason"] for b in engine.unverified_bars if b["ticker"] == "QQQ"}
-            )
-            detail = reasons[0] if reasons else (
-                "every QQQ bar is missing a usable adjusted close"
-            )
-            return JsonResponse({
-                "success": False,
-                "error": (
-                    f"{stored} QQQ bars are stored but none is usable: {detail}"
-                ),
-            })
-
-        bounds = _v10_sim_bounds()
-        # A start date outside the stored history used to reach the simulator
-        # and blow up inside run() as a generic 500.  Say what the range is.
-        if start_date < bounds["min"] or start_date > bounds["max"]:
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": (
-                        "Start date must be between "
-                        f"{bounds['min']:%Y-%m-%d} and {bounds['max']:%Y-%m-%d} "
-                        "\u2014 the stored QQQ price history."
-                    ),
-                },
-                status=400,
-            )
-        end_date = min(start_date + timedelta(days=duration_days), bounds["max"])
-        feed = V10Feed(bars, DEFAULT_V10_CONFIG)
-        if not feed.sessions_between(start_date, end_date):
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": (
-                        f"No trading sessions between {start_date:%Y-%m-%d} and "
-                        f"{end_date:%Y-%m-%d}."
-                    ),
-                },
-                status=400,
-            )
-        sim = V10Simulator(
-            feed,
-            V10SimConfig(
-                initial_capital=_Decimal(str(initial_capital)),
-                start=start_date,
-                end=end_date,
-                costs=CostModel(price_tick=_Decimal("0.000001")),
-                strategy_config=DEFAULT_V10_CONFIG,
-            ),
-        )
-        result = sim.run(start_date, end_date)
-        res = _v10_simulation_payload(result)
-
-        sim_run = SimulationRun.objects.create(
-            owner=request.user if request.user.is_authenticated else None,
-            name=f"V10.1 ({start_date_str} +{result.sessions}d)",
-            strategy="v10",
-            start_date=start_date,
-            end_date=result.end,
-            duration_days=result.sessions,
-            initial_capital=_Decimal(str(res["initial_capital"])),
-            final_equity=_Decimal(str(res["final_equity"])),
-            total_return_pct=_Decimal(str(res["total_return_pct"])),
-            benchmark_return_pct=_Decimal(str(res["benchmark_return_pct"])),
-            win_rate_pct=_Decimal(str(res["win_rate_pct"])),
-            total_trades=res["total_trades"],
-            winning_trades=res["winning_trades"],
-            losing_trades=res["losing_trades"],
-            max_drawdown_pct=_Decimal(str(res["max_drawdown_pct"])),
-            equity_curve_json=json.dumps(res["equity_curve"]),
-            trade_log_json=json.dumps(res["trade_log"]),
-        )
-
-        res["simulation_id"] = sim_run.id
-        return JsonResponse({"success": True, "result": res})
-
-    except Exception as e:
-        logger.error(f"V10.1 simulation failed: {e}", exc_info=True)
-        return JsonResponse({
-            "success": False,
-            "error": "Simulation failed. The details were written to the server log.",
-        }, status=500)
-
-
 def api_run_v8_simulation(request):
     """Run Strategy V8 over a historical window and return its metrics.
 
-    The live book is V8; the V10.1 simulator next door replays the legacy
-    engine.  This endpoint replays the same ``strategy_v8.replay`` the live
-    engine and ``backtest_v8`` use, over the research CSV panel.
+    The live book is V8 and this endpoint replays the same ``strategy_v8.replay``
+    the live engine and ``backtest_v8`` use, over the research CSV panel.
     """
     import json
     import math

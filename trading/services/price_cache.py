@@ -1,7 +1,7 @@
 """Shared cache keys for the latest-close resolver.
 
 ``PriceData`` is written from several paths (legacy refresh, momentum backfill,
-V10 history upsert, management commands).  Every one of them must invalidate the
+history upsert, management commands).  Every one of them must invalidate the
 resolver entry for the affected stock, otherwise the dashboard can show the
 previous session's close for up to the cache TTL after new bars arrive.
 """

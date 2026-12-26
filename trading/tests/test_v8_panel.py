@@ -347,7 +347,7 @@ class RefreshTests(TestCase):
             )
         ]
         with patch(
-            "trading.management.commands.seed_v10_history.fetch", return_value=raw
+            "trading.services.yahoo_bars.fetch", return_value=raw
         ):
             bars = v8_panel._fetch_adjusted("AAA", D3, D4)
         self.assertEqual(len(bars), 1)
@@ -364,7 +364,7 @@ class RefreshTests(TestCase):
     def test_fetch_adjusted_drops_bars_without_an_adjusted_close(self):
         raw = [(D4, 100.0, 110.0, 90.0, 100.0, 1_000_000, None, "rth", 960)]
         with patch(
-            "trading.management.commands.seed_v10_history.fetch", return_value=raw
+            "trading.services.yahoo_bars.fetch", return_value=raw
         ):
             self.assertEqual(v8_panel._fetch_adjusted("AAA", D3, D4), [])
 

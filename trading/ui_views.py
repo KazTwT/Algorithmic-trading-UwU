@@ -754,155 +754,6 @@ def _split_unit(text):
     return text, ""
 
 
-# The five rungs V10.1 can occupy, in ladder order, with the asset each one
-# holds.  This is the same mapping ``market_regime.get_display_regime`` labels.
-REGIME_LADDER = (
-    ("RISK_OFF", "Risk off", "BIL"),
-    ("DIP", "Dip", "QLD"),
-    ("CALM", "Calm", "TQQQ"),
-    ("ELEVATED", "Elevated", "QLD"),
-    ("CHOPPY", "Choppy", "QQQ"),
-)
-
-# The zone bar runs 0 -> the panic threshold, so the right edge is 0.60 vol.
-GAUGE_MAX_VOL = 0.60
-
-
-def _v10_replay():
-    """Replay the V10 state machine over stored history.
-
-    Returns ``(decision, rungs, config)`` where ``rungs`` is one
-    ``(date, regime, vol20, notes)`` tuple per session, or ``(None, [], {})``
-    when there is no history to replay.  This is the same replay the execution
-    host acts on, so nothing derived from it can disagree with the live
-    decision.
-
-    The replay walks every stored session (~0.5s), so the result is cached and
-    keyed on the stored V10 data fingerprint: a new or corrected bar yields a
-    fresh replay instead of serving the old one.
-    """
-    from django.core.cache import cache
-
-    from trading.services.v10_history import v10_data_fingerprint
-
-    rows, max_id, last = v10_data_fingerprint()
-    cache_key = f"ui_v10_replay:{rows}:{max_id}:{last}"
-    cached = cache.get(cache_key)
-    if cached is not None:
-        return cached
-    try:
-        from trading.services.engine_v10 import REGIME_TICKER, V10Engine, V10Feed
-        from trading.services.strategy_v10 import V10State, generate_v10_decision
-
-        engine = V10Engine()
-        bars = engine.load_bars()
-        if not bars.get(REGIME_TICKER):
-            return None, [], {}
-        feed = V10Feed(bars, engine.config)
-        state = V10State()
-        rungs = []
-        decision = None
-        for day in feed.regime_series.dates:
-            decision = generate_v10_decision(feed.frame(day), state, engine.config)
-            state = decision.state
-            rungs.append(
-                (day, decision.regime, decision.qqq_vol20, decision.notes)
-            )
-    except Exception:
-        return None, [], {}
-    result = (decision, rungs, dict(engine.config))
-    cache.set(cache_key, result, 300)
-    return result
-
-
-def _regime_age(replay=None):
-    """How long the current rung has held, from the engine's own replay.
-
-    Counts the trailing run of identical rungs, so the age can never disagree
-    with the decision the execution host acts on.  Returns
-    ``(sessions, since_date, below_count)``; every element is ``None`` when
-    there is no history to replay.  Pass ``replay`` to reuse a
-    ``_v10_replay()`` result instead of replaying a second time.
-    """
-    decision, rungs, _config = replay if replay is not None else _v10_replay()
-    if not rungs or decision is None:
-        return None, None, None
-
-    current = rungs[-1][1]
-    sessions = 0
-    since = rungs[-1][0]
-    for day, rung, _vol, _notes in reversed(rungs):
-        if rung != current:
-            break
-        sessions += 1
-        since = day
-    return sessions, since, getattr(decision.state, "below_count", None)
-
-
-#: Why the state machine moved, keyed on the ``notes`` the decision carries.
-TRIGGER_TEXT = {
-    "panic_vol": "20-day vol crossed the 0.60 panic line",
-    "dual_sma": "SMA50 fell below SMA200",
-    "below_slow": "5 consecutive closes below the 200-day",
-    "dip": "RSI dip entry",
-    "defensive": "defensive sleeve above its own 200-day",
-    "below_fast": "close fell below the 50-day",
-    "reentry": "post-exit cooldown",
-    "reentry_confirm": "re-entry confirmation not met",
-    "not_ready": "not enough history",
-}
-
-
-def _trigger_text(notes, vol20):
-    """The human reason for a rung change, from the decision's own notes."""
-    for note in notes or ():
-        if note in TRIGGER_TEXT:
-            return TRIGGER_TEXT[note]
-    if vol20 is None:
-        return "vol ladder step"
-    return f"20-day vol {vol20:.3f} stepped the ladder"
-
-
-def _below_text(below_count, confirm):
-    """Consecutive closes below the 200-day against the confirmation count.
-
-    The state machine keeps counting after the gate opens, so a raw
-    ``f"{below_count} of {confirm}"`` read "25 of 5" on a live page.
-    """
-    if below_count is None or confirm is None:
-        return "\u2014"
-    if below_count > confirm:
-        return f"{below_count} \u00b7 confirmed"
-    return f"{below_count} of {confirm}"
-
-
-def _transition_rows(rungs, limit: int = 8):
-    """Every rung change in the replay, newest first.
-
-    ``held`` is how many sessions the *previous* rung survived; it is ``None``
-    for the opening row, which is where the replay starts rather than a change.
-    """
-    rows = []
-    previous = None
-    last_change = 0
-    for index, (day, rung, vol20, notes) in enumerate(rungs):
-        if previous is not None and rung == previous:
-            continue
-        rows.append(
-            {
-                "date": day,
-                "from": previous,
-                "to": rung,
-                "vol": vol20,
-                "held": (index - last_change) if previous is not None else None,
-                "trigger": _trigger_text(notes, vol20),
-            }
-        )
-        previous = rung
-        last_change = index
-    rows.reverse()
-    return rows[:limit]
-
 
 def _parse_date(value):
     """A ``date`` from an ISO string (or a date already), else ``None``."""
@@ -914,31 +765,6 @@ def _parse_date(value):
         return date.fromisoformat(str(value)[:10])
     except (TypeError, ValueError):
         return None
-
-
-def _gauge_tick(edge):
-    """One threshold marker on the 0 -> ``GAUGE_MAX_VOL`` track."""
-    if edge is None:
-        return None
-    return {
-        "left": f"{min(max(edge / GAUGE_MAX_VOL * 100.0, 0.0), 100.0):.1f}%",
-        "label": f"{edge:.2f}",
-    }
-
-
-def _gauge_zones(calm, high, panic):
-    """The three coloured zones of the vol track, as widths of the full bar.
-
-    Derived from the engine's own thresholds so the zones cannot drift away
-    from the ticks drawn on top of them.
-    """
-    edges = (0.0, calm, high, panic)
-    if any(edge is None for edge in edges):
-        return []
-    return [
-        f"{max(b - a, 0.0) / GAUGE_MAX_VOL * 100.0:.3f}%"
-        for a, b in zip(edges, edges[1:])
-    ]
 
 
 def _v8_sizing_notes(
@@ -1201,55 +1027,10 @@ def desk(request):
         since_stamp = getattr(main_portfolio, "created_at", None)
     since_label = _day_month(since_stamp)
 
-    # --- regime ladder, gauge and age ---------------------------------------
+    # --- regime vote ---------------------------------------------------------
     # V8 has no rungs: its regime is an 11-window SPY vote that scales gross.
-    # V10.1 was retired on 2026-12-25, so the V8 branch is the only one left.
-    is_v8 = True
     regime_status = (regime.get("status") or "DATA_PENDING").upper()
-    v8 = _v8_regime_context(regime) if is_v8 else None
-    regime_steps = []
-    age_sessions = age_since = below_count = None
-    gauge_now = "\u2014"
-    gauge_left = "0%"
-    below_text = "\u2014"
-    ticks = []
-    zones = []
-    calm_edge = high_edge = panic_edge = None
-    reentry_pct = None
-    trigger_text = ""
-    if not is_v8:
-        replay = _v10_replay()
-        decision, _rungs, config = replay
-        regime_steps = [
-            {"name": name, "ticker": ticker, "on": status == regime_status}
-            for status, name, ticker in REGIME_LADDER
-        ]
-        age_sessions, age_since, below_count = _regime_age(replay)
-        vol_float = float(vol20) if vol20 else None
-        gauge_now = f"{vol_float:.3f}" if vol_float is not None else "\u2014"
-        gauge_left = (
-            f"{min(max(vol_float / GAUGE_MAX_VOL * 100.0, 0.0), 100.0):.1f}%"
-            if vol_float is not None
-            else "0%"
-        )
-        confirm = config.get("confirm_sessions")
-        below_text = _below_text(below_count, confirm)
-        calm_edge = _num(config.get("vol_calm"))
-        high_edge = _num(config.get("vol_high"))
-        panic_edge = _num(config.get("panic_vol"))
-        reentry = _num(config.get("reentry_buffer"))
-        reentry_pct = reentry * 100.0 if reentry is not None else None
-        zones = _gauge_zones(calm_edge, high_edge, panic_edge)
-        ticks = [
-            t
-            for t in (
-                _gauge_tick(calm_edge),
-                _gauge_tick(high_edge),
-                _gauge_tick(panic_edge),
-            )
-            if t
-        ]
-        trigger_text = _trigger_text(getattr(decision, "notes", None), vol_float)
+    v8 = _v8_regime_context(regime)
 
     # --- activity feed -------------------------------------------------------
     activity = []
@@ -1372,13 +1153,9 @@ def desk(request):
             "recent_trades": ctx["recent_trades"],
             "activity": activity,
             "regime": regime,
-            "is_v8": is_v8,
             "v8": v8,
             "regime_label": _regime_label(regime.get("status")),
             "regime_status": regime_status,
-            "regime_steps": regime_steps,
-            "regime_age_sessions": age_sessions,
-            "regime_age_since": _day_month(age_since),
             "regime_stale": regime_stale,
             "next_eval": shell_decision_time(),
             "regime_as_of": regime.get("as_of"),
@@ -1390,16 +1167,6 @@ def desk(request):
             "sma_distance": pct(sma_distance) if sma_distance is not None else "\u2014",
             "sma_above": (sma_distance or Decimal("0")) >= 0,
             "vol20": f"{Decimal(str(vol20)):.1%}" if vol20 else "\u2014",
-            "gauge_now": gauge_now,
-            "gauge_left": gauge_left,
-            "below_text": below_text,
-            "ticks": ticks,
-            "zones": zones,
-            "calm_edge": calm_edge,
-            "high_edge": high_edge,
-            "panic_edge": panic_edge,
-            "reentry_pct": reentry_pct,
-            "trigger_text": trigger_text,
             "regime_description": regime.get("description") or "",
             "regime_target": regime.get("target"),
             "main_portfolio": main_portfolio,
@@ -2176,9 +1943,9 @@ def universe(request):
     )
 
     rows = []
-    # Strategy V10.1's fixed basket is a production input: ``delete_stock``
-    # refuses it, so the row must not offer a Remove button that can only fail.
-    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+    # V8's reference tickers are a production input: ``delete_stock`` refuses
+    # them, so the row must not offer a Remove button that can only fail.
+    from trading.services.strategy_v8 import REFERENCE_TICKERS
 
     for stock in stocks:
         row = (
@@ -2220,7 +1987,7 @@ def universe(request):
                 # for the page that is actually rendered, so they are added
                 # after pagination (551 rows × 3 reverses was ~100 ms).
                 "data_name": f"{stock.ticker} {stock.name or stock.ticker} {stock.sector or '\u2014'}".lower(),
-                "locked": stock.ticker in _V10_ASSETS,
+                "locked": stock.ticker in REFERENCE_TICKERS,
             }
         )
 
@@ -2314,11 +2081,6 @@ def universe(request):
             "enabled_count": sum(1 for r in rows if r["is_active"]),
             "add_url": reverse("trading:add_custom_stock"),
             "discover_url": reverse("trading:discover_market_momentum"),
-            # slot_max_weight is stored as a fraction (0.04 = 4%); the card
-            # printed it raw, so the page read "Slot weight 0.0400%".
-            "slot_max_weight_pct": (
-                settings_obj.slot_max_weight or Decimal("0.04")
-            ) * 100,
             # The discover panel pre-unticks names already tracked.
             "tracked_tickers": [r["ticker"] for r in rows],
         }
@@ -2330,24 +2092,14 @@ def universe(request):
 # /how/ — the mechanism, rendered from the live replay
 # ---------------------------------------------------------------------------
 
-#: The vol ladder, in the order the state machine walks it.  ``(status, lo, hi)``
-#: where ``hi is None`` means "and above".  The thresholds come from the config
-#: at request time; this only fixes the order and the labels.
-VOL_BANDS = (
-    ("CALM", "Calm", "vol_calm"),
-    ("ELEVATED", "Elevated", "vol_high"),
-    ("CHOPPY", "Choppy", "panic_vol"),
-    ("RISK_OFF", "Risk off", None),
-)
-
-
 @login_required
 def how(request):
-    """The mechanism, rendered from the same replay the execution host acts on.
+    """The mechanism, rendered from the live V8 regime and the published audits.
 
-    Nothing on this page is a literal: the regime, the vol, the trend distance,
-    the transition log and the friction ladder all come from the engine's own
-    replay or from the published audit table in ``services/v8_friction.py``.
+    Nothing on this page is a literal: the vote, the vol scale, the gross
+    ceiling and the rebalance log come from ``_v8_regime_context`` (the same
+    display regime the desk reads) and the friction ladder from the published
+    audit table in ``services/v8_friction.py``.
     """
     from trading.services import v8_flat, v8_friction, v8_opportunity
     from trading.views import _dashboard_context
@@ -2358,32 +2110,15 @@ def how(request):
     display_regime = ctx["market_regime_data"]
 
     # V8 has no rungs and no vol ladder: its regime is an 11-window SPY vote
-    # that scales gross.  Branch before the V10 replay so the page never shows
-    # one engine's numbers under the other's name.
-    is_v8 = True  # V10.1 retired 2026-12-25
-    v8 = _v8_regime_context(display_regime) if is_v8 else None
+    # that scales gross.
+    v8 = _v8_regime_context(display_regime)
 
-    replay = (None, [], {}) if is_v8 else _v10_replay()
-    decision, rungs, config = replay
-    age_sessions, age_since, below_count = (
-        (None, None, None) if is_v8 else _regime_age(replay)
-    )
-
-    # --- the live decision, with the cached display regime as the fallback ----
     status = (display_regime.get("status") or "DATA_PENDING").upper()
-    if decision is not None and decision.regime:
-        status = str(decision.regime).upper()
     regime_name = REGIME_LABELS.get(status, "Data pending")
 
-    vol20 = _num(decision.qqq_vol20) if decision is not None else None
-    if vol20 is None:
-        vol20 = _num(display_regime.get("qqq_vol20"))
-    close = _num(decision.qqq_close) if decision is not None else None
-    if close is None:
-        close = _num(display_regime.get("qqq_close"))
-    slow = _num(decision.qqq_sma_slow) if decision is not None else None
-    if slow is None:
-        slow = _num(display_regime.get("qqq_sma200"))
+    vol20 = _num(display_regime.get("qqq_vol20"))
+    close = _num(display_regime.get("qqq_close"))
+    slow = _num(display_regime.get("qqq_sma200"))
 
     sma_distance = None
     if close is not None and slow:
@@ -2414,132 +2149,47 @@ def how(request):
     top_ticker = top.stock.ticker if top is not None else None
     top_weight_text = f"{top_weight:.1f}%" if top_weight is not None else None
     gross_text = f"{gross:.2f}\u00d7" if equity else None
-    age_since_text = (
-        f"{age_since.day} {age_since.strftime('%b')}"
-        if age_since is not None
-        else None
-    )
 
     # --- the four steps of the loop -----------------------------------------
-    as_of = getattr(decision, "as_of", None) if decision is not None else None
-    if as_of is None and is_v8:
-        as_of = _parse_date(display_regime.get("as_of"))
+    as_of = _parse_date(display_regime.get("as_of"))
     as_of_text = (
         f"{as_of.day} {as_of.strftime('%b')}" if as_of is not None else "\u2014"
     )
-    target_ticker = "\u2014"
-    if decision is not None and decision.targets:
-        target_ticker = decision.targets[0].ticker
 
-    if is_v8:
-        flow = [
-            {
-                "n": 1,
-                "title": "Read",
-                "question": (
-                    f"Every close in the universe, and SPY's {v8['window_count']} averages."
-                ),
-                "value": as_of_text,
-            },
-            {
-                "n": 2,
-                "title": "Decide",
-                "question": (
-                    f"How many of SPY's {v8['window_count']} windows is the index above?"
-                ),
-                "value": v8["vote_text"],
-            },
-            {
-                "n": 3,
-                "title": "Target",
-                "question": "The top names by momentum, scaled by vote and vol.",
-                "value": v8["gross_text"],
-            },
-            {
-                "n": 4,
-                "title": "Fill",
-                "question": "When it actually happens.",
-                "value": fill_when,
-            },
-        ]
-    else:
-        flow = [
-            {
-                "n": 1,
-                "title": "Read",
-                "question": "The close, the two averages and 20-day vol.",
-                "value": as_of_text,
-            },
-            {
-                "n": 2,
-                "title": "Decide",
-                "question": "Is the market calm, choppy or falling?",
-                "value": regime_name,
-            },
-            {
-                "n": 3,
-                "title": "Target",
-                "question": "Which fund, and how much of equity.",
-                "value": target_ticker,
-            },
-            {
-                "n": 4,
-                "title": "Fill",
-                "question": "When it actually happens.",
-                "value": fill_when,
-            },
-        ]
+    flow = [
+        {
+            "n": 1,
+            "title": "Read",
+            "question": (
+                f"Every close in the universe, and SPY's {v8['window_count']} averages."
+            ),
+            "value": as_of_text,
+        },
+        {
+            "n": 2,
+            "title": "Decide",
+            "question": (
+                f"How many of SPY's {v8['window_count']} windows is the index above?"
+            ),
+            "value": v8["vote_text"],
+        },
+        {
+            "n": 3,
+            "title": "Target",
+            "question": "The top names by momentum, scaled by vote and vol.",
+            "value": v8["gross_text"],
+        },
+        {
+            "n": 4,
+            "title": "Fill",
+            "question": "When it actually happens.",
+            "value": fill_when,
+        },
+    ]
 
-    # --- the vol ladder, current rung lit -----------------------------------
-    bands = []
-    previous = 0.0
-    for band_status, band_name, key in VOL_BANDS:
-        if key is None:
-            label = f"\u2265 {previous:.2f}"
-        else:
-            edge = _num(config.get(key))
-            label = f"\u2264 {edge:.2f}" if edge is not None else "\u2014"
-            previous = edge if edge is not None else previous
-        bands.append(
-            {
-                "name": band_name,
-                "range": label,
-                "on": band_status == status,
-            }
-        )
-
-    # --- the gauge -----------------------------------------------------------
-    gauge_now = f"{vol20:.3f}" if vol20 is not None else "\u2014"
-    gauge_left = (
-        f"{min(max(vol20 / GAUGE_MAX_VOL * 100.0, 0.0), 100.0):.1f}%"
-        if vol20 is not None
-        else "0%"
-    )
-    calm_edge = _num(config.get("vol_calm"))
-    high_edge = _num(config.get("vol_high"))
-    panic_edge = _num(config.get("panic_vol"))
-    confirm = config.get("confirm_sessions")
-    reentry = _num(config.get("reentry_buffer"))
-    reentry_pct = reentry * 100.0 if reentry is not None else None
-    zones = _gauge_zones(calm_edge, high_edge, panic_edge)
-
-    def _tick(edge):
-        if edge is None:
-            return None
-        return {
-            "left": f"{min(max(edge / GAUGE_MAX_VOL * 100.0, 0.0), 100.0):.1f}%",
-            "label": f"{edge:.2f}",
-        }
-
-    ticks = [t for t in (_tick(calm_edge), _tick(high_edge), _tick(panic_edge)) if t]
-
-    below_text = _below_text(below_count, confirm)
     distance_text = (
         f"{sma_distance:+.2f}%" if sma_distance is not None else "\u2014"
     )
-
-    # --- the transition log --------------------------------------------------
-    all_transitions = _transition_rows(rungs, limit=10_000)
 
     shell = _shell(
         request,
@@ -2566,34 +2216,12 @@ def how(request):
             "fill_interval": fill_interval,
             "fill_when": fill_when,
             "flow": flow,
-            "is_v8": is_v8,
             "v8": v8,
             "regime_name": regime_name,
             "regime_status": status,
-            "age_sessions": age_sessions,
-            "age_since": age_since,
-            "age_since_text": age_since_text,
-            "nodes": [
-                {"name": name, "ticker": ticker, "on": node_status == status}
-                for node_status, name, ticker in REGIME_LADDER
-            ],
-            "bands": bands,
-            "gauge_now": gauge_now,
-            "gauge_left": gauge_left,
-            "ticks": ticks,
-            "zones": zones,
             "vol20": vol20,
-            "calm_edge": calm_edge,
-            "high_edge": high_edge,
-            "panic_edge": panic_edge,
-            "confirm": confirm,
-            "reentry": reentry,
-            "reentry_pct": reentry_pct,
-            "below_text": below_text,
             "distance_text": distance_text,
             "sma_distance": sma_distance,
-            "transitions": all_transitions[:8],
-            "transition_total": len(all_transitions),
             "friction": v8_friction.FRICTION_SCENARIOS,
             "flat": v8_flat,
             "opportunity": v8_opportunity,
@@ -2641,15 +2269,14 @@ def simulator(request):
         {
             "runs": runs,
             "run_count": len(runs),
-            "is_v8": True,
             "strategy_label": _strategy_label(settings_obj.strategy),
         }
     )
-    from .views import _v10_sim_bounds
+    from .views import _stored_price_bounds
 
     # The date inputs and the note follow the V8 panel when it is available;
     # the stored-bar bounds are only a fallback so the page still renders.
-    bounds = v8_bounds or _v10_sim_bounds()
+    bounds = v8_bounds or _stored_price_bounds()
     # The form's default duration is 60 calendar days, so the default start has
     # to sit 59 days before the last stored bar: the window then ends on
     # bounds["max"] instead of stopping 30 days short of the newest data.
@@ -2848,69 +2475,48 @@ def simulator_export(request):
 def _effective_risk_limits(settings_obj) -> list[dict]:
     """The limits the risk gate will actually enforce for the active strategy.
 
-    ``RiskGatekeeper`` never reads the settings row verbatim: V10.1 clamps the
-    margin ceiling to 1.00x, and V8 raises the margin ceiling and both per-name
-    caps to its own engine limits (3.50x gross, 3.50x / top_n per name) when
-    the stored settings are lower.  Settings shows the raw numbers, so this
-    spells out the numbers that actually bind.
+    ``RiskGatekeeper`` never reads the settings row verbatim: V8 raises the
+    margin ceiling and both per-name caps to its own engine limits (3.50x
+    gross, 3.50x / top_n per name) when the stored settings are lower.
+    Settings shows the raw numbers, so this spells out the numbers that
+    actually bind.
     """
-    strategy = str(getattr(settings_obj, "strategy", "") or "v10").strip().lower()
     margin = _dec(getattr(settings_obj, "max_portfolio_margin_ratio", None), "1.00")
     weight = _dec(getattr(settings_obj, "max_position_pct_portfolio", None), "30")
     cap = _dec(getattr(settings_obj, "max_capital_per_stock", None), "0")
 
-    if strategy == "v8":
-        from trading.services.strategy_v8 import V8Config
+    from trading.services.strategy_v8 import V8Config
 
-        cfg = V8Config()
-        ceiling = _dec(cfg.gross_ceiling, "3.50")
-        per_name = ceiling / Decimal(max(int(cfg.top_n or 1), 1))
-        gross = max(margin, ceiling)
-        name_pct = max(weight, per_name * Decimal("100"))
-        return [
-            {
-                "label": "Gross exposure ceiling",
-                "value": f"{gross:.2f}\u00d7",
-                "note": (
-                    f"V8 engine cap is {ceiling:.2f}\u00d7 \u2014 Max margin ratio "
-                    f"({margin:.2f}\u00d7) only raises it when set higher."
-                ),
-            },
-            {
-                "label": "Per-name weight",
-                "value": f"{name_pct:.1f}% of equity",
-                "note": (
-                    f"V8 engine cap is {per_name * 100:.1f}% "
-                    f"({ceiling:.2f}\u00d7 \u00f7 {cfg.top_n} names) \u2014 Max position weight "
-                    f"({weight:.1f}%) only raises it when set higher."
-                ),
-            },
-            {
-                "label": "Per-name dollar cap",
-                "value": f"{per_name * 100:.1f}% of equity",
-                "note": (
-                    f"V8 engine cap \u2014 Max capital per stock ({money(cap)}) only "
-                    "raises it when set higher."
-                ),
-            },
-        ]
-
-    gross = min(margin, Decimal("1.00"))
+    cfg = V8Config()
+    ceiling = _dec(cfg.gross_ceiling, "3.50")
+    per_name = ceiling / Decimal(max(int(cfg.top_n or 1), 1))
+    gross = max(margin, ceiling)
+    name_pct = max(weight, per_name * Decimal("100"))
     return [
         {
             "label": "Gross exposure ceiling",
             "value": f"{gross:.2f}\u00d7",
-            "note": "V10.1 is a cash strategy \u2014 Max margin ratio is clamped to 1.00\u00d7.",
+            "note": (
+                f"V8 engine cap is {ceiling:.2f}\u00d7 \u2014 Max margin ratio "
+                f"({margin:.2f}\u00d7) only raises it when set higher."
+            ),
         },
         {
             "label": "Per-name weight",
-            "value": f"{weight:.1f}% of equity",
-            "note": "From Max position weight. V10.1 rotation ETFs are exempt.",
+            "value": f"{name_pct:.1f}% of equity",
+            "note": (
+                f"V8 engine cap is {per_name * 100:.1f}% "
+                f"({ceiling:.2f}\u00d7 \u00f7 {cfg.top_n} names) \u2014 Max position weight "
+                f"({weight:.1f}%) only raises it when set higher."
+            ),
         },
         {
             "label": "Per-name dollar cap",
-            "value": money(cap),
-            "note": "From Max capital per stock. V10.1 rotation ETFs are exempt.",
+            "value": f"{per_name * 100:.1f}% of equity",
+            "note": (
+                f"V8 engine cap \u2014 Max capital per stock ({money(cap)}) only "
+                "raises it when set higher."
+            ),
         },
     ]
 
@@ -2937,11 +2543,9 @@ def settings(request):
             "execution_mode_label": mode_label,
             "strategy_label": _strategy_label(settings_obj.strategy),
             "effective_limits": _effective_risk_limits(settings_obj),
-            "overnight_active": (settings_obj.overnight_execution_mode or "off") != "off",
             "short_active": bool(settings_obj.short_selling_enabled),
             # V8 has no overnight book and is long-only; the overnight and short
-            # controls are V10.1-only, so the template flags them as inert.
-            "is_v8": True,
+            # controls are inert, so the template flags them as such.
         }
     )
     return render(request, "ui/settings.html", shell)

@@ -242,8 +242,7 @@ class Position(models.Model):
     last_updated = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
     tranches = models.JSONField(default=list, blank=True)
-    # Legacy sleeve flag. Strategy V10.1 holds one ETF at a time, so the live
-    # cycle never sets it.
+    # Legacy sleeve flag. The live V8 cycle never sets it.
     is_long_term = models.BooleanField(default=False)
 
     class Meta:
@@ -561,9 +560,11 @@ class Trade(models.Model):
 
     SOURCE_CHOICES = [
         ("manual", "Manual order"),
-        ("v10", "V10.1 automated"),
+        # Retired engines: kept so historical rows keep their provenance, but
+        # neither can be selected or run any more.
+        ("v10", "Legacy automated (retired)"),
         ("v8", "V8 automated"),
-        ("multi_slot", "Multi-slot automated"),
+        ("multi_slot", "Legacy automated (retired)"),
         ("risk", "Risk exit"),
     ]
 
@@ -629,7 +630,7 @@ class Trade(models.Model):
         ),
     )
     # -- execution quality (realized slippage) ------------------------------
-    # The V10.1 decision is made at a completed RTH close and executed at the
+    # The V8 decision is made at a completed RTH close and executed at the
     # next open.  These columns record the three prices that make the hidden
     # cost measurable instead of guessed:
     #

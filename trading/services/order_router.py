@@ -58,13 +58,13 @@ def _latest_verified_close(stock: Any) -> Optional[Decimal]:
     """Newest stored close that proves an RTH session, or ``None``.
 
     ``Stock.latest_close_price`` is a denormalized field that a night/partial
-    print can overwrite.  V10 sizes and risk-checks an order against the close
+    print can overwrite.  V8 sizes and risk-checks an order against the close
     the engine replayed, so pricing must prefer a provenance-verified row.
     """
 
     from trading.models import PriceData
-    from trading.services.engine_v10 import LATEST_QUOTE_LOOKBACK_BARS
-    from trading.services.overnight_policy import rth_close_problem
+    from trading.services.bar_provenance import rth_close_problem
+    from trading.services.engine_v8 import LATEST_QUOTE_LOOKBACK_BARS
 
     rows = (
         PriceData.objects.filter(stock=stock, close__isnull=False)
@@ -326,8 +326,8 @@ class OrderRouterService:
         """Wait for a submitted order to fill and settle the local ledger.
 
         Broker APIs commonly acknowledge a market order with ``accepted``/``new``
-        before the matching engine reports the fill.  A V10.1 rotation sells the
-        old ETF first and sizes the buy leg from the released cash, so returning
+        before the matching engine reports the fill.  A V8 rebalance sells the
+        old names first and sizes the buy leg from the released cash, so returning
         an acknowledged-but-unsettled sell leaves ``current_cash`` unchanged and
         the buy leg is refused as INSUFFICIENT_CASH.  Poll the broker (bounded),
         then apply the fill through ``Trade.update_position`` exactly once.
@@ -572,7 +572,7 @@ class OrderRouterService:
             getattr(settings, "TRADING_SESSION_MODE", "regular") or "regular"
         ).strip().lower()
         # The mode enables an extended window; it does not make the venue thin
-        # around the clock.  The V10.1 rotation executes at the regular open,
+        # around the clock.  The V8 rebalance executes at the regular open,
         # where a MARKET order is the normal, correct instrument.
         from trading.services.market_calendar import is_market_open
 
@@ -1090,7 +1090,7 @@ class OrderRouterService:
                     submit_reference=(lim_p if lim_p is not None else nominal_p),
                 )
 
-            # Market orders are the V10.1 rotation leg (sell releases cash for
+            # Market orders are the V8 rebalance leg (sell releases cash for
             # the buy).  Confirm the broker fill and settle locally before the
             # caller computes the next leg's buying power.  Overnight callers
             # pass ``confirm_fill`` for their limit sells for the same reason.
@@ -2528,8 +2528,6 @@ class OrderRouterService:
         sell_trades = []
         buy_trades = []
 
-        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
-
         # 1. Execute required Sells first (one net order per ticker)
         for ticker, stock, delta in pending_deltas:
             if delta >= 0:
@@ -2544,15 +2542,14 @@ class OrderRouterService:
                 held = p.positions.filter(stock=stock).first()
                 cur_p = getattr(held, "current_price", None)
             if not cur_p or cur_p <= Decimal("0"):
-                if ticker not in _V10_ASSETS:
-                    # A stray broker holding without local history must not
-                    # abort the V10 rotation; leave it for the operator/broker.
-                    logger.warning(
-                        "[OrderRouter] Skipping non-V10 holding %s: no price "
-                        "history; rotation continues.",
-                        ticker,
-                    )
-                    continue
+                # A stray broker holding without local history must not abort
+                # the rebalance; leave it for the operator/broker.
+                logger.warning(
+                    "[OrderRouter] Skipping %s: no price history; "
+                    "rebalance continues.",
+                    ticker,
+                )
+                continue
             reference = reference or cur_p
             trade = self.route_order(
                 portfolio=p,
@@ -2581,13 +2578,12 @@ class OrderRouterService:
                 held = p.positions.filter(stock=stock).first()
                 cur_p = getattr(held, "current_price", None)
             if not cur_p or cur_p <= Decimal("0"):
-                if ticker not in _V10_ASSETS:
-                    logger.warning(
-                        "[OrderRouter] Skipping non-V10 cover %s: no price "
-                        "history; rotation continues.",
-                        ticker,
-                    )
-                    continue
+                logger.warning(
+                    "[OrderRouter] Skipping %s: no price history; "
+                    "rebalance continues.",
+                    ticker,
+                )
+                continue
             reference = reference or cur_p
             trade = self.route_order(
                 portfolio=p,

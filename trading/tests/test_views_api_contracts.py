@@ -7,8 +7,6 @@ simulator context, and UI actions that only mutated the DOM without persisting.
 
 from datetime import date
 from decimal import Decimal
-from types import SimpleNamespace
-from unittest.mock import patch
 
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
@@ -55,9 +53,7 @@ class ApiQueryParameterTests(TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response.json()["success"])
 
-    @patch("trading.views._v10_sim_bounds")
-    def test_random_simulation_date_rejects_invalid_duration_without_500(self, bounds):
-        bounds.return_value = {"min": date(2024, 1, 1), "max": date(2025, 1, 1)}
+    def test_random_simulation_date_rejects_invalid_duration_without_500(self):
         for raw in ("abc", "0", "-30"):
             with self.subTest(duration=raw):
                 response = self.client.get(
@@ -102,107 +98,6 @@ class BatchExecutionPortfolioIdTests(TestCase):
                 response = self.client.post(url, {"portfolio_id": "not-an-id"})
                 self.assertEqual(response.status_code, 400)
                 self.assertFalse(response.json()["success"])
-
-
-class SimulatorContractTests(TestCase):
-    def setUp(self):
-        SystemSettings.get_settings()
-
-    @patch("trading.views._v10_sim_bounds")
-    def test_simulator_context_exposes_template_bounds(self, bounds):
-        bounds.return_value = {"min": date(2024, 1, 2), "max": date(2024, 12, 31)}
-        response = self.client.get(reverse("trading:simulator"))
-        self.assertEqual(response.status_code, 200)
-        bounds_context = response.context["bounds"]
-        self.assertEqual(bounds_context["min_date"], date(2024, 1, 2))
-        self.assertEqual(bounds_context["max_date"], date(2024, 12, 31))
-
-    def test_simulation_payload_matches_simulator_template_contract(self):
-        from trading.views import _v10_simulation_payload
-
-        result = SimpleNamespace(
-            initial_capital=Decimal("100000.00"),
-            final_equity=Decimal("110000.00"),
-            sessions=60,
-            end=date(2024, 6, 30),
-            metrics={
-                "total_return_pct": 10.0,
-                "win_rate_pct": 50.0,
-                "trades": 2,
-                "wins": 1,
-                "losses": 1,
-                "max_drawdown_pct": 4.5,
-                "cagr_pct": 20.0,
-                "sharpe": 1.25,
-                "sortino": 1.5,
-                "profit_factor": 2.0,
-            },
-            benchmark={"SPY": {"total_return_pct": 6.0}},
-            equity_curve=[
-                {
-                    "date": date(2024, 5, 1),
-                    "equity": 101000.0,
-                    "spy": 100500.0,
-                    "drawdown": 0.0,
-                    "regime": "BULL",
-                    "positions": 1,
-                }
-            ],
-            closed_trades=[
-                {
-                    "ticker": "TQQQ",
-                    "entry_date": date(2024, 5, 1),
-                    "exit_date": date(2024, 5, 20),
-                    "quantity": 10,
-                    "entry_price": 50.0,
-                    "exit_price": 55.0,
-                    "pnl": 50.0,
-                    "pnl_pct": 0.10,
-                    "reason": "Regime change",
-                },
-                {
-                    "ticker": "QLD",
-                    "entry_date": date(2024, 5, 2),
-                    "exit_date": date(2024, 5, 21),
-                    "quantity": 10,
-                    "entry_price": 50.0,
-                    "exit_price": 45.0,
-                    "pnl": -50.0,
-                    "pnl_pct": -0.10,
-                    "reason": "Regime change",
-                },
-            ],
-            regime_attribution={"BULL": 1},
-        )
-
-        payload = _v10_simulation_payload(result)
-
-        # Keys consumed directly by simulator.html's renderResults().
-        for key in (
-            "total_return_usd",
-            "alpha_pct",
-            "profit_factor",
-            "sharpe_ratio",
-            "sortino_ratio",
-            "expectancy_usd",
-            "avg_win_usd",
-            "avg_loss_usd",
-            "avg_win_pct",
-            "avg_loss_pct",
-        ):
-            with self.subTest(key=key):
-                self.assertIn(key, payload)
-
-        self.assertEqual(payload["total_return_usd"], 10000.0)
-        self.assertEqual(payload["alpha_pct"], 4.0)
-        self.assertEqual(payload["equity_curve"][0]["open_positions"], 1)
-
-        trade = payload["trade_log"][0]
-        for key in ("entry_date", "exit_date", "shares", "buy_price", "sell_price", "pnl_pct", "is_win"):
-            with self.subTest(trade_key=key):
-                self.assertIn(key, trade)
-        self.assertTrue(trade["is_win"])
-        self.assertEqual(trade["pnl_pct"], 10.0)
 
 
 class DashboardDismissAndCopyTests(TestCase):
@@ -268,14 +163,12 @@ class SettingsInputValidationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(SystemSettings.get_settings().rapid_fire_mode, "hybrid")
 
-    def test_overnight_screen_defaults_off_and_exposes_caps(self):
-        settings_obj = SystemSettings.get_settings()
-        self.assertEqual(settings_obj.overnight_execution_mode, "off")
-
+    def test_overnight_controls_are_gone_from_the_settings_screen(self):
+        # V10.1 was retired on 2026-12-25: the overnight book and its caps no
+        # longer exist, so the screen must not offer them.
         response = self.client.get(reverse("trading:settings"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
-        self.assertIn("Off (RTH only)", content)
         for field in (
             "overnight_execution_mode",
             "overnight_entry_tolerance_pct",
@@ -283,56 +176,7 @@ class SettingsInputValidationTests(TestCase):
             "overnight_max_spread_bps",
             "overnight_exit_max_spread_bps",
         ):
-            self.assertIn(f'name="{field}"', content)
-
-    def test_overnight_caps_persist_and_clamp(self):
-        response = self.client.post(
-            reverse("trading:save_settings"),
-            {
-                "overnight_execution_mode": "exits_only",
-                "overnight_entry_tolerance_pct": "1.25",
-                "overnight_exit_tolerance_pct": "3.50",
-                "overnight_max_spread_bps": "100",
-                "overnight_exit_max_spread_bps": "450",
-                "format": "json",
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        settings_obj = SystemSettings.get_settings()
-        self.assertEqual(settings_obj.overnight_execution_mode, "exits_only")
-        self.assertEqual(
-            settings_obj.overnight_entry_tolerance_pct, Decimal("1.25")
-        )
-        self.assertEqual(
-            settings_obj.overnight_exit_tolerance_pct, Decimal("3.50")
-        )
-        self.assertEqual(settings_obj.overnight_max_spread_bps, 100)
-        self.assertEqual(settings_obj.overnight_exit_max_spread_bps, 450)
-
-        # Out-of-range values are clamped, malformed ones keep the last value,
-        # and an unknown mode can never enable overnight trading.
-        response = self.client.post(
-            reverse("trading:save_settings"),
-            {
-                "overnight_execution_mode": "turbo",
-                "overnight_entry_tolerance_pct": "99",
-                "overnight_exit_tolerance_pct": "-1",
-                "overnight_max_spread_bps": "99999",
-                "overnight_exit_max_spread_bps": "not-a-number",
-                "format": "json",
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        settings_obj = SystemSettings.get_settings()
-        self.assertEqual(settings_obj.overnight_execution_mode, "off")
-        self.assertEqual(
-            settings_obj.overnight_entry_tolerance_pct, Decimal("5.00")
-        )
-        self.assertEqual(
-            settings_obj.overnight_exit_tolerance_pct, Decimal("3.50")
-        )
-        self.assertEqual(settings_obj.overnight_max_spread_bps, 1000)
-        self.assertEqual(settings_obj.overnight_exit_max_spread_bps, 450)
+            self.assertNotIn(f'name="{field}"', content)
 
     def test_slippage_alert_cap_persists_and_clamps(self):
         """The settings form posts slippage_alert_cap_bps; it must be saved.

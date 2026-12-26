@@ -130,7 +130,7 @@ def _stored_closes(
     """The last ``ANCHOR_ROWS`` stored closes per ticker -- the splice anchor.
 
     Anchored on ``adjusted_close``: that is the scale ``fetch_adjusted`` returns
-    and ``V8Engine.load_panel`` marks the book at.  ``seed_v10_history`` stores
+    and ``V8Engine.load_panel`` marks the book at.  The Yahoo downloader stores
     the raw ``close`` beside it, so anchoring on ``close`` measured the ratio as
     ``adj / raw`` and put every appended bar on the wrong scale.
 
@@ -162,13 +162,14 @@ def fetch_adjusted(
 ) -> List[Bar]:
     """Yahoo bars on the adjusted scale, with their provenance.
 
-    ``seed_v10_history.fetch`` returns raw OHLC plus the adjusted close.  The
-    V8 panel is stored on the adjusted scale (``close == adjusted_close``), so
-    the raw fields are multiplied by ``adj / close`` and the volume divided by
-    the same factor -- the same conversion ``V8Engine.load_panel`` applies.
+    ``trading.services.yahoo_bars.fetch`` returns raw OHLC plus the adjusted
+    close.  The V8 panel is stored on the adjusted scale (``close ==
+    adjusted_close``), so the raw fields are multiplied by ``adj / close`` and
+    the volume divided by the same factor -- the same conversion
+    ``V8Engine.load_panel`` applies.
     """
 
-    from trading.management.commands.seed_v10_history import fetch
+    from trading.services.yahoo_bars import fetch
 
     out: List[Bar] = []
     for day, o, h, l, c, v, adj, kind, minute in fetch(ticker, start, end):

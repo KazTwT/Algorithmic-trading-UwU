@@ -1,6 +1,6 @@
-"""Realized execution quality (slippage) for Strategy V10.1.
+"""Realized execution quality (slippage) for Strategy V8.
 
-V10.1 decides at a completed regular-session close and executes at the next
+V8 decides at a completed regular-session close and executes at the next
 open.  The gap between the decision price, the price actually sent to the
 broker, and the price the broker reports as the average fill used to be
 invisible.  This module makes that gap a stored, queryable fact.
@@ -8,7 +8,7 @@ invisible.  This module makes that gap a stored, queryable fact.
 Definitions
 -----------
 ``decision_reference_price``
-    The price the signal decided against.  For V10.1 that is the verified RTH
+    The price the signal decided against.  For V8 that is the verified RTH
     close the engine used for sizing.  If no close is available the caller may
     record the submit-time quote instead and label it explicitly.
 

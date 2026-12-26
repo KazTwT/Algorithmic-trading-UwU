@@ -1,13 +1,11 @@
 from datetime import date
 from decimal import Decimal
-from unittest.mock import patch
 
 from django.test import TestCase
 
 from portfolio.models import Portfolio, Position
 from trading.models import Stock
 from trading.services.alpaca_client import AlpacaExecutionService
-from trading.services.v10_history import ensure_v10_history, history_diagnostics
 
 
 class FakeAlpacaClient:
@@ -75,40 +73,3 @@ class AlpacaSyncTests(TestCase):
         self.assertEqual(self.stale_pos.quantity, 0)
         self.assertEqual(self.stale_pos.current_value, Decimal("0.00"))
 
-
-class V10HistoryBackfillTests(TestCase):
-    def _bars(self, ticker):
-        return [
-            (date(2024, 1, 2), 100, 101, 99, 100.5, 1000, 100.0),
-            (date(2024, 1, 3), 101, 102, 100, 101.5, 1100, 101.0),
-        ]
-
-    def test_ensure_history_uses_injected_fetcher_and_reports_rows(self):
-        result = ensure_v10_history(
-            min_rows=2,
-            fetcher=lambda ticker, start, end: self._bars(ticker),
-        )
-        self.assertTrue(result["attempted"])
-        self.assertEqual(sorted(result["missing"]), ["BIL", "QLD", "QQQ", "TQQQ"])
-        diag = history_diagnostics()
-        self.assertEqual(diag["QQQ"]["rows"], 2)
-        self.assertEqual(diag["QQQ"]["missing_adjusted"], 0)
-
-    def test_ensure_history_noop_when_rows_are_sufficient_and_fresh(self):
-        # The fixture's last session is 2024-01-03, so that is the completed
-        # session the live host would expect to act on.
-        with patch(
-            "trading.services.v10_history.expected_decision_session",
-            return_value=date(2024, 1, 3),
-        ):
-            ensure_v10_history(
-                min_rows=2,
-                end=date(2024, 1, 10),
-                fetcher=lambda ticker, start, end: self._bars(ticker),
-            )
-            second = ensure_v10_history(
-                min_rows=2,
-                end=date(2024, 1, 10),
-                fetcher=lambda ticker, start, end: self._bars(ticker),
-            )
-        self.assertFalse(second["attempted"])

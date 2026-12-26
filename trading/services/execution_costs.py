@@ -1,10 +1,11 @@
-"""Shared execution cost model for Strategy V10.1.
+"""Shared execution cost model for the V8 book.
 
 The simulator and the live execution path both use this module so that the
 "costs" line in a backtest report means the same thing as the cost estimate
 attached to a live order.  All money math is ``Decimal``.
 
-Models implemented (see docs/strategy_v10_scorecard.md):
+Models implemented (see docs/strategy_v10_scorecard.md, kept as a historical
+research artifact):
 
 * per-share commission with an optional minimum
 * SEC Section 31 fee on sales

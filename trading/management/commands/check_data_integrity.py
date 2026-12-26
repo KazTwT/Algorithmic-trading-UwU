@@ -23,13 +23,12 @@ from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade
 from trading.models import SystemSettings
-from trading.services.engine_v10 import ASSET_TICKERS
 from trading.services.order_router import OPEN_ORDER_STATUSES
-from trading.services.v10_history import history_diagnostics
+from trading.services.v8_panel import panel_is_stale, panel_last_session
 
 
 class Command(BaseCommand):
-    help = "Audit ledger/settings/V10-history integrity without writing anything."
+    help = "Audit ledger/settings/V8-panel integrity without writing anything."
 
     SCHEMA_ERRORS = (OperationalError, ProgrammingError)
 
@@ -143,24 +142,16 @@ class Command(BaseCommand):
             ),
         )
 
-        diagnostics = history_diagnostics(tickers=ASSET_TICKERS)
-        broken = []
-        for ticker, row in diagnostics.items():
-            problems = []
-            if int(row.get("missing_sessions") or 0) > 0:
-                problems.append(f"missing={row['missing_sessions']}")
-            if int(row.get("invalid_close") or 0) > 0:
-                problems.append(f"invalid_close={row['invalid_close']}")
-            if int(row.get("missing_adjusted") or 0) > 0:
-                problems.append(f"missing_adjusted={row['missing_adjusted']}")
-            if int(row.get("unverified_recent") or 0) > 0:
-                problems.append(f"unverified={row['unverified_recent']}")
-            if problems:
-                broken.append(f"{ticker} ({', '.join(problems)})")
+        last_session = panel_last_session()
+        stale = panel_is_stale()
         report(
-            "OK" if not broken else "WARN",
-            "v10_history",
-            "ready" if not broken else "; ".join(broken),
+            "OK" if not stale else "WARN",
+            "v8_panel",
+            (
+                f"last session {last_session}"
+                if not stale
+                else f"stale: last session {last_session}"
+            ),
         )
 
     def _finish(self, issues, options) -> None:

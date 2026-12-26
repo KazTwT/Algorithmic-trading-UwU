@@ -90,8 +90,11 @@ class BrandingLabelTests(TestCase):
     def test_settings_flags_overnight_and_short_controls_as_inert(self):
         self._set_strategy("v8")
         html = self._get("ui:settings")
-        self.assertIn("V8 has no overnight book", html)
+        # V10.1 was retired on 2026-12-25: the overnight controls are gone and
+        # the short-selling switch is flagged inert on the long-only V8 book.
         self.assertIn("V8 is long-only", html)
+        self.assertNotIn("overnight_execution_mode", html)
+        self.assertNotIn("overnight_max_positions", html)
 
     def test_settings_never_offer_the_retired_engine(self):
         # V10.1 was retired on 2026-12-25: the strategy select has one option.

@@ -145,37 +145,26 @@
     </section>
 
     <!-- ===== regime =====
-         V10.1 is a five-rung ladder driven by 20-day vol; V8 is an 11-window
-         SPY vote that scales gross.  The panel branches on the selected
-         strategy so neither engine's numbers are shown under the other's name. -->
+         V8 is the only engine: an 11-window SPY vote that scales gross. -->
     <section class="panel regime deep span7">
       <div class="rg-head">
         <div class="lbl">Regime</div>
         <div class="rg-meta">
           {% if regime_stale %}<span class="badge badge-warn badge-dot" data-regime-stale>Stale data</span>{% endif %}
           <span class="chip" data-regime-asof>{% if regime_as_of_text %}as of {{ regime_as_of_text }}{% else %}no completed session{% endif %}</span>
-          {% if is_v8 %}
           <span class="chip">{% if v8.window_count %}{{ v8.window_count }} windows{% else %}vote pending{% endif %} · {% if regime_stale %}last completed session{% else %}evaluated at the close{% endif %}</span>
-          {% else %}
-          <span class="chip">5 states · {% if regime_stale %}last completed session{% else %}evaluated at the close{% endif %}</span>
-          {% endif %}
         </div>
       </div>
 
       <div class="rg-now">
         <span class="name">{{ regime_label }}</span>
-        {% if is_v8 %}
         <span class="age">{% if v8.age_sessions %}<b>{{ v8.age_sessions }} session{{ v8.age_sessions|pluralize }}</b> · since {{ v8.age_since_text }}{% else %}<b>—</b> · no completed session{% endif %}</span>
-        {% else %}
-        <span class="age">{% if regime_age_sessions %}<b>{{ regime_age_sessions }} session{{ regime_age_sessions|pluralize }}</b> · since {{ regime_age_since }}{% else %}<b>—</b> · no completed session{% endif %}</span>
-        {% endif %}
       </div>
 
       {% if regime_stale %}
       <p class="rg-stale" role="alert" data-regime-stale-note><b>Stale data.</b> Latest completed session {{ regime_as_of_text|default:"unknown" }}{% if regime_expected %}, expected {{ regime_expected }}{% endif %}. The engine will not trade until the missing session is ingested.</p>
       {% endif %}
 
-      {% if is_v8 %}
       {% if v8.windows %}
       <div class="votes">
         {% for w in v8.windows %}<span class="vote{% if w.diff %} diff{% endif %}"><span class="vw">{{ w.window }}d</span><span class="vs">{{ w.state }}</span></span>{% endfor %}
@@ -224,33 +213,6 @@
       {% if v8.picks %}
       <div class="picks">
         {% for pick in v8.picks %}<span class="vote"><span class="vw">{{ pick.ticker }}</span><span class="vs">{{ pick.weight_text }}</span></span>{% endfor %}
-      </div>
-      {% endif %}
-      {% else %}
-      <div class="machine">
-        {% for step in regime_steps %}<span class="node{% if step.on %} on{% endif %}"{% if step.on %} aria-current="true"{% endif %}><span class="pip"><i></i></span><span class="nm">{{ step.name }}</span><span class="tk2">{{ step.ticker }}</span></span>{% endfor %}
-      </div>
-
-      <div class="gauge">
-        <div class="gauge-head">
-          <div class="now">{{ gauge_now }}<small>vol</small></div>
-          <div class="lim">step to Elevated at <b>{{ calm_edge|floatformat:2 }}</b> · panic at <b>{{ panic_edge|floatformat:2 }}</b></div>
-        </div>
-
-        <div class="gtrack">
-          <div class="gmark" style="left:{{ gauge_left }}">{{ gauge_now }}</div>
-          {% for w in zones %}<div class="z z{{ forloop.counter }}" style="width:{{ w }}"></div>{% endfor %}
-          {% for tick in ticks %}
-          <div class="gtick" style="left:{{ tick.left }}"><span>{{ tick.label }}</span></div>
-          {% endfor %}
-        </div>
-
-        <div class="trig">
-          <div><div class="k">QQQ vs 200-day</div><div class="v{% if sma_above %} up{% endif %}">{{ sma_distance }}</div></div>
-          <div><div class="k">Closes below 200-day</div><div class="v">{{ below_text }}</div></div>
-          <div><div class="k">Panic vol trigger</div><div class="v">{{ panic_edge|floatformat:2 }} vol</div></div>
-          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry_pct|floatformat:2 }}%</div></div>
-        </div>
       </div>
       {% endif %}
     </section>

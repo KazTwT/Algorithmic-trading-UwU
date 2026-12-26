@@ -27,12 +27,9 @@ def enable_sqlite_optimizations(sender, connection, **kwargs):
 def _settings_memo_start(**kwargs):
     """request_started: arm the per-request SystemSettings memo."""
     from trading.models import _display_regime_memo, _settings_memo
-    from trading.services.v10_history import _fingerprint_memo
 
     _settings_memo.active = True
     _settings_memo.value = None
-    _fingerprint_memo.active = True
-    _fingerprint_memo.value = None
     _display_regime_memo.active = True
     _display_regime_memo.value = None
 
@@ -40,12 +37,9 @@ def _settings_memo_start(**kwargs):
 def _settings_memo_end(**kwargs):
     """request_finished: disarm the memo so nothing leaks to the next request."""
     from trading.models import _display_regime_memo, _settings_memo
-    from trading.services.v10_history import _fingerprint_memo
 
     _settings_memo.active = False
     _settings_memo.value = None
-    _fingerprint_memo.active = False
-    _fingerprint_memo.value = None
     _display_regime_memo.active = False
     _display_regime_memo.value = None
 

@@ -32,13 +32,19 @@ class TestingGuardTests(TestCase):
 
 class DisplayRegimeCacheTests(TestCase):
     def test_second_render_reuses_the_replay(self):
-        cache.clear()
-        calculation_date = date(2026, 11, 25)
+        from trading.models import _display_regime_memo
 
-        first = get_display_regime(calculation_date=calculation_date)
+        # The memo is armed per request by the request_started signal; arm it
+        # here the way a real render does.
+        _display_regime_memo.active = True
+        _display_regime_memo.value = None
+        self.addCleanup(setattr, _display_regime_memo, "active", False)
+        self.addCleanup(setattr, _display_regime_memo, "value", None)
 
-        with patch("trading.services.engine_v10.V10Engine.decision") as decision:
-            second = get_display_regime(calculation_date=calculation_date)
-            decision.assert_not_called()
+        first = get_display_regime(calculation_date=date(2026, 11, 25))
+
+        with patch("trading.services.market_regime._v8_display_regime") as replay:
+            second = get_display_regime(calculation_date=date(2026, 11, 25))
+            replay.assert_not_called()
 
         self.assertEqual(second, first)

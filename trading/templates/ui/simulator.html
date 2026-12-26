@@ -25,7 +25,7 @@
             <div class="card-sub">One window, one run</div>
           </div>
         </div>
-        <form id="sim-form" data-simulate action="{% url 'trading:api_run_simulation' %}" method="post"
+        <form id="sim-form" data-simulate action="{% url 'trading:api_run_v8_simulation' %}" method="post"
               style="margin-top:14px">
           {% csrf_token %}
           <label class="field">

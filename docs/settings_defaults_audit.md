@@ -1,9 +1,11 @@
 # SystemSettings defaults audit (TASKS.md item 22)
 
-Every `SystemSettings` field default checked against the two live engines:
-V10.1 (leveraged ETF rotation) and V8 (cross-sectional momentum, the live book
-since 2026-12-21).  A default is "sane" when a fresh install cannot trade by
-accident and the risk numbers are sized for a 3.5x-leveraged book.
+Every `SystemSettings` field default checked against the live engine: V8
+(cross-sectional momentum, the live book since 2026-12-21). Strategy V10.1 was
+retired on 2026-12-25 ([v10_retirement.md](v10_retirement.md)); the V10.1-only
+fields (`slot_*`, `overnight_*`) were removed with it. A default is "sane" when
+a fresh install cannot trade by accident and the risk numbers are sized for a
+3.5x-leveraged book.
 
 ## Fixed
 
@@ -15,9 +17,9 @@ live settings (`strategy='v8'`, `rapid_fire_enabled=True`) every V8 holding was
 still evaluated by those rules every 3 seconds.  That is the source of the
 2–3 share DIS/CBOE BUY/SELL churn in trades 37–46 (2026-12-22/23).
 
-Fix: both live engines own their exits (V10.1 the next-session target, V8 the
-rebalance grid), so the V5 block is skipped for `v10` **and** `v8`.
-Guard: `trading/tests/test_rapid_fire_v10_exits.py` now covers both engines
+Fix: the live engine owns its exits (V8 the rebalance grid), so the V5 block
+is skipped for `v8` (the `v10` branch was removed with the retirement).
+Guard: `trading/tests/test_rapid_fire_v10_exits.py` covers the V8 engine
 with a fixture that the V5 hard stop would liquidate (fails without the fix).
 
 ### 2. `circuit_breaker_drawdown_pct` default 5.00% → 10.00%
@@ -50,18 +52,15 @@ default when the row was created) — updated to 10.00 on 2026-12-24.
 | `rapid_fire_enabled` | False | opt-in |
 | `kill_switch_active`, `circuit_breaker_triggered` | False | clean state |
 | `short_selling_enabled` | False | shorts off; all `max_short_*` inert |
-| `overnight_execution_mode` | off | 23/5 policy opt-in |
 | `market_hours_only` | True | regular session only |
 | `auto_kill_switch_on_anomaly` | True | runaway-order guard on |
 | `execution_mode` | broker | safe because `auto_trading_enabled` is False and `AutoTraderService.__init__` downgrades to paper when no broker credentials exist |
-| `strategy` | v10 | both choices valid; the live row overrides to v8 |
-| `max_portfolio_margin_ratio` | 1.00 | V10.1 ceiling; V8 defers to `V8Config.gross_ceiling` 3.50x via `RiskGuardrailService._v8_limits` |
+| `strategy` | v8 | the only choice; the live row is v8 |
+| `max_portfolio_margin_ratio` | 1.00 | generic ceiling; V8 defers to `V8Config.gross_ceiling` 3.50x via `RiskGuardrailService._v8_limits` |
 | `max_position_pct_portfolio` | 30.00 | V8 per-name cap 0.875x comes from `V8Config` (top_n 4) |
 | `max_capital_per_stock` | 300000 | not binding at the live $108k equity |
 | `max_signals` | 10 | V8 holds 4 names |
-| `stop_loss_pct` / `profit_target_pct` / `trailing_stop_pct` | 4.50 / 12.00 / 3.50 | retired V5 exits; after fix 1 neither engine reads them |
-| `slot_mode` + `core_slots` / `active_slots` / `slot_max_weight` / `*_keep_rank` / `active_min_hold_days` / `active_max_changes` | v10_single, 5/20/0.04/10/40/3/5 | V10.1 multi-slot allocator, opt-in |
-| `overnight_*` tolerances and spread caps | 0.50 / 2.00 / 75 / 300 | inert while `overnight_execution_mode` is off |
+| `stop_loss_pct` / `profit_target_pct` / `trailing_stop_pct` | 4.50 / 12.00 / 3.50 | retired V5 exits; after fix 1 the engine does not read them |
 | `slippage_alert_cap_bps` | 25 | alert only |
 | `low_bandwidth_mode` | True | cache-first |
 | `developer_mode` | False | off |

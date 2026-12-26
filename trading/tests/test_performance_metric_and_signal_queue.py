@@ -168,8 +168,6 @@ class EasternTradingDayMetricTests(TestCase):
         from trading.services.autotrader import AutoTraderService
 
         service = AutoTraderService(portfolio=self.portfolio)
-        service.maintain_overnight_window = lambda: {"cancelled": 0}
-        service.overnight_maintenance_due = lambda: False
         service.sync_and_evaluate_pending_orders = lambda: []
         service.check_emergency_kill_switch = lambda **kwargs: {
             "triggered": False,
@@ -179,7 +177,7 @@ class EasternTradingDayMetricTests(TestCase):
             "ready": False,
             "message": "test plan not ready",
             "regime": "RISK_OFF",
-            "strategy": "v10",
+            "strategy": "v8",
         }
         with (
             self._patch(
@@ -187,7 +185,7 @@ class EasternTradingDayMetricTests(TestCase):
                 return_value=self.friday_post_close,
             ),
             self._patch(
-                "trading.services.engine_v10.V10Engine.plan",
+                "trading.services.engine_v8.V8Engine.plan",
                 return_value=not_ready,
             ),
         ):

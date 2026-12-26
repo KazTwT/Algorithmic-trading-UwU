@@ -96,7 +96,7 @@ SECURE_HSTS_PRELOAD = _SECURE_FLAGS["SECURE_HSTS_PRELOAD"]
 SECURE_PROXY_SSL_HEADER = _SECURE_FLAGS["SECURE_PROXY_SSL_HEADER"]
 
 # Market session window used by both the supervisor and AutoTraderService.
-# ``regular`` is the audited V10.1 default; extended/23-hour modes are explicit
+# ``regular`` is the audited default; extended/23-hour modes are explicit
 # opt-in test modes.
 TRADING_SESSION_MODE = config(
     "TRADING_SESSION_MODE", default="regular"

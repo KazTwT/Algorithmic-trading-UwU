@@ -90,19 +90,28 @@ class NonV10HoldingRotationTests(TestCase):
             ).exists()
         )
 
-    def test_v10_asset_with_no_price_still_blocks(self):
+    def test_target_with_no_price_is_skipped_and_the_rebalance_continues(self):
+        # V10's fixed asset basket is gone, so there is no "must block" list
+        # any more: a target with no usable price is skipped and the rest of
+        # the rebalance still runs.
         PriceData.objects.filter(stock=self.qqq).delete()
         Position.objects.filter(
             portfolio=self.portfolio, stock=self.qqq
         ).update(current_price=None, current_value=Decimal("0.00"))
 
-        with self.assertRaises(RiskViolationError) as ctx:
-            get_order_router(self.portfolio).rebalance(
-                {self.qqq: 0, self.bil: 5},
-                portfolio=self.portfolio,
-                strategy_context="v10",
-            )
-        self.assertEqual(ctx.exception.risk_code, "NO_MARKET_PRICE")
+        result = get_order_router(self.portfolio).rebalance(
+            {self.qqq: 0, self.bil: 5},
+            portfolio=self.portfolio,
+            strategy_context="v8",
+        )
+
+        self.assertEqual([t.stock.ticker for t in result["sells"]], [])
+        self.assertEqual([t.stock.ticker for t in result["buys"]], ["BIL"])
+        self.assertTrue(
+            Position.objects.filter(
+                portfolio=self.portfolio, stock=self.qqq
+            ).exists()
+        )
 
     def test_short_stray_holding_is_covered_at_its_broker_mark(self):
         Position.objects.filter(

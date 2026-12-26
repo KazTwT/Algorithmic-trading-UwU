@@ -230,74 +230,14 @@
             <input type="hidden" name="auto_unpend_signals"
                    value="{% if settings.auto_unpend_signals %}on{% endif %}">
           </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Overnight execution</div>
-              <div class="row-s">Whether orders may be routed to the overnight session.
-                <span class="row-off">V8 has no overnight book — this setting is inert.</span></div>
-            </div>
-            <select class="select" name="overnight_execution_mode" aria-label="Overnight execution mode">
-              <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off (regular session only)</option>
-              <option value="exits_only" {% if settings.overnight_execution_mode == 'exits_only' %}selected{% endif %}>Exits only</option>
-              <option value="guarded" {% if settings.overnight_execution_mode == 'guarded' %}selected{% endif %}>Guarded (entries + exits)</option>
-              <option value="guarded_entries" {% if settings.overnight_execution_mode == 'guarded_entries' %}selected{% endif %}>Guarded entries (buy only)</option>
-            </select>
-          </div>
-          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
-            <div class="row-main">
-              <div class="row-t">Overnight entry tolerance</div>
-              <div class="row-s">How far the overnight price may drift from the decision price
-                before the entry is abandoned.
-                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
-            </div>
-            <input class="input" type="number" step="0.05" min="0"
-                   name="overnight_entry_tolerance_pct" value="{{ settings.overnight_entry_tolerance_pct }}"
-                   aria-label="Overnight entry tolerance percent"
-                   {% if not overnight_active %}disabled{% endif %}>
-          </div>
-          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
-            <div class="row-main">
-              <div class="row-t">Overnight exit tolerance</div>
-              <div class="row-s">The same guard on the way out. Exits get a wider band because
-                getting out matters more than getting a price.
-                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
-            </div>
-            <input class="input" type="number" step="0.05" min="0"
-                   name="overnight_exit_tolerance_pct" value="{{ settings.overnight_exit_tolerance_pct }}"
-                   aria-label="Overnight exit tolerance percent"
-                   {% if not overnight_active %}disabled{% endif %}>
-          </div>
         </div>
       </section>
 
       <!-- ===== costs ===== -->
       <section class="ovl-sec" id="sec-costs" data-sec>
         <h3>Costs</h3>
-        <p class="ovl-sub">The overnight session is thin. These are the spread limits that decide
-          whether a fill is worth taking there at all.
-          <span class="row-off">V8 has no overnight book — these settings are inert.</span></p>
+        <p class="ovl-sub">What a fill is allowed to cost before it is flagged.</p>
         <div class="ovl-rows">
-          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
-            <div class="row-main">
-              <div class="row-t">Max entry spread</div>
-              <div class="row-s">Skip an overnight entry when the quoted spread is wider than this.
-                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
-            </div>
-            <input class="input" type="number" step="1" min="0" name="overnight_max_spread_bps"
-                   value="{{ settings.overnight_max_spread_bps }}" aria-label="Max overnight entry spread in basis points"
-                   {% if not overnight_active %}disabled{% endif %}>
-          </div>
-          <div class="row{% if not overnight_active %} is-off{% endif %}" data-dep="overnight">
-            <div class="row-main">
-              <div class="row-t">Max exit spread</div>
-              <div class="row-s">A wider allowance on the way out — a bad exit is worse than a
-                bad entry.
-                {% if not overnight_active %}<span class="row-off">Ignored while overnight execution is off.</span>{% endif %}</div>
-            </div>
-            <input class="input" type="number" step="1" min="0" name="overnight_exit_max_spread_bps"
-                   value="{{ settings.overnight_exit_max_spread_bps }}" aria-label="Max overnight exit spread in basis points"
-                   {% if not overnight_active %}disabled{% endif %}>
-          </div>
           <div class="row">
             <div class="row-main">
               <div class="row-t">Slippage alert</div>

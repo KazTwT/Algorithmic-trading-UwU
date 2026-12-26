@@ -54,7 +54,7 @@ class CheckDataIntegrityCommandTests(TestCase):
         self.assertIn("zero_quantity_positions:", text)
         self.assertIn("negative_cash:", text)
         self.assertIn("stale_unsettled_orders:", text)
-        self.assertIn("v10_history:", text)
+        self.assertIn("v8_panel:", text)
         self.assertIn("Data-integrity audit found", text)
 
     def test_fail_on_issues_turns_findings_into_a_nonzero_exit(self):

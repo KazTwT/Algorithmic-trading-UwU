@@ -11,7 +11,7 @@ from trading.models import MomentumScore, PriceData, Stock
 
 
 class MomentumDataBoundTests(TestCase):
-    def test_response_is_limited_to_v10_tickers_and_one_year(self):
+    def test_response_is_limited_to_v8_tickers_and_one_year(self):
         today = date.today()
         for ticker in ("QQQ", "AAPL"):
             stock = Stock.objects.create(ticker=ticker, name=ticker)
@@ -22,6 +22,17 @@ class MomentumDataBoundTests(TestCase):
                 period_start=today,
                 period_end=today,
             )
+        # The chart only reads the V8 cross-section: every ticker with a stored
+        # bar.  QQQ is in it, AAPL is not.
+        PriceData.objects.create(
+            stock=Stock.objects.get(ticker="QQQ"),
+            date=today,
+            open_price=Decimal("100.00"),
+            high=Decimal("101.00"),
+            low=Decimal("99.00"),
+            close=Decimal("100.00"),
+            volume=1000,
+        )
 
         response = self.client.get(
             reverse("trading:api_momentum_data"), {"days": 4000}
@@ -157,6 +168,17 @@ class JsonErrorContractTests(TestCase):
         from trading.models import TradingSignal
 
         stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        # The signal must be in the V8 cross-section, else the buy is rejected
+        # with a 400 before the portfolio lookup runs.
+        PriceData.objects.create(
+            stock=stock,
+            date=date.today(),
+            open_price=Decimal("100.00"),
+            high=Decimal("101.00"),
+            low=Decimal("99.00"),
+            close=Decimal("100.00"),
+            volume=1000,
+        )
         signal = TradingSignal.objects.create(
             stock=stock,
             signal_date=date.today(),

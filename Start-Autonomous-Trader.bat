@@ -1,7 +1,7 @@
 @echo off
-title Autonomous Strategy V10.1 Trader Daemon
+title Autonomous Strategy V8 Trader Daemon
 echo ========================================================
-echo   Strategy V10.1 Autonomous Trading Daemon
+echo   Strategy V8 Autonomous Trading Daemon
 echo   Runs 24/7 in background even when browser is closed
 echo ========================================================
 cd /d "%~dp0"

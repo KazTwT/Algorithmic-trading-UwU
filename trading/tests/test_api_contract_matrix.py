@@ -55,7 +55,7 @@ class PostOnlyAPIContractTests(TestCase):
             ("api_reset_circuit_breaker", []),
             ("api_toggle_kill_switch", []),
             ("api_reset_kill_switch", []),
-            ("api_run_simulation", []),
+            ("api_run_v8_simulation", []),
         ]
 
     def test_every_post_endpoint_returns_a_json_envelope(self):
@@ -126,12 +126,12 @@ class PostOnlyAPIContractTests(TestCase):
     def test_post_validation_failures_are_json_and_non_success(self):
         cases = [
             (
-                "api_run_simulation",
+                "api_run_v8_simulation",
                 {},
                 400,
             ),
             (
-                "api_run_simulation",
+                "api_run_v8_simulation",
                 {"start_date": "not-a-date"},
                 400,
             ),

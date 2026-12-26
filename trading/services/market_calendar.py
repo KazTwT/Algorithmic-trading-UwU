@@ -100,7 +100,7 @@ def _market_holidays(year: int) -> frozenset:
         }
     )
     # Juneteenth became an NYSE holiday in 2022.  2020-06-19 and 2021-06-18
-    # were real trading sessions and must not be dropped from V10 history.
+    # were real trading sessions and must not be dropped from the price history.
     if year >= 2022:
         days.add(_observed_fixed(year, 6, 19))
     return frozenset(days)
@@ -173,7 +173,7 @@ def format_et(dt: datetime, fmt: str = "%d %b %H:%M") -> str:
 def previous_trading_session(day: date) -> date:
     """Return the last completed NYSE session strictly before ``day``.
 
-    Weekends and the holiday table are skipped.  Used by the V10.1 host to
+    Weekends and the holiday table are skipped.  Used by the V8 host to
     pin the decision to the session whose close it is allowed to act on, so a
     stale feed (or an incomplete same-day bar) is reported as *not ready*
     instead of being traded as if it were yesterday's close.
@@ -276,7 +276,7 @@ def session_open_passed(
 def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tuple[int, int]:
     """Return ``(open_minute, close_minute)`` in ET for a session mode.
 
-    ``regular`` is the audited V10.1 execution window.  ``extended`` covers
+    ``regular`` is the audited execution window.  ``extended`` covers
     pre-market through after-hours (04:00-20:00 ET).  ``twenty_three_hour`` is
     an explicit near-continuous test mode (00:00-23:00 ET, one maintenance
     hour); it never changes the default.

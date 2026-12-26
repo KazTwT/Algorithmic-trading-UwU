@@ -136,7 +136,7 @@ class V10DashboardLabelTests(TestCase):
         self.assertIsNone(payload["qqq_sma200"])
         self.assertIsNone(payload["qqq_vol20"])
         self.assertNotEqual(payload["target"], "BIL 100%")
-        self.assertIn("of 200 required", payload["description"])
+        self.assertIn("Waiting for the V8 price panel", payload["description"])
 
     def test_sync_timestamp_is_rendered_in_eastern_time(self):
         """#60: the stored timestamp is UTC; the UI must shift it to ET."""
@@ -214,8 +214,8 @@ class V10PortfolioDetailTests(TestCase):
         ):
             with self.subTest(legacy=legacy):
                 self.assertNotIn(legacy, content)
-        self.assertIn("No active V10.1 position", content)
-        self.assertIn("cash proxy (BIL)", content)
+        self.assertIn("No active V8 position", content)
+        self.assertIn("V8 holds cash until the next confirmed rebalance signal.", content)
 
     def test_detail_shows_the_never_synced_state(self):
         response = self.client.get(
@@ -275,9 +275,20 @@ class V10SignalsPageTests(TestCase):
         from unittest.mock import patch
 
         from django.utils import timezone
-        from trading.models import Stock, TradingSignal
+        from trading.models import PriceData, Stock, TradingSignal
 
         stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        # The signals page only lists names in the V8 cross-section, which is
+        # every ticker with a stored bar.
+        PriceData.objects.create(
+            stock=stock,
+            date=timezone.now().date(),
+            open_price=Decimal("100.00"),
+            high=Decimal("101.00"),
+            low=Decimal("99.00"),
+            close=Decimal("100.00"),
+            volume=1000,
+        )
         signal = TradingSignal.objects.create(
             stock=stock,
             signal_date=timezone.now().date(),
@@ -335,8 +346,8 @@ class V10SignalsPageTests(TestCase):
         ):
             with self.subTest(legacy=legacy):
                 self.assertNotIn(legacy, content)
-        self.assertIn("V10.1 Rotation Target", content)
-        self.assertIn("QQQ session close", content)
+        self.assertIn("V8 Regime Vote", content)
+        self.assertIn("V8 Target Book", content)
 
 
 class RetiredScannerSurfaceTests(TestCase):

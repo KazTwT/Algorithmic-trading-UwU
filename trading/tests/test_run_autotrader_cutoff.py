@@ -150,11 +150,11 @@ class MarketHoursGateIntegrationTests(TestCase):
                 return_value=0,
             ),
             patch(
-                "trading.services.v10_history.refresh_v10_history_if_stale",
+                "trading.services.v8_panel.refresh_v8_panel_if_stale",
                 return_value={"attempted": False},
             ),
             patch(
-                "trading.services.v10_history.start_v10_history_refresh_thread",
+                "trading.services.v8_panel.start_v8_panel_refresh_thread",
                 return_value=None,
             ),
             patch(

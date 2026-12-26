@@ -758,38 +758,27 @@ def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any
 
 
 def get_display_regime(
-    calculation_date: Optional[date] = None, strategy: str = "v10"
+    calculation_date: Optional[date] = None, strategy: str = "v8"
 ) -> Dict[str, Any]:
     """
     Regime shown in the UI.
 
-    V10.1 trades a QQQ regime ladder, so the dashboard reports the rung the
-    strategy itself will act on -- read from the same replay the execution host
-    uses -- instead of a separate score that could disagree with the cycle log.
-    If QQQ history is not available yet there is no V10.1 regime: report a
-    neutral "Data pending" state rather than borrowing the legacy SPY macro
-    payload (which would render a fabricated green "Bull Trend" badge).
+    V8 is the only engine, so the dashboard reports the 11-window SPY vote and
+    the target book the execution host acts on.  ``calculation_date`` is kept
+    for the legacy callers that pass the momentum date; the V8 payload is
+    always the latest panel, so it never reaches the cache key.
 
     The desk render asks for this twice -- once from the shared shell chrome
-    and once from the dashboard context -- and each call runs a fingerprint
-    aggregate over the stored series before it can even look in the cache, so
-    the payload is memoised for the life of the request.  The memo is armed by
-    the request_started signal (trading.apps); tests and background threads
-    keep the per-call semantics.
+    and once from the dashboard context -- so the payload is memoised for the
+    life of the request.  The memo is armed by the request_started signal
+    (trading.apps); tests and background threads keep the per-call semantics.
     """
-    key = (str(strategy or "").strip().lower(), calculation_date)
-    if key[0] == "v8":
-        # The V8 payload is always the latest panel; ``calculation_date`` only
-        # ever reached its cache key, so the dashboard (which passes the legacy
-        # momentum date) and the shell chrome (which passes None) were building
-        # two entries and computing the regime twice per render.
-        calculation_date = None
-        key = (key[0], None)
+    key = (str(strategy or "").strip().lower(), None)
     if getattr(_display_regime_memo, "active", False):
         store = getattr(_display_regime_memo, "value", None)
         if store is not None and key in store:
             return dict(store[key])
-    payload = _get_display_regime_uncached(calculation_date, strategy)
+    payload = _v8_display_regime(None)
     if getattr(_display_regime_memo, "active", False):
         store = getattr(_display_regime_memo, "value", None)
         if store is None:
@@ -798,127 +787,3 @@ def get_display_regime(
         store[key] = payload
     return dict(payload)
 
-
-def _get_display_regime_uncached(
-    calculation_date: Optional[date] = None, strategy: str = "v10"
-) -> Dict[str, Any]:
-    if str(strategy or "").strip().lower() == "v8":
-        return _v8_display_regime(calculation_date)
-
-    from trading.services.market_calendar import expected_decision_session
-    from trading.services.v10_history import v10_data_fingerprint
-
-    expected = expected_decision_session()
-    # The replay is the most expensive part of a dashboard render.  Cache the
-    # display payload and key it on the stored V10 data fingerprint so a new or
-    # corrected bar yields a fresh replay instead of serving the old regime.
-    rows, max_id, last = v10_data_fingerprint()
-    cache_key = (
-        f"display_regime_v10:{strategy}:{calculation_date}:{expected}:"
-        f"{rows}:{max_id}:{last}"
-    )
-    cached = cache.get(cache_key)
-    if cached is not None:
-        return dict(cached)
-
-    try:
-        from trading.services.engine_v10 import V10Engine
-
-        engine = V10Engine()
-        decision, _error = engine.decision()
-        sessions_available = engine.sessions_available
-    except Exception:
-        decision = None
-        sessions_available = 0
-
-    # A 200-session warm-up is not a Risk-Off call.  ``decision()`` returns a
-    # not-ready cash decision (0.00 close/SMA) until the window exists; the UI
-    # must report "Data pending", never a fabricated BIL rotation.
-    warmup = decision is not None and (
-        "not_ready" in (getattr(decision, "notes", ()) or ())
-        or float(getattr(decision, "qqq_close", 0) or 0) <= 0
-        or float(getattr(decision, "qqq_sma_slow", 0) or 0) <= 0
-    )
-    if decision is None or warmup:
-        pending_payload = {
-            "label": "Data pending",
-            "status": "DATA_PENDING",
-            "description": (
-                "Waiting for QQQ history before the next V10.1 rotation. "
-                f"Expected completed session: {expected}."
-                + (
-                    f" Sessions available: {sessions_available} of 200 required."
-                    if sessions_available
-                    else ""
-                )
-            ),
-            "data_stale": True,
-            "expected_session": str(expected),
-            "long_entry_allowed": False,
-            "qqq_close": None,
-            "qqq_sma200": None,
-            "qqq_vol20": None,
-            "qqq_vol20_pct": None,
-            "target": "Awaiting a completed session",
-            "as_of": None,
-            "rhi_category": "Pending",
-            "rhi_badge_css": "bg-secondary-subtle text-secondary border border-secondary-subtle",
-        }
-        cache.set(cache_key, pending_payload, 60)
-        return pending_payload
-
-    payload = dict(
-        get_market_regime_service().get_current_regime(
-            calculation_date=calculation_date
-        )
-    )
-
-    labels = {
-        "CALM": "Calm - 3x trend",
-        "ELEVATED": "Elevated - 2x trend",
-        "CHOPPY": "Choppy - 1x trend",
-        "RISK_OFF": "Risk off - cash proxy",
-        "DIP": "Dip - partial",
-    }
-    defensive = decision.regime in ("RISK_OFF", "DIP")
-    holding = ", ".join(f"{t.ticker} {t.weight:.0%}" for t in decision.targets)
-
-    data_stale = decision.as_of != expected
-    description = (
-        f"V10.1 regime from QQQ vs its 200-day SMA "
-        f"({decision.qqq_close:,.2f} vs {decision.qqq_sma_slow:,.2f}, "
-        f"20-day vol {decision.qqq_vol20:.1%}). Target: {holding}."
-    )
-    if data_stale:
-        description += (
-            f" Data stale: latest session {decision.as_of}; expected {expected}. "
-            "The execution host will not trade until the missing session is ingested."
-        )
-    payload.update(
-        {
-            "label": labels.get(decision.regime, decision.regime.replace("_", " ").title()),
-            "status": decision.regime,
-            "description": description,
-            "data_stale": data_stale,
-            "expected_session": str(expected),
-            "long_entry_allowed": not defensive and not data_stale,
-            # V10.1 telemetry (the template no longer has to borrow V7's SPY
-            # benchmark / RHI score, which described a different strategy).
-            "qqq_close": decision.qqq_close,
-            "qqq_sma200": decision.qqq_sma_slow,
-            "qqq_vol20": decision.qqq_vol20,
-            "qqq_vol20_pct": decision.qqq_vol20 * 100.0,
-            "target": holding,
-            "as_of": str(decision.as_of),
-            "rhi_category": "Defensive" if defensive else ("Bull" if decision.regime == "CALM" else "Choppy"),
-            "rhi_badge_css": (
-                "bg-danger-subtle text-danger border border-danger-subtle"
-                if defensive
-                else "bg-success-subtle text-success border border-success-subtle"
-                if decision.regime == "CALM"
-                else "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
-            ),
-        }
-    )
-    cache.set(cache_key, payload, 60)
-    return payload

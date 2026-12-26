@@ -4,9 +4,8 @@ The live V8 row holds ``max_portfolio_margin_ratio=1.00``,
 ``max_position_pct_portfolio=30`` and ``max_capital_per_stock=$300k``, but
 ``RiskGatekeeper`` raises those to the V8 engine caps (3.50x gross, 3.50x /
 top_n per name).  Settings showed the raw numbers
-with no note, so the fields looked meaningless.  Overnight tolerance/spread
-fields also stayed enabled with overnight execution off, and max short exposure
-stayed enabled with short selling off.
+with no note, so the fields looked meaningless.  Max short exposure stayed
+enabled with short selling off.
 """
 
 from __future__ import annotations
@@ -18,13 +17,6 @@ from django.urls import reverse
 
 from trading.models import SystemSettings
 from trading.tests.support import AuthenticatedTestCase as TestCase
-
-OVERNIGHT_FIELDS = (
-    "overnight_entry_tolerance_pct",
-    "overnight_exit_tolerance_pct",
-    "overnight_max_spread_bps",
-    "overnight_exit_max_spread_bps",
-)
 
 
 class EffectiveLimitsTests(TestCase):
@@ -78,20 +70,6 @@ class EffectiveLimitsTests(TestCase):
 
     # -- inactive fields ----------------------------------------------------
 
-    def test_overnight_fields_disabled_when_mode_off(self):
-        self._set(overnight_execution_mode="off")
-        body = self._body()
-        for name in OVERNIGHT_FIELDS:
-            self.assertIn("disabled", self._input(body, name), name)
-        self.assertIn("Ignored while overnight execution is off.", body)
-
-    def test_overnight_fields_enabled_when_mode_on(self):
-        self._set(overnight_execution_mode="guarded")
-        body = self._body()
-        for name in OVERNIGHT_FIELDS:
-            self.assertNotIn("disabled", self._input(body, name), name)
-        self.assertNotIn("Ignored while overnight execution is off.", body)
-
     def test_short_exposure_disabled_when_short_selling_off(self):
         self._set(short_selling_enabled=False)
         body = self._body()
@@ -105,7 +83,7 @@ class EffectiveLimitsTests(TestCase):
         self.assertNotIn("Ignored while short selling is off.", body)
 
     def test_unrelated_fields_stay_enabled(self):
-        self._set(overnight_execution_mode="off", short_selling_enabled=False)
+        self._set(short_selling_enabled=False)
         body = self._body()
         for name in ("slippage_alert_cap_bps", "max_portfolio_margin_ratio", "max_signals"):
             self.assertNotIn("disabled", self._input(body, name), name)
@@ -113,27 +91,17 @@ class EffectiveLimitsTests(TestCase):
     def test_saving_with_inactive_fields_disabled_keeps_their_values(self):
         """A disabled input is not posted; the save view must keep the stored value."""
         self._set(
-            overnight_execution_mode="off",
             short_selling_enabled=False,
-            overnight_entry_tolerance_pct=Decimal("0.50"),
-            overnight_exit_tolerance_pct=Decimal("2.00"),
-            overnight_max_spread_bps=25,
-            overnight_exit_max_spread_bps=60,
             max_short_exposure_pct=Decimal("10.00"),
         )
         response = self.client.post(
             reverse("trading:save_settings"),
             {
                 "strategy": "v8",
-                "overnight_execution_mode": "off",
                 "short_selling_enabled": "",
                 "max_portfolio_margin_ratio": "1.00",
             },
         )
         self.assertIn(response.status_code, (200, 302))
         self.settings_obj.refresh_from_db()
-        self.assertEqual(self.settings_obj.overnight_entry_tolerance_pct, Decimal("0.50"))
-        self.assertEqual(self.settings_obj.overnight_exit_tolerance_pct, Decimal("2.00"))
-        self.assertEqual(self.settings_obj.overnight_max_spread_bps, 25)
-        self.assertEqual(self.settings_obj.overnight_exit_max_spread_bps, 60)
         self.assertEqual(self.settings_obj.max_short_exposure_pct, Decimal("10.00"))

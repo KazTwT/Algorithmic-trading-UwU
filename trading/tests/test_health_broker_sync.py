@@ -129,11 +129,6 @@ class BrokerSyncHealthTests(TestCase):
         with patch(
             "trading.services.market_calendar.is_market_open",
             return_value=False,
-        ), patch(
-            "trading.services.overnight_policy.overnight_window_state",
-            return_value=type(
-                "W", (), {"phase": "closed", "maintenance_due": False}
-            )(),
         ):
             self.assertFalse(watchdog_mod._autotrader_session_open(self.settings))
 

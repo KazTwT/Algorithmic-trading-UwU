@@ -1,6 +1,6 @@
 """Admin guard for ledger and price-history models.
 
-The web UI deliberately soft-deletes portfolios and refuses to delete a V10
+The web UI deliberately soft-deletes portfolios and refuses to delete a strategy
 asset's history.  The Django admin must not offer a harder bypass: every
 relation in these models is ``CASCADE``, so one confirmed admin delete can
 erase the ledger or the strategy's price history.

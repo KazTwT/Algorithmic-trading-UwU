@@ -5,10 +5,9 @@ is gitignored, so that file is not on the deploy host.  The four rows are copied
 here verbatim so the "what it costs" table on ``/how/`` renders the figures the
 audit actually reported instead of a hardcoded mock.
 
-**These are V8 numbers, not V10.1 numbers.**  The 53.77% headline in row A is
-the cross-sectional momentum book (TOP_N=4, four caps, 3.50x ceiling), which is
-a different strategy from the live V10.1 ETF rotation.  The page labels the
-table accordingly; do not present it as V10.1's performance.
+**These are V8 numbers.**  The 53.77% headline in row A is the cross-sectional
+momentum book (TOP_N=4, four caps, 3.50x ceiling) — the live book.  The page
+labels the table accordingly.
 
 Provenance: ``tmp/audit_haircut.py`` -> ``results/audit_haircut.json``
 (Addendum 32 of ``results/FINAL.md``).  Regenerate there, then update this

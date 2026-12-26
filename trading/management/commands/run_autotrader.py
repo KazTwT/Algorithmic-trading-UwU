@@ -507,28 +507,6 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] SPY benchmark seed note: {bench_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_benchmark")
 
-        # Keep the four V10.1 funds current.  The strategy cannot decide until
-        # the previous completed session is stored; a boot after a weekend or
-        # a data outage must fetch it before the first cycle instead of
-        # silently skipping every RapidFire iteration.
-        try:
-            from trading.services.v10_history import (
-                refresh_v10_history_if_stale,
-                start_v10_history_refresh_thread,
-            )
-
-            history_boot = refresh_v10_history_if_stale()
-            if history_boot.get("attempted"):
-                logger.info(
-                    "[AutoTrader Startup] V10.1 history sync: missing=%s fetched=%s",
-                    history_boot.get("missing"),
-                    history_boot.get("fetched"),
-                )
-            start_v10_history_refresh_thread()
-        except Exception as hist_err:
-            logger.warning(f"[AutoTrader Startup] V10.1 history sync note: {hist_err}")
-        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_v10_history")
-
         # Keep the V8 cross-section current.  V8 refuses to decide until the
         # previous completed session is stored for the whole universe, so a
         # boot after a weekend or a data outage has to fetch the missing tail

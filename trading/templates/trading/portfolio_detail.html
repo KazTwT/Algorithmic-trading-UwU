@@ -260,7 +260,7 @@
         background: #161922;
     }
 
-    /* V10.1 holding-card styles */
+    /* V8 holding-card styles */
     .slot-capacity-meter {
         width: 100%;
         height: 10px;
@@ -829,7 +829,7 @@
                     title="Rename Portfolio">
                     <i class="bi bi-pencil fs-6"></i>
                 </button>
-                <span class="pill-blue-badge font-mono">V10.1 · 1 ETF at a time</span>
+                <span class="pill-blue-badge font-mono">V8 · Top 4 US equities</span>
                 <span class="pill-gray-badge font-mono">Max ${{ per_stock_cap|floatformat:0|intcomma }} / Stock</span>
             </div>
             <div class="text-secondary small mt-1" id="portfolioHeaderDesc">
@@ -1086,7 +1086,7 @@
         </div>
     </div>
 
-    <!-- Primary Section: V10.1 one-fund holdings -->
+    <!-- Primary Section: V8 holdings -->
     <div class="apple-card">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
             <div>
@@ -1115,7 +1115,7 @@
             </div>
         </div>
 
-        <!-- View 1: Active V10.1 holdings table -->
+        <!-- View 1: Active V8 holdings table -->
         <div id="holdingTableViewPane">
             <div class="sticky-table-container">
                 <table class="clean-table" id="holdingsTable">
@@ -1198,8 +1198,8 @@
                         <tr class="empty-holdings-row">
                             <td colspan="10" class="text-center py-5">
                                 <i class="bi bi-wallet2 text-secondary opacity-50 display-6 d-block mb-3"></i>
-                                <h6 class="fw-bold text-dark mb-1">No active V10.1 position</h6>
-                                <p class="text-secondary small mb-3">V10.1 holds the cash proxy (BIL) until the next confirmed rotation signal.</p>
+                                <h6 class="fw-bold text-dark mb-1">No active V8 position</h6>
+                                <p class="text-secondary small mb-3">V8 holds cash until the next confirmed rebalance signal.</p>
                                 <button type="button" class="btn-exec-rebalance" onclick="generateSignalsForPortfolio()">
                                     <i class="bi bi-lightning-charge-fill"></i>
                                     <span>Refresh Signals</span>

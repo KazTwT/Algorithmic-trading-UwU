@@ -65,7 +65,7 @@ class DashboardAccessibilityTests(TestCase):
             'aria-label="Toggle trade sound alerts"',
             'aria-label="Switch theme (dark/light)"',
             'aria-label="Toggle navigation sidebar"',
-            'aria-label="Run Strategy V10.1 cycle"',
+            'aria-label="Run Strategy V8 cycle"',
             'id="tradeNotificationLive"',
             'role="log"',
             'aria-live="polite"',

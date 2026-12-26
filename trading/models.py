@@ -71,12 +71,12 @@ class Stock(models.Model):
 
 
 class PriceData(models.Model):
-    # Where a daily bar came from.  V10.1's edge is defined on regular-session
-    # (09:30-16:00 ET) closes, so a bar that was aggregated from the 23/5 night
-    # session, pre/post market, or an unfinished intraday window must never be
-    # handed to the strategy as a daily close.  Rows written by the legacy
-    # daily feeds predate this field and keep ``unknown``; the engine treats
-    # those as RTH only for dates before the 23/5 launch (2026-12-06).
+    # Where a daily bar came from.  The strategy's edge is defined on
+    # regular-session (09:30-16:00 ET) closes, so a bar that was aggregated from
+    # the 23/5 night session, pre/post market, or an unfinished intraday window
+    # must never be handed to the strategy as a daily close.  Rows written by
+    # the legacy daily feeds predate this field and keep ``unknown``; the engine
+    # treats those as RTH only for dates before the 23/5 launch (2026-12-06).
     SESSION_UNKNOWN = "unknown"
     SESSION_RTH = "rth"
     SESSION_EXTENDED = "extended"
@@ -109,7 +109,7 @@ class PriceData(models.Model):
         db_index=True,
         help_text=(
             "Session the bar was aggregated from. Only an rth bar is a daily "
-            "close for Strategy V10.1."
+            "close for the strategy."
         ),
     )
     close_minute_et = models.PositiveSmallIntegerField(
@@ -303,44 +303,6 @@ class SystemSettings(models.Model):
         ("broker", "Live Brokerage (SnapTrade / Alpaca connected account)"),
     ]
 
-    SLOT_MODE_CHOICES = [
-        ("v10_single", "Strategy V10.1 (single leveraged ETF)"),
-        ("multi_slot", "Multi-Slot (5 core + 20 active equities)"),
-    ]
-
-    slot_mode = models.CharField(
-        max_length=20, choices=SLOT_MODE_CHOICES, default="v10_single",
-        help_text="V10.1 single-fund rotation (default) or the opt-in 5+20 equity slot allocator."
-    )
-    core_slots = models.PositiveSmallIntegerField(
-        default=5,
-        help_text="Long-term core slots held through regime changes in multi-slot mode."
-    )
-    active_slots = models.PositiveSmallIntegerField(
-        default=20,
-        help_text="Active rotation slots in multi-slot mode."
-    )
-    slot_max_weight = models.DecimalField(
-        max_digits=6, decimal_places=4, default=Decimal("0.0400"),
-        help_text="Maximum fraction of equity per slot (0.04 = 4%). Hard-capped at 95% / total slots."
-    )
-    core_keep_rank = models.PositiveSmallIntegerField(
-        default=10,
-        help_text="Keep an existing core holding while it stays inside this momentum rank."
-    )
-    active_keep_rank = models.PositiveSmallIntegerField(
-        default=40,
-        help_text="Keep an existing active holding while it stays inside this momentum rank."
-    )
-    active_min_hold_days = models.PositiveSmallIntegerField(
-        default=3,
-        help_text="Minimum hold before an active slot can be rotated out."
-    )
-    active_max_changes = models.PositiveSmallIntegerField(
-        default=5,
-        help_text="Maximum new active slots opened per rebalance (turnover guard)."
-    )
-
     max_capital_per_stock = models.DecimalField(
         max_digits=12, decimal_places=2, default=Decimal("300000.00"),
         help_text="Hard dollar cap per single stock position to eliminate concentration risk."
@@ -411,54 +373,12 @@ class SystemSettings(models.Model):
         default=True,
         help_text="Restrict automated order execution to official US equity market hours (9:30 AM - 4:00 PM ET). Prevents off-hours order accumulation."
     )
-    OVERNIGHT_MODE_CHOICES = [
-        ("off", "Off (regular session only)"),
-        ("exits_only", "Exits only (risk reduction before 09:30)"),
-        ("guarded", "Guarded (entries and exits 20:00-20:30 ET)"),
-        (
-            "guarded_entries",
-            "Guarded entries (buy the drift; rotation sells at 09:30)",
-        ),
-    ]
-    overnight_execution_mode = models.CharField(
-        max_length=16,
-        choices=OVERNIGHT_MODE_CHOICES,
-        default="off",
-        help_text=(
-            "23/5 guarded execution policy. Off by default; 'guarded' submits "
-            "limit-only day orders in the 20:00-20:30 ET window with strict "
-            "price/spread/top-of-book gates, then cancels at 20:30 and re-arms "
-            "for the 09:30 regular session. 'guarded_entries' additionally "
-            "defers every non-risk rotation SELL to 09:30 while still allowing "
-            "guarded BUY legs and wide-cap RISK_OFF exits."
-        ),
-    )
-    overnight_entry_tolerance_pct = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal("0.50"),
-        help_text="Maximum entry limit premium over the last verified RTH close, in percent.",
-    )
-    overnight_exit_tolerance_pct = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        default=Decimal("2.00"),
-        help_text="Maximum exit limit discount to the last verified RTH close, in percent.",
-    )
-    overnight_max_spread_bps = models.PositiveSmallIntegerField(
-        default=75,
-        help_text="Maximum quoted bid/ask spread for an overnight entry, in basis points.",
-    )
-    overnight_exit_max_spread_bps = models.PositiveSmallIntegerField(
-        default=300,
-        help_text="Maximum quoted bid/ask spread for an overnight risk exit, in basis points.",
-    )
     slippage_alert_cap_bps = models.PositiveSmallIntegerField(
         default=25,
         help_text=(
             "Realized execution slippage above this many basis points logs an "
             "execution-quality alert. Default 25 bps; this does not change "
-            "V10.1 signal, sizing, or the 23/5 policy defaults."
+            "V8 signal, sizing, or cost defaults."
         ),
     )
     low_bandwidth_mode = models.BooleanField(
@@ -498,7 +418,7 @@ class SystemSettings(models.Model):
     )
     max_portfolio_margin_ratio = models.DecimalField(
         max_digits=4, decimal_places=2, default=Decimal("1.00"),
-        help_text="Maximum allowable portfolio leverage / margin ceiling (e.g. 1.50 = 150% of equity). V10.1 is enforced at 1.00."
+        help_text="Maximum allowable portfolio leverage / margin ceiling (e.g. 1.50 = 150% of equity)."
     )
     manual_liquidation_at = models.DateTimeField(
         null=True, blank=True,
