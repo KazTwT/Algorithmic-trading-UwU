@@ -41,8 +41,12 @@ def engine(C, H, L, V, spy, rf, member, comp, sma200, dvol, atrp, ret,
            fin_spread=0.0, expo=None, rf_const=0.0,
            vol_look=60, rebal=None, regime_gross=0.5, sma_len=200,
            regime_series=None, force_rebal=None, weight_fn=None, plans=None,
-           expo2=None, cashflow=None, rf_positive_only=False):
+           expo2=None, cashflow=None, rf_positive_only=False, vol_fn=None):
     """Research harness. Gross and name limits constrain plans, fills can gap.
+
+    ``vol_fn(port_r, j) -> float`` replaces the 60-day realised-std vol estimate
+    (annualised) used by the vol target.  Default None keeps the original
+    ``port_r.std() * sqrt(252)`` exactly.
 
     ``rf_positive_only`` applies the ``rf`` rate to idle (positive) cash only,
     leaving borrowed cash on the flat ``fin_spread`` charge.  That is the
@@ -120,7 +124,8 @@ def engine(C, H, L, V, spy, rf, member, comp, sma200, dvol, atrp, ret,
         look = V8.risk_window(ret, j, picks, vol_look)
         if len(look) > 20:
             port_r = (look * w).sum(axis=1)
-            rv = port_r.std() * np.sqrt(252)
+            rv = (port_r.std() * np.sqrt(252) if vol_fn is None
+                  else float(vol_fn(port_r, j)))
             if np.isfinite(rv) and rv > 1e-6:
                 gross *= float(np.clip(target_vol / rv, 0.2, V8.MAX_LEV))
         gross = min(gross, V8.MAX_LEV)

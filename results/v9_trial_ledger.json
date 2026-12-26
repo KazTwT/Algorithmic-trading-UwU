@@ -1,0 +1,141 @@
+{
+ "iteration": 1,
+ "trials": [
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase1",
+   "sharpe": 1.154,
+   "cagr": 38.8,
+   "maxdd": -32.88
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase2",
+   "sharpe": 0.9686,
+   "cagr": 31.05,
+   "maxdd": -42.0
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase3",
+   "sharpe": 1.1242,
+   "cagr": 37.96,
+   "maxdd": -53.81
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase4",
+   "sharpe": 1.2583,
+   "cagr": 44.93,
+   "maxdd": -28.12
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase5",
+   "sharpe": 1.5072,
+   "cagr": 55.11,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase6",
+   "sharpe": 1.1954,
+   "cagr": 40.58,
+   "maxdd": -32.88
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase_div2",
+   "sharpe": 1.3731,
+   "cagr": 46.72,
+   "maxdd": -25.69
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase_div3",
+   "sharpe": 1.276,
+   "cagr": 41.8,
+   "maxdd": -28.47
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H1",
+   "name": "phase_div7",
+   "sharpe": 1.333,
+   "cagr": 44.01,
+   "maxdd": -27.44
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H2",
+   "name": "ewma20",
+   "sharpe": 1.479,
+   "cagr": 53.89,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H2",
+   "name": "ewma40",
+   "sharpe": 1.4711,
+   "cagr": 52.02,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H2",
+   "name": "asym20_60",
+   "sharpe": 1.4838,
+   "cagr": 53.58,
+   "maxdd": -25.85
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H3",
+   "name": "vote_breadth",
+   "sharpe": 1.4783,
+   "cagr": 52.02,
+   "maxdd": -30.22
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H3",
+   "name": "vote_breadth_credit",
+   "sharpe": 1.474,
+   "cagr": 51.88,
+   "maxdd": -30.27
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H3",
+   "name": "breadth_only",
+   "sharpe": 1.2567,
+   "cagr": 33.5,
+   "maxdd": -34.97
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H3",
+   "name": "gate_min",
+   "sharpe": 1.4106,
+   "cagr": 36.54,
+   "maxdd": -21.92
+  },
+  {
+   "iteration": 1,
+   "source": "v9_iter1_H4",
+   "name": "idio_vol_parity",
+   "sharpe": 1.4108,
+   "cagr": 45.32,
+   "maxdd": -27.29
+  }
+ ]
+}

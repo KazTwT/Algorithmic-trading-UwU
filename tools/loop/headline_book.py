@@ -67,7 +67,7 @@ def _sel():
 
 def build(lev=LEV, expo2=None, rf=None, rf_positive_only=False, fin_spread=FIN,
           plans=None, target_vol=TARGET_VOL, regime=None, force_rebal=None,
-          sel=None):
+          sel=None, vol_fn=None, vol_look=60, weight_fn=None):
     """One engine pass of the headline recipe.  Returns (r, eq, info)."""
     mn = lev / TOPN
     bl, bd, bs = V8.MAX_LEV, V8.MIN_DOLLAR_VOL, V8.select_names
@@ -91,6 +91,9 @@ def build(lev=LEV, expo2=None, rf=None, rf_positive_only=False, fin_spread=FIN,
             plans=plans,
             rf_positive_only=rf_positive_only,
             force_rebal=force_rebal,
+            vol_fn=vol_fn,
+            vol_look=vol_look,
+            weight_fn=weight_fn,
         )
         r = V8.sample_returns(eq)
     finally:
