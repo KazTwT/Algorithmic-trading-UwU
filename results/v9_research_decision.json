@@ -1,0 +1,59 @@
+{
+ "generated_utc": "2026-12-25",
+ "status": "ACTIVE",
+ "decision": "NO-GO",
+ "iteration": 1,
+ "bar": {
+  "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
+  "B2_maxdd": ">= -25.85%",
+  "B3_flat": ">= 2 of {time underwater, longest underwater, worst rolling 12m} improve >= 20% relative, none worse",
+  "B4_sharpe": ">= 1.4859",
+  "B5_cost_capacity_stress": "turnover/rebal <= V8; CAGR at 2x cost_bps >= V8; COVID/2022/momentum-crash windows no worse",
+  "bootstrap": "paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101)"
+ },
+ "baseline": {
+  "n": 2260,
+  "start": "2017-01-04",
+  "end": "2025-12-30",
+  "cagr": 53.8,
+  "sharpe": 1.4859,
+  "maxdd": -25.85,
+  "vol": 32.52,
+  "time_underwater_pct": 88.3,
+  "longest_underwater_sessions": 371,
+  "longest_underwater_span": "2021-09-08..2023-03-02",
+  "worst_rolling_12m": -11.67,
+  "worst_rolling_6m": -20.59,
+  "worst_rolling_3m": -17.84,
+  "mean_lev": 1.475,
+  "mean_cash_weight_pct": 23.4,
+  "cagr_bill_plus_1_5": 52.5,
+  "sharpe_bill_plus_1_5": 1.4599,
+  "stress": {
+   "covid_2020": -3.8,
+   "bear_2022": 0.88,
+   "momentum_crash_2023_24": 6.74
+  }
+ },
+ "protocol": {
+  "development_window": "2017-01-04..2023-12-29",
+  "holdout": "2024-01-02..2025-12-30",
+  "ledger": "results/v9_trial_ledger.json",
+  "rejected_archive": "results/STRATEGY_PROGRAM.md"
+ },
+ "iterations": [
+  {
+   "iteration": 1,
+   "preregistered": "2026-12-25",
+   "hypotheses": [
+    "H1 rebalance-phase spread + k-tranche phase-diversified book (k=2,3,7)",
+    "H2 E2 vol estimator: EWMA20 / EWMA40 / asymmetric max(EWMA20, 60d)",
+    "H3 E4 regime quality: breadth and credit votes added to the 11-window SPY vote",
+    "H4 E3 idiosyncratic-vol parity weighting (w ~ 1/sigma_i, 60d)",
+    "H5 E6 after-tax measurement for V8 and the sweep variant"
+   ],
+   "decision": "PENDING",
+   "results": null
+  }
+ ]
+}
