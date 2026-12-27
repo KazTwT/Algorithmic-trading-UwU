@@ -24,6 +24,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, F, Max, Window
 from django.db.models.functions import RowNumber
@@ -274,6 +275,19 @@ def _upsert(ticker: str, rows: List[Bar]) -> int:
                 "close_minute_et",
             ],
         )
+    if objs:
+        # New bars must be visible immediately: the dashboard's latest-close
+        # cache (60 s TTL) and the simulator's in-process panel (300 s TTL)
+        # would otherwise keep serving the previous session after a refresh.
+        from trading.services.price_cache import invalidate_latest_close_cache
+
+        invalidate_latest_close_cache(tickers=[ticker])
+        try:
+            from trading.services.v8_simulator import invalidate_db_panel_cache
+
+            invalidate_db_panel_cache()
+        except Exception as exc:  # noqa: BLE001 - cache hint only
+            logger.debug("[V8Panel] simulator cache note: %s", exc)
     return len(objs)
 
 
@@ -340,6 +354,57 @@ _REFRESH_STARTED_LOCK = threading.Lock()
 _LAST_REFRESH_ATTEMPT: Optional[float] = None
 _LAST_REFRESH_RESULT: Optional[Dict[str, Any]] = None
 
+#: A stale panel blocks every V8 decision, so it is alerted once per expected
+#: session instead of on every 15-minute refresh attempt.
+STALE_ALERT_CACHE_PREFIX = "v8_panel_stale_alert_"
+_LAST_STALE_ALERT: Optional[str] = None
+
+
+def alert_stale_panel(
+    expected: date, result: Optional[Dict[str, Any]] = None
+) -> bool:
+    """Publish one alert per expected session while the panel stays stale.
+
+    Returns True when an alert was published.  The dedupe key is the expected
+    session, so a refresh that keeps failing does not spam the notification
+    feed every 15 minutes; the next session gets its own alert.
+    """
+
+    global _LAST_STALE_ALERT
+    session = expected.isoformat()
+    if _LAST_STALE_ALERT == session:
+        return False
+    try:
+        if not cache.add(f"{STALE_ALERT_CACHE_PREFIX}{session}", 1, timeout=6 * 3600):
+            _LAST_STALE_ALERT = session
+            return False
+    except Exception as exc:  # noqa: BLE001 - cache is best effort
+        logger.debug("[V8Panel] stale alert dedupe note: %s", exc)
+    _LAST_STALE_ALERT = session
+    last = panel_last_session()
+    failed = list((result or {}).get("failed") or [])
+    try:
+        from trading.services.notification_service import get_notification_publisher
+
+        get_notification_publisher().publish_alert(
+            title="V8 panel is stale",
+            message=(
+                f"The V8 cross-section is on {last or 'no session'} but the "
+                f"previous completed session is {session}. V8 will not trade "
+                f"until the missing bars are stored ({len(failed)} tickers "
+                "failed to fetch)."
+            ),
+            alert_type="WARNING",
+            details={
+                "expected_session": session,
+                "last_session": last.isoformat() if last else None,
+                "failed": failed[:20],
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - an alert must not kill a cycle
+        logger.debug("[V8Panel] stale alert note: %s", exc)
+    return True
+
 
 def refresh_v8_panel_if_stale(
     *,
@@ -380,6 +445,8 @@ def refresh_v8_panel_if_stale(
                 "error": str(exc),
             }
         _LAST_REFRESH_RESULT = result
+        if panel_is_stale(expected):
+            alert_stale_panel(expected, result)
         return result
 
 
@@ -428,6 +495,8 @@ __all__ = [
     "REFRESH_COOLDOWN_SECONDS",
     "REFRESH_INTERVAL_SECONDS",
     "REFRESH_LOOKBACK_DAYS",
+    "STALE_ALERT_CACHE_PREFIX",
+    "alert_stale_panel",
     "panel_is_stale",
     "panel_last_session",
     "refresh_v8_panel",

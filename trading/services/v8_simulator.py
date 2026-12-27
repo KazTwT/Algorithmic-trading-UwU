@@ -74,9 +74,31 @@ SOURCE_DB = "db"
 
 #: ``at -> (panel, references)`` for the stored price panel.  The load is a few
 #: seconds and the rows only move when a new bar lands, so a short TTL keeps the
-#: simulator page from paying it on every request.
-_DB_CACHE: Dict[str, Any] = {"at": 0.0, "panel": None, "references": None}
+#: simulator page from paying it on every request.  The stamp (newest date and
+#: newest row id) makes a new bar visible immediately instead of after the TTL.
+_DB_CACHE: Dict[str, Any] = {
+    "at": 0.0,
+    "stamp": None,
+    "panel": None,
+    "references": None,
+}
 _DB_TTL = 300.0
+
+
+def invalidate_db_panel_cache() -> None:
+    """Drop the in-process stored-panel cache (a new bar just landed)."""
+
+    _DB_CACHE.update(at=0.0, stamp=None, panel=None, references=None)
+
+
+def _db_stamp() -> Tuple[Any, Any]:
+    """Cheap fingerprint of the stored price table: newest date and newest id."""
+
+    from django.db.models import Max
+    from trading.models import PriceData
+
+    agg = PriceData.objects.aggregate(last=Max("date"), newest=Max("id"))
+    return (agg["last"], agg["newest"])
 
 
 def _stamp(root: str) -> Tuple[float, ...]:
@@ -143,8 +165,13 @@ def _db_panel() -> Tuple[V8Panel, Dict[str, pd.Series]]:
     """
 
     now = time.monotonic()
+    stamp = _db_stamp()
     cached = _DB_CACHE["panel"]
-    if cached is not None and now - _DB_CACHE["at"] < _DB_TTL:
+    if (
+        cached is not None
+        and _DB_CACHE["stamp"] == stamp
+        and now - _DB_CACHE["at"] < _DB_TTL
+    ):
         return cached, _DB_CACHE["references"]
     from trading.services.engine_v8 import V8Engine
 
@@ -153,7 +180,7 @@ def _db_panel() -> Tuple[V8Panel, Dict[str, pd.Series]]:
     if panel.close.empty:
         raise ValueError("the stored price table has no usable V8 panel")
     references = engine.load_references(panel.dates)
-    _DB_CACHE.update(at=now, panel=panel, references=references)
+    _DB_CACHE.update(at=now, stamp=stamp, panel=panel, references=references)
     return panel, references
 
 
@@ -391,6 +418,7 @@ __all__ = [
     "SOURCE_DB",
     "WARMUP_SESSIONS",
     "bounds",
+    "invalidate_db_panel_cache",
     "load_sim_panel",
     "panel_available",
     "panel_source",
