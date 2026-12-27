@@ -1,5 +1,5 @@
 {
- "iteration": 11,
+ "iteration": 12,
  "trials": [
   {
    "iteration": 1,
@@ -808,6 +808,134 @@
    "sharpe": 1.5967,
    "cagr": 55.22,
    "maxdd": -25.25
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.15_h1.1",
+   "sharpe": 1.6218,
+   "cagr": 55.94,
+   "maxdd": -23.51
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.15_h1.15",
+   "sharpe": 1.6193,
+   "cagr": 56.48,
+   "maxdd": -23.77
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.15_h1.2",
+   "sharpe": 1.6152,
+   "cagr": 56.81,
+   "maxdd": -24.03
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.16_h1.1",
+   "sharpe": 1.6252,
+   "cagr": 56.11,
+   "maxdd": -23.51
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.16_h1.15",
+   "sharpe": 1.6221,
+   "cagr": 56.64,
+   "maxdd": -23.77
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.16_h1.2",
+   "sharpe": 1.6173,
+   "cagr": 56.96,
+   "maxdd": -24.03
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.18_h1.1",
+   "sharpe": 1.6055,
+   "cagr": 55.18,
+   "maxdd": -23.51
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.18_h1.15",
+   "sharpe": 1.6027,
+   "cagr": 55.86,
+   "maxdd": -23.77
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.18_h1.2",
+   "sharpe": 1.5983,
+   "cagr": 56.33,
+   "maxdd": -24.03
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.2_h1.1",
+   "sharpe": 1.6059,
+   "cagr": 55.36,
+   "maxdd": -24.21
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.2_h1.15",
+   "sharpe": 1.6033,
+   "cagr": 56.14,
+   "maxdd": -24.78
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H33",
+   "name": "t0.2_h1.2",
+   "sharpe": 1.6002,
+   "cagr": 56.75,
+   "maxdd": -25.11
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H34",
+   "name": "c0.26",
+   "sharpe": 1.6013,
+   "cagr": 53.03,
+   "maxdd": -23.12
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H34",
+   "name": "c0.3",
+   "sharpe": 1.5961,
+   "cagr": 56.4,
+   "maxdd": -23.9
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H34",
+   "name": "lo0.4",
+   "sharpe": 1.6029,
+   "cagr": 54.99,
+   "maxdd": -23.51
+  },
+  {
+   "iteration": 12,
+   "source": "v9_iter12_H34",
+   "name": "lo0.6",
+   "sharpe": 1.6031,
+   "cagr": 55.28,
+   "maxdd": -23.51
   }
  ]
 }
