@@ -131,6 +131,13 @@ def _dec(value: Any) -> Optional[Decimal]:
 class V8Engine:
     """Compute, size and describe one V8 target allocation."""
 
+    #: Strategy key stamped on plans and refusals.
+    STRATEGY_KEY = STRATEGY_KEY
+    #: Human name used in the plan message.
+    STRATEGY_NAME = "V8"
+    #: ``SystemSettings`` field recording the last executed decision session.
+    LAST_REBALANCE_FIELD = "v8_last_rebalance_session"
+
     def __init__(
         self,
         portfolio: Any = None,
@@ -614,7 +621,7 @@ class V8Engine:
                 f"decision session {expected} is {offset} session(s) past the "
                 f"last {self.config.rebal}-session rebalance date"
             )
-        last = getattr(self.settings, "v8_last_rebalance_session", None)
+        last = getattr(self.settings, self.LAST_REBALANCE_FIELD, None)
         if last == expected:
             return False, f"decision session {expected} was already rebalanced"
         return True, (
@@ -815,7 +822,7 @@ class V8Engine:
             "data_ready": False,
             "decision_ready": False,
             "message": message,
-            "strategy": STRATEGY_KEY,
+            "strategy": self.STRATEGY_KEY,
             "regime": "RISK_OFF",
             "holdings": "",
             "targets": [],
@@ -827,6 +834,17 @@ class V8Engine:
         }
         payload.update(extra)
         return payload
+
+    def _plan_extras(self, selection: V8Selection) -> Dict[str, Any]:
+        """Strategy-specific telemetry carried on the plan payload."""
+
+        return {
+            "vol_scale": round(selection.vol_scale, 4),
+            "cap_scale": round(selection.cap_scale, 4),
+            "realised_vol": (
+                round(selection.realised_vol, 4) if selection.realised_vol else None
+            ),
+        }
 
     def plan(self) -> Dict[str, Any]:
         """Target allocation for the next open, with no side effects."""
@@ -855,7 +873,8 @@ class V8Engine:
         panel = self.load_panel()
         if panel.close.empty:
             return self._refuse(
-                "no stored price panel for the V8 universe; refusing to rebalance"
+                f"no stored price panel for the {self.STRATEGY_NAME} universe; "
+                "refusing to rebalance"
             )
         _pulse("v8_selection")
 
@@ -871,7 +890,9 @@ class V8Engine:
 
         selection = self.selection(panel)
         if selection is None:
-            return self._refuse(self.last_error or "V8 produced no target book")
+            return self._refuse(
+                self.last_error or f"{self.STRATEGY_NAME} produced no target book"
+            )
 
         equity = self.equity()
         # The audit's cost curve breaks above the capacity ceiling: at $100M the
@@ -879,7 +900,8 @@ class V8Engine:
         # rather than trade a book the audit says no longer works.
         if equity > CAPACITY_CEILING:
             return self._refuse(
-                f"book equity ${equity:,.0f} is above the V8 capacity ceiling "
+                f"book equity ${equity:,.0f} is above the {self.STRATEGY_NAME} "
+                f"capacity ceiling "
                 f"${CAPACITY_CEILING:,.0f}; the audit's cost curve breaks above "
                 "it; refusing to rebalance (fail closed)",
                 decision_ready=True,
@@ -970,10 +992,10 @@ class V8Engine:
             "rebalance_due": due,
             "rebalance_note": due_note,
             "message": (
-                f"V8 regime {selection.regime:.0%}: target {holdings} "
+                f"{self.STRATEGY_NAME} regime {selection.regime:.0%}: target {holdings} "
                 f"at {selection.gross_weight:.2f}x gross"
             ),
-            "strategy": STRATEGY_KEY,
+            "strategy": self.STRATEGY_KEY,
             "regime": "RISK_ON" if selection.regime >= 0.5 else "RISK_OFF",
             "holdings": holdings,
             "targets": sized,
@@ -985,11 +1007,7 @@ class V8Engine:
             "notes": (),
             "weight_gross": round(selection.gross_weight, 4),
             "regime_vote": round(selection.regime, 4),
-            "vol_scale": round(selection.vol_scale, 4),
-            "cap_scale": round(selection.cap_scale, 4),
-            "realised_vol": (
-                round(selection.realised_vol, 4) if selection.realised_vol else None
-            ),
+            **self._plan_extras(selection),
             "universe": self.universe_size,
             "ranked": selection.ranked[:10],
             "bar_provenance": "rth",
