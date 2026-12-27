@@ -642,3 +642,69 @@ the candidate.
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
 parameter-neighbourhood flatness test. The holdout is read once per family at the end of
 the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 8 — decision: NO-GO (6 trials, 55 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter8.json`, ledger 75 trials, DSR 0.9991 at N=143. Two trials clear
+the bootstrap gate (H22 c0.28_h1.25 p5 +0.0100, H23 c0.28 p5 +0.0384); no trial clears
+all five clauses.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H22 | c0.25_h1.5 | 57.52 | 1.6277 | −27.34 | 87.7 | 212 | −0.35 | −0.0137 | ✓/✗/✓/✓ |
+| H22 | c0.28_h1.5 | 62.59 | 1.6176 | −30.01 | 87.8 | 212 | 0.60 | −0.0139 | ✓/✗/✓/✓ |
+| H22 | c0.32_h1.5 | 69.07 | 1.6140 | −31.37 | 87.7 | 211 | −1.43 | −0.0014 | ✓/✗/✓/✓ |
+| H22 | c0.28_h1.25 | 58.71 | 1.6197 | −27.22 | 87.5 | 211 | −1.03 | +0.0100 | ✓/✗/✓/✓ |
+| H22 | c0.28_h2.0 | 68.27 | 1.6376 | −30.16 | 88.0 | 212 | −1.33 | −0.0221 | ✓/✗/✓/✓ |
+| H23 | c0.28 | 51.36 | 1.6123 | −23.12 | 87.2 | 207 | −1.00 | +0.0384 | ✗/✓/✓/✓ |
+
+**What the iteration found**
+
+- **The correlation state is a real signal.** Every trial lifts Sharpe by +0.13 to +0.15
+  (1.614–1.638 vs 1.4859), cuts the worst rolling 12m from −11.67% to −1.43…+0.60% and the
+  longest underwater from 371 to 207–212 sessions. Two of six clear the bootstrap gate.
+- **H22 — the vol-target-free version buys CAGR with drawdown.** All five H22 trials fail
+  B2 (maxDD −27.22 … −31.37 vs −25.85). c0.28_h1.25 is the closest: 58.71 / 1.6197 /
+  −27.22, p5 +0.0100 — clears B1, B3, B4 and the bootstrap, fails B2 by 1.37pp. The c_ref
+  grid is monotone (CAGR 57.52 → 62.59 → 69.07, maxDD −27.34 → −30.01 → −31.37) and the
+  hi grid is monotone too (58.71 → 62.59 → 68.27): a leverage dial again, no plateau.
+- **H23 — the de-gross-only overlay is the best risk-adjusted book in the loop.** 51.36 /
+  1.6123 / −23.12, p5 +0.0384 (p_gt0 0.9955), clears B2, B3, B4 and the bootstrap, fails
+  B1 by 2.44pp. It de-grosses 46.2% of rebalances to the 1.0 cap (mean m 0.853, avg gross
+  1.286 vs 1.485).
+- **The two gate-clearing points bracket the bar corner.** H22 c0.28_h1.25 is 1.37pp too
+  deep; H23 c0.28 is 2.44pp too slow. The frontier between them is the only place a
+  candidate can clear B1 and B2 at once.
+
+**Decision: NO-GO (iteration 8) — no candidate clears the bar; not adopted.** The
+combination rule did not trigger (no single change cleared B1, B2, B4 and the bootstrap
+gate together). Iteration 9 walks the frontier between the two gate-clearing points.
+
+### Iteration 9 — pre-registered 2026-12-26
+
+Iteration 8 found the correlation-conditioned gross is a real signal (Sharpe +0.13, worst
+12m −11.67 → −1.0, longest underwater 371 → 207–212) and that its two gate-clearing
+points sit on either side of the bar corner: H22 c0.28_h1.25 (58.71 / 1.6197 / −27.22,
+p5 +0.0100) fails B2 by 1.37pp; H23 c0.28 (51.36 / 1.6123 / −23.12, p5 +0.0384) fails B1
+by 2.44pp. Iteration 9 walks the frontier between them.
+
+| id | axis | hypothesis |
+|---|---|---|
+| H24 | E2 risk — correlation-conditioned gross, milder de-gross | H23's de-gross-only overlay with c_ref 0.30 / 0.32 / 0.34 keeps the bootstrap gate and clears B1 while keeping B2 |
+| H25 | E2 risk — correlation-conditioned gross, smaller up-scale | H22's vol-target-free version with hi 1.10 / 1.15 / 1.20 at c_ref 0.28 keeps the bootstrap gate and clears B2 while keeping B1 |
+
+**H24 semantics.** `regime = G × m`, m = clip(c_ref/ρ, 0.5, 1.0), `lev = 3.5`,
+`vol_look = 60` — H23's overlay with c_ref 0.30 / 0.32 / 0.34 (mean m 0.878 / 0.900 /
+0.919 on the full sample; 0.28 gave 0.853).
+
+**H25 semantics.** `regime = G × 3.5 × m`, m = clip(0.28/ρ, 0.5, hi), `lev = 3.5 × hi`,
+`vol_look = 20` — H22's vol-target-free version with hi 1.10 / 1.15 / 1.20 (mean m 0.894 /
+0.911 / 0.926; 1.25 gave 0.939).
+
+**Candidate set (6 trials, fixed):** H24 c_ref 0.30 / 0.32 / 0.34 (3); H25 hi 1.10 / 1.15 /
+1.20 (3).
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
