@@ -1,6 +1,6 @@
 # V9 research decision — charter, ledger, iteration log
 
-**Status: ACTIVE — iterations 1–9 NO-GO (iteration 9: H25 h1.1 is the first trial to clear B1–B4 and the bootstrap gate, 55.81 / 1.6299 / −24.99, p5 +0.0392, and fails B5c COVID and the flatness test); iteration 10 pre-registered 2026-12-26 (vol target kept + up-scale, de-gross-only larger c_ref, c_ref neighbourhood).**
+**Status: ACTIVE — iterations 1–10 NO-GO (iteration 10: H26 h1.1 clears B1–B4 and the bootstrap gate, 57.22 / 1.6036 / −25.37, p5 +0.0232, and fails B5a turnover 0.6577 vs 0.652 and B5c COVID −4.05% vs −3.80%; the hi grid fails B2 at 1.15 / 1.20); iteration 11 pre-registered 2026-12-26 (idle-cash sweep on the gate-clearing candidates, cap-respecting up-scale).**
 V8 stays the sole production strategy and the frozen default. V9 is a paper candidate only.
 
 Machine-readable twin: `results/v9_research_decision.json`.
@@ -14,6 +14,7 @@ Iteration-6 evidence: `results/v9_iter6.json`, script `tools/loop/v9_iter6.py`.
 Iteration-7 evidence: `results/v9_iter7.json`, script `tools/loop/v9_iter7.py`.
 Iteration-8 evidence: `results/v9_iter8.json`, script `tools/loop/v9_iter8.py`.
 Iteration-9 evidence: `results/v9_iter9.json`, script `tools/loop/v9_iter9.py`; B5 / financing / holdout: `results/v9_iter9_b5.json`, script `tools/loop/v9_iter9_b5.py`.
+Iteration-10 evidence: `results/v9_iter10.json`, script `tools/loop/v9_iter10.py`; B5 / financing / holdout: `results/v9_iter10_b5.json`, script `tools/loop/v9_iter10_b5.py`.
 
 ## 1. The binding bar (user directive — never lowered, never self-approved)
 
@@ -794,3 +795,51 @@ the hi 1.15 clip lifts both).
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
 parameter-neighbourhood flatness test. The holdout is read once per family at the end of
 the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 10 — decision: NO-GO (8 trials, 62.8 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter10.json`, B5 / financing / holdout `results/v9_iter10_b5.json`,
+ledger 89 trials, DSR 0.9990 at N=157. One trial clears B1–B4 and the bootstrap gate
+(H26 h1.1) and fails B5a turnover and B5c COVID; no trial clears every clause.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4/B5 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H26 | h1.10 | 57.22 | 1.6036 | −25.37 | 87.4 | 211 | −2.01 | +0.0232 | ✓/✓/✓/✓/✗ |
+| H26 | h1.15 | 59.67 | 1.5968 | −26.38 | 87.5 | 211 | −2.56 | +0.0158 | ✓/✗/✓/✓/n/e |
+| H26 | h1.20 | 61.90 | 1.5895 | −27.37 | 87.5 | 211 | −3.06 | +0.0054 | ✓/✗/✓/✓/n/e |
+| H27 | c0.36 | 53.06 | 1.5392 | −24.52 | 87.8 | 211 | −8.02 | +0.0047 | ✗/✓/✓/✓/n/e |
+| H27 | c0.38 | 53.01 | 1.5218 | −25.64 | 87.8 | 359 | −9.44 | −0.0076 | ✗/✓/✗/✓/n/e |
+| H27 | c0.40 | 53.15 | 1.5131 | −25.80 | 87.7 | 359 | −9.69 | −0.0113 | ✗/✓/✗/✓/n/e |
+| H28 | c0.26_h1.15 | 57.54 | 1.6025 | −26.25 | 87.6 | 211 | −2.24 | +0.0091 | ✓/✗/✓/✓/n/e |
+| H28 | c0.30_h1.15 | 61.27 | 1.5876 | −26.51 | 87.5 | 211 | −2.77 | +0.0186 | ✓/✗/✓/✓/n/e |
+
+B5 was evaluated for the one trial that cleared B1–B4 (H26 h1.1); n/e = not evaluated.
+
+**What the iteration found**
+
+- **H26 h1.1 clears B1–B4 and the bootstrap gate** (57.22 / 1.6036 / −25.37, p5 +0.0232,
+  worst 12m −2.01%, longest underwater 211) and fails B5a turnover (0.6577 vs 0.652) and
+  B5c COVID (−4.05% vs −3.80%). B1b bill+1.5% financing 56.03 vs 52.50 ✓; B5b 2× cost
+  55.92 vs 52.55 ✓; 2022 +5.02% ✓; momentum crash +8.30% ✓.
+- **The vol target did not fix COVID.** Re-enabling it (vol_look 60) leaves the COVID
+  window at −4.05% vs −3.80%. The window decomposes into two effects: the up-scale on the
+  2020-02-18 decision (rho 0.1368 → m 1.10) costs 0.28pp on 2020-02-24/25, and the
+  de-gross on 2020-02-25 (rho −0.0033 → m 0.50) costs 0.13pp net because the book then
+  captures only half of the 2020-03-02 / 03-04 rebound (+2.29% / +2.27% vs +4.26% /
+  +4.14%). The candidate's worst day is −1.97% vs the base's −3.58%.
+- **The hi grid is a leverage dial, not a free lunch.** hi 1.15 / 1.20 buy CAGR
+  (59.67 / 61.90) with maxDD −26.38 / −27.37 → both fail B2; the flatness test fails
+  (only 1 of 3 hi points passes).
+- **H27 — the de-gross-only family is exhausted.** c_ref 0.36 / 0.38 / 0.40 give
+  53.06 / 53.01 / 53.15 (all below B1) and the bootstrap gate dies at 0.38 / 0.40
+  (p5 −0.0076 / −0.0113). The family peaked at c_ref 0.34 (53.21, p5 +0.0222).
+- **H28 — c_ref neighbourhood at hi 1.15** (0.26 / 0.30): 57.54 / 61.27, both fail B2
+  (−26.25 / −26.51).
+- **Holdout read (once per family, 2024-01-02..2025-12-30, 501 sessions):** base 130.61 /
+  2.1306 / −20.72; H26 126.60 / 132.93 / 139.07, H27 121.37 / 123.23 / 125.10, H28
+  125.39 / 138.80 — the hi dial lifts holdout CAGR above the base at hi 1.15 / 1.20 but
+  with deeper maxDD (−22.12 / −23.40 vs −20.72).
+
+**Decision: NO-GO (iteration 10) — no candidate clears the bar; not adopted.** Iteration 11
+applies the iteration-4 combination rule (the idle-cash sweep on the gate-clearing
+candidates) and tests the cap-respecting up-scale.

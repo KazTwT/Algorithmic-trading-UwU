@@ -1,0 +1,110 @@
+{
+ "iteration": 10,
+ "candidate": "H26 h1.1 (c_ref 0.28, hi 1.10, vol_look 60)",
+ "rebuild_max_abs_diff": 3.913536161803677e-15,
+ "B1b_financing": {
+  "base_cagr": 52.5,
+  "cand_cagr": 56.03,
+  "base_sharpe": 1.4599,
+  "cand_sharpe": 1.5794,
+  "pass": true
+ },
+ "B5b_cost2x": {
+  "cost_bps": 5.0,
+  "base_cagr": 52.55,
+  "cand_cagr": 55.92,
+  "base_sharpe": 1.461,
+  "cand_sharpe": 1.5777,
+  "pass": true
+ },
+ "B5c_stress": {
+  "covid_2020": {
+   "start": "2020-02-19",
+   "end": "2020-03-23",
+   "base_pct": -3.8,
+   "cand_pct": -4.05,
+   "pass": false
+  },
+  "bear_2022": {
+   "start": "2022-01-03",
+   "end": "2022-10-12",
+   "base_pct": 0.88,
+   "cand_pct": 5.02,
+   "pass": true
+  },
+  "momentum_crash": {
+   "start": "2023-12-01",
+   "end": "2024-03-31",
+   "base_pct": 6.74,
+   "cand_pct": 8.3,
+   "pass": true
+  }
+ },
+ "B5a_turnover": {
+  "base": 0.652,
+  "cand": 0.6577,
+  "pass": false
+ },
+ "holdout": {
+  "start": "2024-01-02",
+  "end": "2025-12-30",
+  "n": 501,
+  "base": {
+   "cagr": 130.61,
+   "sharpe": 2.1306,
+   "maxdd": -20.72,
+   "vol": 43.62
+  },
+  "runs": {
+   "H26:h1.1": {
+    "cagr": 126.6,
+    "sharpe": 2.1165,
+    "maxdd": -20.85,
+    "vol": 42.95
+   },
+   "H26:h1.15": {
+    "cagr": 132.93,
+    "sharpe": 2.1065,
+    "maxdd": -22.12,
+    "vol": 44.85
+   },
+   "H26:h1.2": {
+    "cagr": 139.07,
+    "sharpe": 2.0965,
+    "maxdd": -23.4,
+    "vol": 46.69
+   },
+   "H27:c0.36": {
+    "cagr": 121.37,
+    "sharpe": 2.1062,
+    "maxdd": -20.15,
+    "vol": 41.84
+   },
+   "H27:c0.38": {
+    "cagr": 123.23,
+    "sharpe": 2.1114,
+    "maxdd": -20.31,
+    "vol": 42.21
+   },
+   "H27:c0.4": {
+    "cagr": 125.1,
+    "sharpe": 2.1199,
+    "maxdd": -20.46,
+    "vol": 42.48
+   },
+   "H28:c0.26_h1.15": {
+    "cagr": 125.39,
+    "sharpe": 2.1008,
+    "maxdd": -21.63,
+    "vol": 43.03
+   },
+   "H28:c0.3_h1.15": {
+    "cagr": 138.8,
+    "sharpe": 2.108,
+    "maxdd": -22.61,
+    "vol": 46.3
+   }
+  }
+ },
+ "elapsed_s": 47.1
+}
