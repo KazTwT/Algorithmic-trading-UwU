@@ -1064,25 +1064,25 @@ html[data-ovl="on"] body{overflow:hidden}
      bar would snap to the 252px desktop rail width while the menu is up. */
   .rail,.rail:hover,.rail:focus-within,.rail.open{width:100%;height:64px;top:auto;bottom:0;
     border-right:0;border-top:1px solid var(--line);box-shadow:none}
-  .rail-inner{width:100%;flex-direction:row;align-items:center;justify-content:space-around;padding:0 8px}
+  .rail-inner{width:100%;flex-direction:row;align-items:center;justify-content:space-around;padding:0 4px}
   .logo-row{display:none}
   /* the account button is the only route to Settings, Switch account and Log
      out, so it stays in the bar as one more disc instead of being hidden with
      the rail foot. */
   .rail-foot{display:flex;flex-direction:row;padding-left:0}
-  .nav{flex-direction:row;margin:0;gap:2px;padding-left:0}
+  .nav{flex-direction:row;margin:0;gap:0;padding-left:0}
   /* a 9px caption under each disc: an unlabelled row of glyphs is a guessing
      game.  The long .txt stays hidden — only the short .txt-s shows here. */
-  .nav-item{width:48px;padding:0 4px;flex-direction:column;justify-content:center;gap:1px;height:56px}
-  .nav-item.acct{width:48px;height:48px;padding:0 4px}
+  .nav-item{width:44px;padding:0 2px;flex-direction:column;justify-content:center;gap:1px;height:56px}
+  .nav-item.acct{width:44px;height:48px;padding:0 2px}
   .acct-cv{display:none}
-  /* 40px discs so six items (five nav + account, dev on) fit a 320px bar; the
-     48px row keeps the touch target at 48x48. */
+  /* 44px discs so seven items (six nav + account, dev on) fit a 320px bar; the
+     56px row keeps the touch target at 44x56. */
   .ico{width:40px;height:40px;flex:0 0 40px}
   .ico svg{width:20px;height:20px}
   .rail .txt{display:none}
   .rail .txt-s{display:block;font-size:9px;line-height:1;font-weight:600;letter-spacing:.01em;
-    max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    max-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* the popover opens above the bar, full width, instead of beside the rail */
   .acct-pop{left:8px;right:8px;width:auto;bottom:72px}
   .shell{margin-left:0;padding-bottom:108px}

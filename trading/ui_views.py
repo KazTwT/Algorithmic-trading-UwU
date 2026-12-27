@@ -2267,6 +2267,128 @@ def how(request):
 
 
 # ---------------------------------------------------------------------------
+# /compare/ — V8 vs V9: the published comparison and the promotion gate
+# ---------------------------------------------------------------------------
+
+#: ``?err=<code>`` on /compare/ — the promotion gate's refusals.
+_COMPARE_ERRORS = {
+    "blocked": (
+        "V9 was not promoted: the promotion gate is closed. Fix the blockers "
+        "listed below first."
+    ),
+    "phrase": "V9 was not promoted: type the confirmation phrase exactly as shown.",
+    "override": (
+        "V9 was not promoted: the pre-registered forward test has not reached "
+        "its decision point. Tick the override to promote anyway."
+    ),
+}
+
+
+def _compare_flash(request) -> str:
+    """Success line for ``?promoted=1`` / ``?rolledback=1`` on /compare/."""
+    if request.GET.get("promoted"):
+        return (
+            "V9 is now the live strategy. It trades its own isolated paper book; "
+            "roll back to V8 at any time from this page."
+        )
+    if request.GET.get("rolledback"):
+        return "V9 was rolled back to V8. V8 is the production book again."
+    return ""
+
+
+@login_required
+def compare(request):
+    """V8 vs V9 — the published backtest, the binding bar and the promotion gate.
+
+    Every number is the published research (``services/v9_compare``), not a
+    live recomputation, and the page says so.  The promotion controls read
+    ``v9_compare.promotion_state`` — the same blockers the autotrader enforces
+    at cycle time.
+    """
+    from trading.services import v9_compare
+
+    settings_obj = SystemSettings.get_settings()
+    state = v9_compare.promotion_state(settings_obj)
+    gate = state["forward"]
+    shell = _shell(
+        request,
+        page="compare",
+        title="V8 vs V9",
+        chip=f"{_strategy_label(settings_obj.strategy)} \u00b7 the comparison",
+        statusbar_left=(
+            f"V8 <b>production</b> \u00b7 V9 <b>candidate \u00b7 paper</b> \u00b7 "
+            f"V9 flag <b>{'on' if settings_obj.v9_enabled else 'off'}</b>"
+        ),
+        statusbar_right=(
+            f"Forward test <b>{gate['sessions']} / {gate['decision_sessions']} "
+            "sessions</b>"
+        ),
+    )
+    shell.update(
+        {
+            "v8": v9_compare.V8_HEADLINE,
+            "v9": v9_compare.V9_HEADLINE,
+            "bar": v9_compare.BAR,
+            "knobs": v9_compare.KNOBS,
+            "state": state,
+            "flash_ok": _compare_flash(request),
+            "flash_error": _COMPARE_ERRORS.get(request.GET.get("err"), ""),
+        }
+    )
+    return render(request, "ui/compare.html", shell)
+
+
+@login_required
+@require_POST
+def compare_promote(request):
+    """Promote V9 to the live strategy — only on an explicit operator decision.
+
+    Three locks, all required: the promotion gate is open (flag on, isolated
+    paper book, not broker-connected), the operator typed the exact phrase,
+    and — while the pre-registered forward test has not reached its decision
+    point — the override box is ticked.  Nothing here is automatic.
+    """
+    from trading.services import v9_compare
+
+    settings_obj = SystemSettings.get_settings()
+    state = v9_compare.promotion_state(settings_obj)
+    if state["blockers"]:
+        return redirect(f"{reverse('ui:compare')}?err=blocked")
+    if (request.POST.get("phrase") or "").strip() != v9_compare.PROMOTE_PHRASE:
+        return redirect(f"{reverse('ui:compare')}?err=phrase")
+    if state["needs_override"] and request.POST.get("override") != "on":
+        return redirect(f"{reverse('ui:compare')}?err=override")
+    if settings_obj.strategy != "v9":
+        settings_obj.strategy = "v9"
+        settings_obj.save(update_fields=["strategy", "updated_at"])
+        AutomationLog.objects.create(
+            action="STRATEGY_SWITCH",
+            status="SUCCESS",
+            details=(
+                "V9 promoted to the live strategy by the operator on /compare/ "
+                f"(forward test {state['forward']['sessions']} sessions in)."
+            ),
+        )
+    return redirect(f"{reverse('ui:compare')}?promoted=1")
+
+
+@login_required
+@require_POST
+def compare_rollback(request):
+    """One-click rollback: V9 -> V8.  Always allowed, never gated."""
+    settings_obj = SystemSettings.get_settings()
+    if settings_obj.strategy != "v8":
+        settings_obj.strategy = "v8"
+        settings_obj.save(update_fields=["strategy", "updated_at"])
+        AutomationLog.objects.create(
+            action="STRATEGY_SWITCH",
+            status="SUCCESS",
+            details="V9 rolled back to V8 by the operator on /compare/.",
+        )
+    return redirect(f"{reverse('ui:compare')}?rolledback=1")
+
+
+# ---------------------------------------------------------------------------
 # /simulator/
 # ---------------------------------------------------------------------------
 

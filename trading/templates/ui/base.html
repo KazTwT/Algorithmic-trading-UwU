@@ -101,6 +101,12 @@
         <span class="txt">How it works</span>
         <span class="txt-s" aria-hidden="true">How</span>
       </a>
+      <a class="nav-item{% if page == 'compare' %} on{% endif %}" href="{% url 'ui:compare' %}"
+         aria-label="V8 vs V9"{% if page == 'compare' %} aria-current="page"{% endif %}>
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M4 6h7v12H4z"/><path d="M13 6h7v12h-7z"/><path d="M8 10h1.5M8 13h1.5M16 10h1.5M16 13h1.5"/></svg></span>
+        <span class="txt">V8 vs V9</span>
+        <span class="txt-s" aria-hidden="true">Compare</span>
+      </a>
       <a class="nav-item{% if page == 'simulator' %} on{% endif %}" href="{% url 'ui:simulator' %}"
          aria-label="Simulator" data-dev-only data-dev-tool="simulator"{% if page == 'simulator' %} aria-current="page"{% endif %}>
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M9 19V5"/><path d="M14 19v-6"/><path d="M19 19V8"/><path d="M2 19h20"/></svg></span>

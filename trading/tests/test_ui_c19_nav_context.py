@@ -220,7 +220,7 @@ class PrimaryNavTests(TestCase):
 
     def test_every_nav_item_carries_a_short_phone_label(self):
         items = self.nav.split('class="nav-item')[1:]
-        self.assertEqual(len(items), 5)
+        self.assertEqual(len(items), 6)
         for item in items:
             self.assertIn('class="txt-s"', item)
 
@@ -249,8 +249,9 @@ class MobileLabelCssTests(TestCase):
     def test_discs_stack_icon_over_label(self):
         item = _rule(self.mobile, ".nav-item")
         self.assertIn("flex-direction:column", item)
-        self.assertIn("width:48px", item)
+        self.assertIn("width:44px", item)
         self.assertIn("height:56px", item)
 
-    def test_five_discs_still_fit_320(self):
-        self.assertLessEqual(5 * 48 + 4 * 2 + 16, 320)
+    def test_seven_discs_still_fit_320(self):
+        # 7 x 44 + 0 gap + 8 padding = 316 <= 320 (six nav + account, dev on)
+        self.assertLessEqual(7 * 44 + 8, 320)

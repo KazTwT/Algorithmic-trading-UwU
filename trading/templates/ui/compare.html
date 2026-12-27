@@ -1,0 +1,268 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+    {% if flash_error %}
+    <section class="panel span12">
+      <div class="card-body">
+        <p class="card-sub" role="alert" style="color:var(--neg);margin:0">{{ flash_error }}</p>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if flash_ok %}
+    <section class="panel span12">
+      <div class="card-body">
+        <p class="card-sub" role="status" style="color:var(--pos);margin:0">{{ flash_ok }}</p>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- ===== the published comparison ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">V8 vs V9 — the published backtest</div>
+            <div class="card-sub">The frozen V8 production book against the iteration-12 V9
+              candidate (H33, threshold 0.18, ceiling 1.10). Both columns are the published
+              research, not a live recomputation — the live books are on the Overview.</div>
+          </div>
+          <span class="chip">2,260 sessions · 2017-01-04 → 2025-12-30</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Metric</th>
+              <th class="num">V8 · Production</th>
+              <th class="num">V9 · Candidate · Paper</th>
+            </tr></thead>
+            <tbody>
+              <tr>
+                <td>CAGR</td>
+                <td class="num strong">{{ v8.cagr|floatformat:2 }}%</td>
+                <td class="num strong">{{ v9.cagr|floatformat:2 }}%</td>
+              </tr>
+              <tr>
+                <td>Sharpe</td>
+                <td class="num">{{ v8.sharpe|floatformat:4 }}</td>
+                <td class="num">{{ v9.sharpe|floatformat:4 }}</td>
+              </tr>
+              <tr>
+                <td>Max drawdown</td>
+                <td class="num down">−{{ v8.maxdd|floatformat:2|cut:"-" }}%</td>
+                <td class="num down">−{{ v9.maxdd|floatformat:2|cut:"-" }}%</td>
+              </tr>
+              <tr>
+                <td>Volatility</td>
+                <td class="num">{{ v8.vol|floatformat:2 }}%</td>
+                <td class="num">{{ v9.vol|floatformat:2 }}%</td>
+              </tr>
+              <tr>
+                <td>Time underwater</td>
+                <td class="num">{{ v8.underwater_pct|floatformat:1 }}%</td>
+                <td class="num">{{ v9.underwater_pct|floatformat:1 }}%</td>
+              </tr>
+              <tr>
+                <td>Longest underwater stretch</td>
+                <td class="num">{{ v8.longest_underwater }} sessions</td>
+                <td class="num">{{ v9.longest_underwater }} sessions</td>
+              </tr>
+              <tr>
+                <td>Worst rolling 12 months</td>
+                <td class="num down">−{{ v8.worst_12m|floatformat:2|cut:"-" }}%</td>
+                <td class="num down">−{{ v9.worst_12m|floatformat:2|cut:"-" }}%</td>
+              </tr>
+              <tr>
+                <td>Paired bootstrap dSharpe p5</td>
+                <td class="num">—</td>
+                <td class="num strong">+{{ v9.p5|floatformat:4 }}</td>
+              </tr>
+              <tr>
+                <td>Turnover per rebalance</td>
+                <td class="num">{{ v8.turnover|floatformat:3 }}</td>
+                <td class="num">{{ v9.turnover|floatformat:4 }}</td>
+              </tr>
+              <tr>
+                <td>CAGR at bill + 1.5% financing</td>
+                <td class="num">{{ v8.financing_cagr|floatformat:2 }}%</td>
+                <td class="num">{{ v9.financing_cagr|floatformat:2 }}%</td>
+              </tr>
+              <tr>
+                <td>CAGR at 2× cost</td>
+                <td class="num">{{ v8.cost2x_cagr|floatformat:2 }}%</td>
+                <td class="num">{{ v9.cost2x_cagr|floatformat:2 }}%</td>
+              </tr>
+              <tr>
+                <td>COVID 2020</td>
+                <td class="num down">−{{ v8.covid|floatformat:2|cut:"-" }}%</td>
+                <td class="num down">−{{ v9.covid|floatformat:2|cut:"-" }}%</td>
+              </tr>
+              <tr>
+                <td>2022</td>
+                <td class="num">+{{ v8.y2022|floatformat:2 }}%</td>
+                <td class="num">+{{ v9.y2022|floatformat:2 }}%</td>
+              </tr>
+              <tr>
+                <td>Momentum crash</td>
+                <td class="num">+{{ v8.momcrash|floatformat:2 }}%</td>
+                <td class="num">+{{ v9.momcrash|floatformat:2 }}%</td>
+              </tr>
+              <tr>
+                <td>Mean leverage</td>
+                <td class="num">{{ v8.mean_lev|floatformat:3 }}×</td>
+                <td class="num">{{ v9.mean_lev|floatformat:3 }}×</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="card-sub" style="margin-top:14px">V9 is the same selection, regime vote and
+          rebalance grid as V8; the only change is the gross rule — a drawdown-gated
+          correlation multiplier replaces the vol target. It is a <b>paper candidate</b>:
+          it trades its own isolated paper book and never routes to a broker.</p>
+      </div>
+    </section>
+
+    <!-- ===== the binding bar ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">The binding bar</div>
+            <div class="card-sub">The adoption bar fixed before the research loop ran
+              (docs/v9_research_decision.md §1). V9 cleared every clause.</div>
+          </div>
+          <span class="chip">{{ bar|length }} clauses</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Clause</th><th>Test</th>
+              <th class="num">V8</th><th class="num">V9</th><th>Result</th>
+            </tr></thead>
+            <tbody>
+              {% for row in bar %}
+              <tr>
+                <td class="strong">{{ row.id }}</td>
+                <td>{{ row.clause }}</td>
+                <td class="num">{{ row.v8 }}</td>
+                <td class="num strong">{{ row.v9 }}</td>
+                <td>{% if row.passed %}<span class="badge badge-pos badge-dot">cleared</span>{% else %}<span class="badge badge-neg badge-dot">failed</span>{% endif %}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== what V9 changes ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">What V9 changes</div>
+            <div class="card-sub">One change against V8 — everything else is inherited.</div>
+          </div>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr><th>Knob</th><th>V8</th><th>V9</th></tr></thead>
+            <tbody>
+              {% for row in knobs %}
+              <tr>
+                <td class="strong">{{ row.name }}</td>
+                <td>{{ row.v8 }}</td>
+                <td>{{ row.v9 }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== forward test ===== -->
+    <section class="panel span6">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Pre-registered forward test</div>
+            <div class="card-sub">docs/v9_forward_test.md — fixed before the first V9 paper
+              cycle. The window starts at the first V9 rebalance and never moves.</div>
+          </div>
+          <span class="chip">{{ state.forward.sessions }} / {{ state.forward.decision_sessions }} sessions</span>
+        </div>
+        <div class="kvlist" style="margin-top:14px">
+          <div class="kv-row"><span>Window start</span><b>{% if state.forward.started %}{{ state.forward.start|date:"j M Y" }}{% else %}not started{% endif %}</b></div>
+          <div class="kv-row"><span>Sessions since start</span><b>{{ state.forward.sessions }}</b></div>
+          <div class="kv-row"><span>Interim read</span><b>{{ state.forward.interim_sessions }} sessions{% if state.forward.started %} · {{ state.forward.sessions_to_interim }} to go{% endif %}</b></div>
+          <div class="kv-row"><span>Decision point</span><b>{{ state.forward.decision_sessions }} sessions{% if state.forward.started %} · {{ state.forward.sessions_to_decision }} to go{% endif %}</b></div>
+          <div class="kv-row"><span>Stage</span><b>{% if state.forward.stage == "decision" %}decision point reached{% elif state.forward.stage == "interim" %}interim read recorded{% else %}not due{% endif %}</b></div>
+        </div>
+        <p class="card-sub" style="margin-top:14px">Before the interim date the report returns
+          <b>not due</b> and computes no forward statistic at all — a partial window is not
+          evidence. The verdict is read by <code>manage.py v9_forward_report</code>, never
+          guessed on this page.</p>
+      </div>
+    </section>
+
+    <!-- ===== promotion gate ===== -->
+    <section class="panel span6">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Promotion gate</div>
+            <div class="card-sub">V9 is never promoted automatically. The gate is the same
+              rule the autotrader enforces at cycle time.</div>
+          </div>
+          {% if state.is_v9 %}
+          <span class="badge badge-warn badge-dot">V9 is live</span>
+          {% else %}
+          <span class="badge badge-dot">V8 is live</span>
+          {% endif %}
+        </div>
+
+        {% if state.blockers %}
+        <div class="note note-warn" style="margin-top:14px" role="alert">
+          <b>Blocked — V9 cannot be promoted right now:</b>
+          <ul style="margin:6px 0 0;padding-left:18px">
+            {% for b in state.blockers %}<li>{{ b }}</li>{% endfor %}
+          </ul>
+        </div>
+        {% else %}
+        <p class="card-sub" style="margin-top:14px">No blockers: the V9 flag is on, the
+          isolated paper book is active and it is not broker-connected.</p>
+        {% endif %}
+
+        {% if state.is_v9 %}
+        <form method="post" action="{% url 'ui:compare_rollback' %}" style="margin-top:16px">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-ghost">Roll back to V8</button>
+          <span class="card-sub" style="margin-left:8px">One click, always allowed.</span>
+        </form>
+        {% else %}
+        <form method="post" action="{% url 'ui:compare_promote' %}" style="margin-top:16px">
+          {% csrf_token %}
+          <label class="field">
+            <span class="field-k">Type <b>{{ state.phrase }}</b> to confirm</span>
+            <input class="input" type="text" name="phrase" autocomplete="off"
+                   placeholder="{{ state.phrase }}" aria-label="Confirmation phrase">
+          </label>
+          {% if state.needs_override %}
+          <label class="field" style="margin-top:12px">
+            <span class="field-k">Override the forward test</span>
+            <span class="hint">The pre-registered forward test has not reached its decision
+              point ({{ state.forward.sessions }} / {{ state.forward.decision_sessions }}
+              sessions). Tick to promote anyway — this is recorded in the activity log.</span>
+            <span><input type="checkbox" name="override" value="on"> <span class="card-sub">Promote before the decision point</span></span>
+          </label>
+          {% endif %}
+          <div class="btn-row" style="margin-top:16px">
+            <button type="submit" class="btn btn-primary"{% if state.blockers %} disabled{% endif %}>Promote V9 to the live strategy</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </section>
+{% endblock %}

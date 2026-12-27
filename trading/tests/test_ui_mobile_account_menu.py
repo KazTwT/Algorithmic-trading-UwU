@@ -3,7 +3,7 @@
 ``@media (max-width:520px)`` used to hide ``.rail-foot`` while ``#acct`` — the
 only route to Settings, Switch account and Log out — lives inside it, so a phone
 had no way to reach any of the three.  The bottom bar now keeps the account
-button as one more disc, the discs shrink to 40px so six items (five nav plus
+button as one more disc, the discs shrink to 44px so seven items (six nav plus
 the account, dev on) still fit a 320px bar, and the popover opens above the bar
 instead of beside the rail.
 """
@@ -77,18 +77,18 @@ class MobileAccountMenuCssTests(TestCase):
 
     def test_account_button_is_a_bar_disc(self):
         acct = _rule(self.mobile, ".nav-item.acct")
-        self.assertIn("width:48px", acct)
+        self.assertIn("width:44px", acct)
         self.assertIn("height:48px", acct)
         self.assertIn(".acct-cv{display:none}", self.mobile)
 
-    def test_discs_shrink_so_six_items_fit_320(self):
+    def test_discs_shrink_so_seven_items_fit_320(self):
         ico = _rule(self.mobile, ".ico")
         self.assertIn("width:40px", ico)
         self.assertIn("flex:0 0 40px", ico)
         item = _rule(self.mobile, ".nav-item")
-        self.assertIn("width:48px", item)
-        # 6 x 48 + 5 x 2 gap + 16 padding = 314 <= 320
-        self.assertLessEqual(6 * 48 + 5 * 2 + 16, 320)
+        self.assertIn("width:44px", item)
+        # 7 x 44 + 0 gap + 8 padding = 316 <= 320
+        self.assertLessEqual(7 * 44 + 8, 320)
 
     def test_popover_opens_above_the_bar(self):
         pop = _rule(self.mobile, ".acct-pop")

@@ -56,6 +56,9 @@ urlpatterns = [
     path("signals/", ui_views.signals, name="signals"),
     path("universe/", ui_views.universe, name="universe"),
     path("how/", ui_views.how, name="how"),
+    path("compare/", ui_views.compare, name="compare"),
+    path("compare/promote/", ui_views.compare_promote, name="compare_promote"),
+    path("compare/rollback/", ui_views.compare_rollback, name="compare_rollback"),
     path("simulator/", ui_views.simulator, name="simulator"),
     path(
         "simulator/runs/<int:run_id>/",
