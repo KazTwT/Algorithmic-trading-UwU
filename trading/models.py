@@ -291,11 +291,13 @@ class RebalanceEvent(models.Model):
 
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
-    # V10.1 was retired on 2026-12-25.  V8 is the only engine that can be
-    # selected; the field keeps its CharField shape so the historical rows and
-    # the migration trail stay readable.
+    # V10.1 was retired on 2026-12-25.  V8 is the production engine; V9 is the
+    # paper candidate and only selectable while ``v9_enabled`` is on (see
+    # ``save``).  The field keeps its CharField shape so the historical rows
+    # and the migration trail stay readable.
     STRATEGY_CHOICES = [
         ("v8", "Strategy V8 (Cross-Sectional Momentum)"),
+        ("v9", "Strategy V9 (Candidate — Paper)"),
     ]
 
     EXECUTION_MODE_CHOICES = [
@@ -313,7 +315,10 @@ class SystemSettings(models.Model):
     )
     strategy = models.CharField(
         max_length=50, choices=STRATEGY_CHOICES, default="v8",
-        help_text="Active engine. V8 (cross-sectional momentum) is the only selectable strategy."
+        help_text=(
+            "Active engine. V8 (cross-sectional momentum) is the production "
+            "default; V9 is the paper candidate and needs v9_enabled."
+        )
     )
     developer_mode = models.BooleanField(
         default=False,
@@ -472,6 +477,39 @@ class SystemSettings(models.Model):
             "skipped instead of rebalancing on every execution interval."
         ),
     )
+    # -- V9 paper candidate -------------------------------------------------
+    # V9 is the iteration-12 GO branch (drawdown-gated correlation up-scale).
+    # It is a paper candidate: the flag is off by default, it never routes to
+    # a broker, and it trades its own isolated book so V8's cash, positions
+    # and orders are never touched.
+    v9_enabled = models.BooleanField(
+        default=False,
+        help_text=(
+            "Feature flag for the V9 paper candidate.  Off by default: while "
+            "it is off V9 cannot be selected and never runs."
+        ),
+    )
+    v9_portfolio = models.ForeignKey(
+        "portfolio.Portfolio",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text=(
+            "The isolated paper book V9 trades.  Must be a different row from "
+            "target_portfolio and must not be broker-connected: V9 never "
+            "shares cash, positions or orders with V8."
+        ),
+    )
+    v9_last_rebalance_session = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Decision session of the last V9 rebalance.  V9 trades the same "
+            "5-session grid as V8, so an off-grid or already-traded decision "
+            "session is a logged no-op."
+        ),
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -483,6 +521,10 @@ class SystemSettings(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.strategy or self.strategy not in [c[0] for c in self.STRATEGY_CHOICES]:
+            self.strategy = "v8"
+        # Fail closed: the V9 candidate cannot be selected while its flag is
+        # off, so a stale row can never run the paper book by accident.
+        if self.strategy == "v9" and not self.v9_enabled:
             self.strategy = "v8"
         from django.core.cache import cache
         cache.delete("system_settings_singleton")

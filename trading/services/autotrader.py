@@ -1308,18 +1308,162 @@ class AutoTraderService:
                 "total_executed": 0,
             }
 
-        # Strategy Dispatch: V8 is the only engine.  V10.1 was retired on
-        # 2026-12-25; a settings row that still names it is coerced back to V8
-        # rather than silently running a dead strategy.
+        return self._dispatch_cycle(unpended_count)
+
+    def _dispatch_cycle(self, unpended_count: int = 0) -> Dict:
+        """Route the cycle to the selected engine.
+
+        V8 is the production engine, V9 the paper candidate behind
+        ``v9_enabled``.  V10.1 was retired on 2026-12-25; a settings row that
+        still names it -- or names V9 while the flag is off -- is coerced back
+        to V8 rather than silently running a dead or disabled strategy.
+        """
         selected_strategy = str(getattr(self.settings, "strategy", "v8")).strip().lower()
+        if selected_strategy == "v9" and getattr(self.settings, "v9_enabled", False):
+            return self._run_v9_cycle(unpended_count)
         if selected_strategy != "v8":
             logger.warning(
-                "[AutoTrader] strategy=%r is retired; coercing to v8.",
+                "[AutoTrader] strategy=%r is not runnable (retired, or the V9 "
+                "flag is off); coercing to v8.",
                 selected_strategy,
             )
             self.settings.strategy = "v8"
             self.settings.save(update_fields=["strategy", "updated_at"])
         return self._run_v8_cycle(unpended_count)
+
+    def _v9_book(self) -> Tuple[Optional[Portfolio], str]:
+        """The isolated V9 paper book, or ``(None, reason)`` when unsafe.
+
+        V9 is a paper candidate: it must trade its own book, never the V8
+        target, and never a broker-connected account.  Every refusal here is
+        fail-closed -- the cycle does not run at all.
+        """
+        from trading.services.order_router import _is_broker_connected
+
+        book = getattr(self.settings, "v9_portfolio", None)
+        if book is None:
+            return None, (
+                "V9 has no isolated paper portfolio configured; refusing to "
+                "run (V9 never shares the V8 book)"
+            )
+        if not book.is_active:
+            return None, f"V9 portfolio {book.name!r} is inactive"
+        if self.portfolio is not None and book.pk == self.portfolio.pk:
+            return None, (
+                f"V9 portfolio {book.name!r} is the V8 target book; V9 must "
+                "trade its own isolated paper book"
+            )
+        if _is_broker_connected(book):
+            return None, (
+                f"V9 portfolio {book.name!r} is broker-connected; V9 is a "
+                "paper candidate and never routes to a broker"
+            )
+        return book, ""
+
+    def _v9_refusal(self, reason: str) -> Dict:
+        """Log and return a refused V9 cycle (nothing was traded)."""
+        logger.warning("[AutoTrader] V9 cycle refused: %s", reason)
+        AutomationLog.objects.create(
+            action="CYCLE_RUN",
+            status="ERROR",
+            details=(
+                f"[AutoTrader Cycle] Mode: PAPER | Strategy: V9 | {reason}"
+            ),
+            signals_count=0,
+            trades_count=0,
+            total_value=self.portfolio.total_value if self.portfolio else 0,
+        )
+        return {
+            "success": False,
+            "message": reason,
+            "error": reason,
+            "strategy": "v9",
+            "regime": "REFUSED",
+        }
+
+    def _run_v9_cycle(self, unpended_count: int = 0) -> Dict:
+        """Run one V9 (paper candidate) cycle on its own isolated book.
+
+        V9 is V8's selection with the drawdown-gated correlation gross.  The
+        cycle is identical to V8's -- same grid gate, same execution tail --
+        except that it runs against ``settings.v9_portfolio`` and records
+        ``v9_last_rebalance_session``.  The V8 book is swapped out for the
+        duration and restored in ``finally`` so a failure can never leave the
+        service pointing at the wrong portfolio.
+        """
+        from trading.services.engine_v9 import STRATEGY_KEY, V9Engine
+        from trading.services.order_router import get_order_router
+
+        book, reason = self._v9_book()
+        if book is None:
+            return self._v9_refusal(reason)
+
+        v8_book, v8_router = self.portfolio, self.order_router
+        self.portfolio = book
+        self.order_router = get_order_router(book)
+        try:
+            engine = V9Engine(portfolio=book, settings=self.settings)
+            plan = engine.plan()
+            strategy_label = "V9"
+            self.settings.last_autotrade_at = timezone.now()
+            self.settings.save(update_fields=["last_autotrade_at"])
+
+            if not plan["ready"]:
+                msg = plan["message"]
+                logger.warning("[AutoTrader] %s cycle skipped: %s", strategy_label, msg)
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="ERROR",
+                    details=(
+                        f"[AutoTrader Cycle] Mode: PAPER | "
+                        f"Strategy: {strategy_label} | {msg}"
+                    ),
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=book.total_value,
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "error": msg,
+                    "strategy": plan.get("strategy", STRATEGY_KEY),
+                    "regime": plan["regime"],
+                }
+
+            if not plan.get("rebalance_due", True):
+                note = plan.get("rebalance_note") or "not a V9 rebalance session"
+                logger.info("[AutoTrader] %s cycle skipped: %s", strategy_label, note)
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="INFO",
+                    details=(
+                        f"[AutoTrader Cycle] Mode: PAPER | "
+                        f"Strategy: {strategy_label} | {note}"
+                    ),
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=book.total_value,
+                )
+                return {
+                    "success": True,
+                    "skipped": True,
+                    "message": note,
+                    "strategy": plan.get("strategy", STRATEGY_KEY),
+                    "regime": plan["regime"],
+                }
+
+            result = self._execute_plan(
+                plan, engine, strategy_label, unpended_count, mode_label="PAPER"
+            )
+            if not result.get("rebalance_skipped"):
+                self.settings.v9_last_rebalance_session = plan["as_of"]
+                self.settings.save(
+                    update_fields=["v9_last_rebalance_session", "updated_at"]
+                )
+            return result
+        finally:
+            self.portfolio = v8_book
+            self.order_router = v8_router
 
     def _run_v8_cycle(self, unpended_count: int = 0) -> Dict:
         """Run one V8 (cross-sectional momentum) cycle.
@@ -1400,8 +1544,10 @@ class AutoTraderService:
         engine: Any,
         strategy_label: str,
         unpended_count: int = 0,
+        mode_label: Optional[str] = None,
     ) -> Dict:
         """Shared execution tail: rebalance to a ready plan and log the cycle."""
+        mode_text = mode_label or self.settings.execution_mode.upper()
         logger.info(
             "[AutoTrader] %s target=%s equity=$%s cash=$%s buying_power=$%s mode=%s",
             strategy_label,
@@ -1462,7 +1608,7 @@ class AutoTraderService:
             action="CYCLE_RUN",
             status="SUCCESS",
             details=(
-                f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                f"[AutoTrader Cycle] Mode: {mode_text} | "
                 f"Strategy: {strategy_label} | {message}"
             ),
             signals_count=len(bought) + len(sold),
@@ -1473,7 +1619,7 @@ class AutoTraderService:
             "success": True,
             "message": message,
             "portfolio": self.portfolio.name,
-            "mode": self.settings.execution_mode,
+            "mode": mode_text.lower(),
             "strategy": plan.get("strategy", "v8"),
             "regime": plan["regime"],
             "holding": plan["holdings"],

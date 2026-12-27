@@ -564,6 +564,7 @@ class Trade(models.Model):
         # neither can be selected or run any more.
         ("v10", "Legacy automated (retired)"),
         ("v8", "V8 automated"),
+        ("v9", "V9 automated (paper candidate)"),
         ("multi_slot", "Legacy automated (retired)"),
         ("risk", "Risk exit"),
     ]

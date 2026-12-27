@@ -35,22 +35,30 @@ ANOMALY_NEGATIVE_EQUITY = "ANOMALY_NEGATIVE_EQUITY"
 INVALID_ORDER_PARAMS = "INVALID_ORDER_PARAMS"
 
 
-def _v8_limits(strategy_context: Optional[str]) -> Optional[Tuple[Decimal, Decimal]]:
-    """(gross ceiling, per-name weight) when the caller is the V8 engine.
+def _strategy_limits(strategy_context: Optional[str]) -> Optional[Tuple[Decimal, Decimal]]:
+    """(gross ceiling, per-name weight) when the caller is a leveraged engine.
 
     V8 is a leveraged 4-name book: the engine itself caps gross at 3.50x and
-    each name at ``gross_ceiling / top_n`` (0.875x equity).  The generic 1.0x
-    margin ceiling and 30% concentration rule would reject every audited
+    each name at ``gross_ceiling / top_n`` (0.875x equity).  V9 is the same
+    book with a higher ceiling (``lev`` 3.85x, 0.9625x per name).  The generic
+    1.0x margin ceiling and 30% concentration rule would reject every audited
     target, so the gate defers to the engine's own caps -- but only when the
-    caller says it is V8.  Manual orders pass no context and stay capped.
+    caller names the engine.  Manual orders pass no context and stay capped.
     """
-    if str(strategy_context or "").strip().lower() != "v8":
-        return None
-    from trading.services.strategy_v8 import V8Config
+    key = str(strategy_context or "").strip().lower()
+    if key == "v8":
+        from trading.services.strategy_v8 import V8Config
 
-    cfg = V8Config()
-    ceiling = Decimal(str(cfg.gross_ceiling))
-    return ceiling, ceiling / Decimal(cfg.top_n)
+        cfg = V8Config()
+        ceiling = Decimal(str(cfg.gross_ceiling))
+        return ceiling, ceiling / Decimal(cfg.top_n)
+    if key == "v9":
+        from trading.services.strategy_v9 import DEFAULT_V9_CONFIG
+
+        cfg9 = DEFAULT_V9_CONFIG
+        ceiling = Decimal(str(cfg9.lev))
+        return ceiling, ceiling / Decimal(cfg9.base.top_n)
+    return None
 
 
 def _remaining_qty(trade) -> Decimal:
@@ -857,7 +865,7 @@ class RiskGuardrailService:
         if order_type == "BUY" and strict_cash_check:
             # Check if execution mode is paper or cash account without margin
             margin_ceiling = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.00"))
-            v8_limits = _v8_limits(strategy_context)
+            v8_limits = _strategy_limits(strategy_context)
             if v8_limits is not None:
                 margin_ceiling = max(margin_ceiling, v8_limits[0])
             available_cash = portfolio.current_cash
@@ -895,9 +903,9 @@ class RiskGuardrailService:
             max_capital_per_stock = sys_settings.max_capital_per_stock or Decimal("300000.00")
             max_position_pct = getattr(sys_settings, "max_position_pct_portfolio", Decimal("30.00"))
 
-            v8_limits = _v8_limits(strategy_context)
+            v8_limits = _strategy_limits(strategy_context)
             if v8_limits is not None:
-                # V8's own per-name cap is gross_ceiling / top_n of equity.
+                # The engine's own per-name cap is ceiling / top_n of equity.
                 max_position_pct = max(max_position_pct, v8_limits[1] * Decimal("100"))
                 max_capital_per_stock = max(
                     max_capital_per_stock,
@@ -944,7 +952,7 @@ class RiskGuardrailService:
         # =====================================================================
         if order_type == "BUY":
             max_margin_ratio = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.00"))
-            v8_limits = _v8_limits(strategy_context)
+            v8_limits = _strategy_limits(strategy_context)
             if v8_limits is not None:
                 max_margin_ratio = max(max_margin_ratio, v8_limits[0])
             open_positions_val = sum(

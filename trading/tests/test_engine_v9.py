@@ -19,6 +19,7 @@ from django.test import TestCase
 
 from portfolio.models import Portfolio
 from trading.models import PriceData, Stock, SystemSettings
+from trading.services.autotrader import AutoTraderService
 from trading.services.engine_v8 import CASH_CUSHION, MIN_UNIVERSE, V8Engine
 from trading.services.engine_v9 import V9Engine
 from trading.services.market_calendar import is_trading_day
@@ -411,3 +412,218 @@ class V9EnginePlanTests(V9Fixture):
         last_plan = max(result.plans)
         self.assertEqual(last_plan.date(), self.days[-2])
         self.assertEqual(engine.rebalance_grid_offset(panel), 1)
+
+
+class V9CycleIsolationTests(V9Fixture):
+    """``_run_v9_cycle`` trades its own paper book and nothing else."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings = SystemSettings.get_settings()
+        self.settings.strategy = "v9"
+        self.settings.v9_enabled = True
+        self.settings.execution_mode = "paper"
+        self.settings.auto_trading_enabled = True
+        self.settings.v8_last_rebalance_session = None
+        self.settings.v9_last_rebalance_session = None
+        self.settings.target_portfolio = self.portfolio
+        self.v9_book = Portfolio.objects.create(
+            name="V9 Paper",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+        )
+        self.settings.v9_portfolio = self.v9_book
+        self.settings.save()
+        self.service = AutoTraderService(portfolio=self.portfolio)
+
+    def _run(self, session):
+        with mock.patch(
+            "trading.services.engine_v8.expected_decision_session",
+            return_value=session,
+        ):
+            return self.service._dispatch_cycle()
+
+    # -- the flag ----------------------------------------------------------
+
+    def test_the_flag_defaults_off(self):
+        fresh = SystemSettings.objects.create()
+        self.assertFalse(fresh.v9_enabled)
+        self.assertIsNone(fresh.v9_portfolio)
+        self.assertIsNone(fresh.v9_last_rebalance_session)
+
+    def test_v9_cannot_be_selected_while_the_flag_is_off(self):
+        self.settings.v9_enabled = False
+        self.settings.strategy = "v9"
+        self.settings.save()
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.strategy, "v8")
+
+    def test_a_v9_row_with_the_flag_off_is_coerced_to_v8(self):
+        SystemSettings.objects.filter(pk=self.settings.pk).update(
+            strategy="v9", v9_enabled=False
+        )
+        cache.clear()
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings = SystemSettings.get_settings()
+        with mock.patch.object(
+            AutoTraderService, "_run_v8_cycle", return_value={"success": True}
+        ) as v8, mock.patch.object(
+            AutoTraderService, "_run_v9_cycle"
+        ) as v9:
+            service._dispatch_cycle()
+        v9.assert_not_called()
+        v8.assert_called_once()
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.strategy, "v8")
+
+    def test_the_flag_on_dispatches_to_the_v9_cycle(self):
+        with mock.patch.object(
+            AutoTraderService, "_run_v9_cycle", return_value={"success": True}
+        ) as v9, mock.patch.object(AutoTraderService, "_run_v8_cycle") as v8:
+            self.service._dispatch_cycle()
+        v9.assert_called_once()
+        v8.assert_not_called()
+
+    # -- isolation ---------------------------------------------------------
+
+    def test_no_v9_book_is_refused(self):
+        self.settings.v9_portfolio = None
+        self.settings.save()
+        self.service.settings = SystemSettings.get_settings()
+        with mock.patch.object(AutoTraderService, "_execute_plan") as execute:
+            result = self.service._run_v9_cycle()
+        execute.assert_not_called()
+        self.assertFalse(result["success"])
+        self.assertIn("no isolated paper portfolio", result["message"])
+
+    def test_the_v8_book_cannot_be_the_v9_book(self):
+        self.settings.v9_portfolio = self.portfolio
+        self.settings.save()
+        self.service.settings = SystemSettings.get_settings()
+        with mock.patch.object(AutoTraderService, "_execute_plan") as execute:
+            result = self.service._run_v9_cycle()
+        execute.assert_not_called()
+        self.assertFalse(result["success"])
+        self.assertIn("is the V8 target book", result["message"])
+
+    def test_a_broker_connected_v9_book_is_refused(self):
+        self.v9_book.snaptrade_user_id = "user-123"
+        self.v9_book.snaptrade_account_id = "acct-123"
+        self.v9_book.snaptrade_user_secret = "secret-123"
+        self.v9_book.save(
+            update_fields=[
+                "snaptrade_user_id",
+                "snaptrade_account_id",
+                "snaptrade_user_secret",
+            ]
+        )
+        self.service.settings = SystemSettings.get_settings()
+        with mock.patch.object(AutoTraderService, "_execute_plan") as execute:
+            result = self.service._run_v9_cycle()
+        execute.assert_not_called()
+        self.assertFalse(result["success"])
+        self.assertIn("broker-connected", result["message"])
+
+    def test_an_inactive_v9_book_is_refused(self):
+        self.v9_book.is_active = False
+        self.v9_book.save(update_fields=["is_active"])
+        self.service.settings = SystemSettings.get_settings()
+        with mock.patch.object(AutoTraderService, "_execute_plan") as execute:
+            result = self.service._run_v9_cycle()
+        execute.assert_not_called()
+        self.assertFalse(result["success"])
+        self.assertIn("inactive", result["message"])
+
+    def test_the_cycle_runs_against_the_v9_book_and_restores_the_v8_book(self):
+        seen = {}
+
+        def fake_execute(plan, engine, label, unpended=0, mode_label=None):
+            seen["portfolio"] = self.service.portfolio.pk
+            seen["engine_portfolio"] = engine.portfolio.pk
+            seen["label"] = label
+            seen["mode"] = mode_label
+            return {"success": True}
+
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", side_effect=fake_execute
+        ):
+            self._run(self.days[-2])
+        self.assertEqual(seen["portfolio"], self.v9_book.pk)
+        self.assertEqual(seen["engine_portfolio"], self.v9_book.pk)
+        self.assertEqual(seen["label"], "V9")
+        self.assertEqual(seen["mode"], "PAPER")
+        self.assertEqual(self.service.portfolio.pk, self.portfolio.pk)
+
+    def test_the_v8_book_is_restored_even_when_the_cycle_raises(self):
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", side_effect=RuntimeError("boom")
+        ):
+            with self.assertRaises(RuntimeError):
+                self._run(self.days[-2])
+        self.assertEqual(self.service.portfolio.pk, self.portfolio.pk)
+
+    # -- cadence -----------------------------------------------------------
+
+    def test_off_grid_cycle_is_skipped_without_executing(self):
+        with mock.patch.object(AutoTraderService, "_execute_plan") as execute:
+            result = self._run(self.days[-1])
+        execute.assert_not_called()
+        self.assertTrue(result["skipped"])
+        self.assertIn("session(s) past", result["message"])
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.v9_last_rebalance_session)
+
+    def test_grid_cycle_records_the_v9_decision_session(self):
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", return_value={"success": True}
+        ) as execute:
+            self._run(self.days[-2])
+        execute.assert_called_once()
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.v9_last_rebalance_session, self.days[-2])
+        self.assertIsNone(self.settings.v8_last_rebalance_session)
+
+    def test_the_same_grid_session_is_not_traded_twice(self):
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", return_value={"success": True}
+        ) as execute:
+            self._run(self.days[-2])
+            second = self._run(self.days[-2])
+        self.assertEqual(execute.call_count, 1)
+        self.assertTrue(second["skipped"])
+        self.assertIn("already rebalanced", second["message"])
+
+    def test_a_cycle_that_lost_the_rebalance_lock_stays_due(self):
+        with mock.patch.object(
+            AutoTraderService,
+            "_execute_plan",
+            return_value={"success": True, "rebalance_skipped": True},
+        ):
+            self._run(self.days[-2])
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.v9_last_rebalance_session)
+
+    def test_v9_and_v8_keep_separate_rebalance_stamps(self):
+        """Trading the V8 grid date must not mark the V9 grid date as done."""
+        self.settings.v8_last_rebalance_session = self.days[-2]
+        self.settings.save()
+        self.service.settings = SystemSettings.get_settings()
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", return_value={"success": True}
+        ) as execute:
+            self._run(self.days[-2])
+        execute.assert_called_once()
+
+    def test_a_refused_cycle_logs_an_error_and_trades_nothing(self):
+        from trading.models import AutomationLog
+
+        self.settings.v9_portfolio = None
+        self.settings.save()
+        self.service.settings = SystemSettings.get_settings()
+        before = AutomationLog.objects.count()
+        result = self.service._run_v9_cycle()
+        self.assertFalse(result["success"])
+        self.assertEqual(AutomationLog.objects.count(), before + 1)
+        log = AutomationLog.objects.order_by("-id").first()
+        self.assertEqual(log.status, "ERROR")
+        self.assertIn("Strategy: V9", log.details)

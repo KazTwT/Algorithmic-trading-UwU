@@ -95,6 +95,39 @@ class ConcentrationPolicyTests(TestCase):
         )
         self.assertTrue(result.is_approved, result.rejection_reason)
 
+    def test_v9_context_uses_the_v9_per_name_cap(self):
+        # V9 is the same 4-name book with a higher ceiling (lev 3.85x), so its
+        # per-name cap is 0.9625x equity -- above V8's 0.875x.
+        stock = Stock.objects.create(
+            ticker="AAPL", name="AAPL", latest_close_price=Decimal("100.00")
+        )
+        result = self.risk.validate_order(
+            portfolio=self.portfolio,
+            stock=stock,
+            order_type="BUY",
+            quantity=900,
+            price=Decimal("100.00"),
+            total_value=Decimal("90000.00"),
+            strategy_context="v9",
+        )
+        self.assertTrue(result.is_approved, result.rejection_reason)
+
+    def test_v9_context_still_caps_above_its_own_ceiling(self):
+        stock = Stock.objects.create(
+            ticker="AAPL", name="AAPL", latest_close_price=Decimal("100.00")
+        )
+        result = self.risk.validate_order(
+            portfolio=self.portfolio,
+            stock=stock,
+            order_type="BUY",
+            quantity=990,
+            price=Decimal("100.00"),
+            total_value=Decimal("99000.00"),
+            strategy_context="v9",
+        )
+        self.assertFalse(result.is_approved)
+        self.assertEqual(result.risk_code, PORTFOLIO_CONCENTRATION_EXCEEDED)
+
     def test_etf_cannot_exceed_the_legacy_dollar_cap(self):
         # The old $300k per-stock cap still applies once equity is above it.
         self.portfolio.current_cash = Decimal("500000.00")
