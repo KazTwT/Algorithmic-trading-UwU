@@ -843,3 +843,49 @@ B5 was evaluated for the one trial that cleared B1–B4 (H26 h1.1); n/e = not ev
 **Decision: NO-GO (iteration 10) — no candidate clears the bar; not adopted.** Iteration 11
 applies the iteration-4 combination rule (the idle-cash sweep on the gate-clearing
 candidates) and tests the cap-respecting up-scale.
+
+### Iteration 11 — pre-registered 2026-12-26
+
+Iteration 10's H26 h1.1 cleared B1–B4 and the bootstrap gate and failed B5a turnover
+(0.6577 vs 0.652) and B5c COVID (−4.05% vs −3.80%). The COVID failure has a mechanical
+cause: on the 2020-02-18 decision ρ = 0.1368 → m = 1.10, but the four beta caps bind at
+expo = 0.149 on the same date, so the up-scale multiplies a book that is already at 15%
+of its gross ceiling. The up-scale is the only part of the overlay that overrides a
+binding risk cap.
+
+| id | axis | hypothesis |
+|---|---|---|
+| H29 | E2 risk — cap-respecting up-scale, vol target kept | the up-scale is scaled by the four-cap headroom: m_eff = 1 + (m − 1)·expo(j), m = clip(0.28/ρ, 0.5, hi), `regime = G × m_eff`, `lev = 3.5 × hi`, `vol_look = 60`, hi ∈ {1.10, 1.15, 1.20} |
+| H30 | E2 risk — cap-respecting up-scale, vol-target-free | same with `vol_look = 20` (H25's vol-target-free form) |
+| H31 | E2 risk — combination rule (iteration 4): idle-cash sweep on the gate-clearing candidates | H26 h1.1 + sweep and H25 h1.1 + sweep |
+| H32 | E2 risk — c_ref / lo neighbourhood at the H30 hi 1.10 point | c_ref 0.26 / 0.30 and lo 0.4 / 0.6 |
+
+**H29/H30 semantics.** expo(j) is the four-cap multiplier the headline book applies at
+decision date j — the product of the four beta caps, `HB.caps_expo()(j, 1.0)`, evaluated
+on the 2.50x uncapped book's beta path (the same hook the headline book uses).
+m_eff = 1 + (m − 1)·expo(j): when no cap binds (expo = 1) the up-scale is unchanged; when
+the caps bind the up-scale is proportionally reduced; the de-gross side (m < 1) is
+unchanged. On 2020-02-18 expo = 0.149 → m_eff = 1.015 instead of 1.10. expo < 1 at 70.6%
+of rebalances (mean 0.583).
+
+**H31 semantics.** The iteration-4 combination rule: the idle-cash T-bill sweep
+(`rf = HB.bill_rates(C.index)`, `rf_positive_only = True`) on the two gate-clearing
+candidates of iterations 9 and 10 — H25 h1.1 (`regime = G × 3.5 × m`, `lev = 3.85`,
+`vol_look = 20`) and H26 h1.1 (`regime = G × m`, `lev = 3.85`, `vol_look = 60`).
+
+**H32 semantics.** H30 at hi 1.10 with c_ref 0.26 / 0.30 and lo 0.4 / 0.6.
+
+**Candidate set (12 trials, fixed):** H29 hi 1.10 / 1.15 / 1.20 (3); H30 hi 1.10 / 1.15 /
+1.20 (3); H31 H26 h1.1 + sweep, H25 h1.1 + sweep (2); H32 c_ref 0.26 / 0.30, lo 0.4 /
+0.6 (4).
+
+**Protocol note.** The exploratory probe (`tmp/probe_expo.py`, `tmp/probe_expoB.py`,
+`tmp/probe_expoC.py`) was run on the full sample before this pre-registration; the
+expo-scaled form and the grid come from it. The probe showed the expo-scaled up-scale
+clears B1–B4 + the bootstrap gate at hi 1.10 in both vol-target forms and that the
+c_ref / lo neighbourhood is a plateau.
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
