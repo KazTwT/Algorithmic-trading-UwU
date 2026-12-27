@@ -2,7 +2,7 @@
  "generated_utc": "2026-12-26",
  "status": "ACTIVE",
  "decision": "NO-GO",
- "iteration": 9,
+ "iteration": 10,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -1333,20 +1333,192 @@
     "H25": "regime = G * 3.5 * m, m = clip(0.28/rho, 0.5, hi), lev = 3.5 * hi, vol_look = 20: H22's vol-target-free version with hi 1.10 / 1.15 / 1.20 (mean m 0.894 / 0.911 / 0.926; 1.25 gave 0.939)"
    },
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "status": "ran 2026-12-26, NO-GO recorded",
+   "evidence": "results/v9_iter9.json",
+   "trials_run": 6,
+   "results": {
+    "H24:c0.3": {
+     "cagr": 52.1,
+     "sharpe": 1.5932,
+     "maxdd": -23.36,
+     "p5": 0.0319
+    },
+    "H24:c0.32": {
+     "cagr": 52.78,
+     "sharpe": 1.5802,
+     "maxdd": -23.68,
+     "p5": 0.029
+    },
+    "H24:c0.34": {
+     "cagr": 53.21,
+     "sharpe": 1.564,
+     "maxdd": -24.11,
+     "p5": 0.0222
+    },
+    "H25:h1.1": {
+     "cagr": 55.81,
+     "sharpe": 1.6299,
+     "maxdd": -24.99,
+     "p5": 0.0392
+    },
+    "H25:h1.15": {
+     "cagr": 56.89,
+     "sharpe": 1.6263,
+     "maxdd": -25.92,
+     "p5": 0.029
+    },
+    "H25:h1.2": {
+     "cagr": 57.81,
+     "sharpe": 1.6225,
+     "maxdd": -26.61,
+     "p5": 0.0192
+    }
+   },
+   "b5": {
+    "candidate": "H25 h1.1 (c_ref 0.28, hi 1.10)",
+    "B1b_financing": {
+     "base_cagr": 52.5,
+     "cand_cagr": 54.88,
+     "base_sharpe": 1.4599,
+     "cand_sharpe": 1.6099,
+     "pass": true
+    },
+    "B5a_turnover": {
+     "base": 0.652,
+     "cand": 0.639,
+     "pass": true
+    },
+    "B5b_cost2x": {
+     "cost_bps": 5.0,
+     "base_cagr": 52.55,
+     "cand_cagr": 54.56,
+     "base_sharpe": 1.461,
+     "cand_sharpe": 1.6036,
+     "pass": true
+    },
+    "B5c_stress": {
+     "covid_2020": {
+      "start": "2020-02-19",
+      "end": "2020-03-23",
+      "base_pct": -3.8,
+      "cand_pct": -4.04,
+      "pass": false
+     },
+     "bear_2022": {
+      "start": "2022-01-03",
+      "end": "2022-10-12",
+      "base_pct": 0.88,
+      "cand_pct": 6.16,
+      "pass": true
+     },
+     "momentum_crash": {
+      "start": "2023-12-01",
+      "end": "2024-03-31",
+      "base_pct": 6.74,
+      "cand_pct": 8.1,
+      "pass": true
+     }
+    },
+    "evidence": "results/v9_iter9_b5.json"
+   },
+   "holdout": {
+    "start": "2024-01-02",
+    "end": "2025-12-30",
+    "n": 501,
+    "base": {
+     "cagr": 130.61,
+     "sharpe": 2.1306,
+     "maxdd": -20.72,
+     "vol": 43.62
+    },
+    "runs": {
+     "H25:h1.1": {
+      "cagr": 118.19,
+      "sharpe": 2.1256,
+      "maxdd": -19.56,
+      "vol": 40.52
+     },
+     "H25:h1.15": {
+      "cagr": 118.48,
+      "sharpe": 2.1003,
+      "maxdd": -20.14,
+      "vol": 41.19
+     },
+     "H25:h1.2": {
+      "cagr": 118.53,
+      "sharpe": 2.077,
+      "maxdd": -20.71,
+      "vol": 41.78
+     },
+     "H24:c0.3": {
+      "cagr": 115.13,
+      "sharpe": 2.1212,
+      "maxdd": -18.83,
+      "vol": 39.81
+     },
+     "H24:c0.32": {
+      "cagr": 118.15,
+      "sharpe": 2.1234,
+      "maxdd": -19.22,
+      "vol": 40.57
+     },
+     "H24:c0.34": {
+      "cagr": 120.25,
+      "sharpe": 2.1179,
+      "maxdd": -19.71,
+      "vol": 41.26
+     }
+    }
+   },
+   "note": "H25 h1.1 is the first trial in the loop to clear B1-B4 and the bootstrap gate (55.81 / 1.6299 / -24.99, p5 +0.0392) and fails B5c COVID (-4.04% vs -3.80%) and the flatness test (h1.15 -25.92 and h1.20 -26.61 both fail B2; only 1 of 3 hi points passes); H24 c_ref 0.30/0.32/0.34 clear B2/B3/B4 and the bootstrap gate but stay 0.59-1.70pp below B1 (52.10 / 52.78 / 53.21); the holdout read (2024-01-02..2025-12-30, 501 sessions) has the family trailing the base on CAGR in every trial (115.13-120.25 vs 130.61) with Sharpe 2.08-2.13 vs 2.13"
+  },
+  {
+   "iteration": 10,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H26 E2 risk - correlation-conditioned gross, vol target kept + up-scale: the missing corner, regime = G * m, lev = 3.5 * hi, vol_look = 60, m = clip(0.28/rho, 0.5, hi), hi 1.10 / 1.15 / 1.20 - re-enabling the vol target restores the crisis de-levering that fixes H25 h1.1's COVID clause while the up-scale keeps B1",
+    "H27 E2 risk - correlation-conditioned gross, de-gross-only, larger c_ref: H24's de-gross-only overlay with c_ref 0.36 / 0.38 / 0.40 - at 0.34 the family is 0.59pp short of B1 with 1.74pp of maxDD room",
+    "H28 E2 risk - c_ref neighbourhood at the H26 mid point: c_ref 0.26 / 0.30 at hi 1.15"
+   ],
+   "candidate_set": {
+    "H26": [
+     "hi1.10",
+     "hi1.15",
+     "hi1.20"
+    ],
+    "H27": [
+     "c0.36",
+     "c0.38",
+     "c0.40"
+    ],
+    "H28": [
+     "c0.26_h1.15",
+     "c0.30_h1.15"
+    ]
+   },
+   "trials_planned": 8,
+   "semantics": {
+    "H26": "regime = G * m, lev = 3.5 * hi, vol_look = 60, m = clip(0.28/rho, 0.5, hi): gross = G * m * clip(0.99/rv, 0.2, 3.5*hi) capped at 3.5*hi; the vol target binds at rv > 0.99/(3.5*hi) = 0.257 / 0.246 / 0.236 for hi 1.10 / 1.15 / 1.20 (base binds at 7.7% of rebalances); mean m 0.894 / 0.911 / 0.926",
+    "H27": "regime = G * m, lev = 3.5, vol_look = 60, m = clip(c_ref/rho, 0.5, 1.0), c_ref 0.36 / 0.38 / 0.40 (mean m 0.935 / 0.949 / 0.960; 0.34 gave 0.919)",
+    "H28": "H26 with c_ref 0.26 / 0.30 at hi 1.15"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
    "decision": "PENDING",
    "status": "pre-registered, not yet run",
-   "evidence": "results/v9_iter9.json"
+   "evidence": "results/v9_iter10.json"
   }
  ],
  "next_hypotheses": [
-  "H24 correlation-conditioned gross, milder de-gross: c_ref 0.30 / 0.32 / 0.34",
-  "H25 correlation-conditioned gross, smaller up-scale: hi 1.10 / 1.15 / 1.20"
+  "H26 correlation-conditioned gross, vol target kept + up-scale: hi 1.10 / 1.15 / 1.20",
+  "H27 correlation-conditioned gross, de-gross-only, larger c_ref: 0.36 / 0.38 / 0.40",
+  "H28 c_ref neighbourhood at the H26 mid point: 0.26 / 0.30 at hi 1.15"
  ],
- "decision_iteration": 8,
- "iteration_status": "iteration 8 NO-GO recorded 2026-12-26 (6 trials, two clear the bootstrap gate but each fails one clause: H22 c0.28_h1.25 fails B2 by 1.37pp, H23 c0.28 fails B1 by 2.44pp); iteration 9 pre-registered 2026-12-26 (the frontier between the two gate-clearing points: H24 c_ref 0.30/0.32/0.34, H25 hi 1.10/1.15/1.20)",
+ "decision_iteration": 9,
+ "iteration_status": "iteration 9 NO-GO recorded 2026-12-26 (6 trials; H25 h1.1 is the first trial to clear B1-B4 and the bootstrap gate, 55.81 / 1.6299 / -24.99, p5 +0.0392, and fails B5c COVID -4.04% vs -3.80% and the flatness test; H24 c_ref 0.30/0.32/0.34 clear B2/B3/B4 and the bootstrap gate but stay 0.59-1.70pp below B1); iteration 10 pre-registered 2026-12-26 (H26 vol target kept + up-scale hi 1.10/1.15/1.20, H27 de-gross-only c_ref 0.36/0.38/0.40, H28 c_ref 0.26/0.30 at hi 1.15)",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
-  "n_trials": 143,
+  "n_trials": 149,
   "dsr": 0.9991,
   "file": "results/v9_dsr.json"
  }

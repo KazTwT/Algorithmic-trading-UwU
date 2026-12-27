@@ -1,6 +1,6 @@
 # V9 research decision — charter, ledger, iteration log
 
-**Status: ACTIVE — iterations 1–5 NO-GO (iteration 5: 7 trials, every trial worse than the base); iteration 6 pre-registered 2026-12-26 (leverage cadence, equal-risk contribution weights, vol-target window).**
+**Status: ACTIVE — iterations 1–9 NO-GO (iteration 9: H25 h1.1 is the first trial to clear B1–B4 and the bootstrap gate, 55.81 / 1.6299 / −24.99, p5 +0.0392, and fails B5c COVID and the flatness test); iteration 10 pre-registered 2026-12-26 (vol target kept + up-scale, de-gross-only larger c_ref, c_ref neighbourhood).**
 V8 stays the sole production strategy and the frozen default. V9 is a paper candidate only.
 
 Machine-readable twin: `results/v9_research_decision.json`.
@@ -10,6 +10,10 @@ Iteration-2 evidence: `results/v9_iter2.json`, script `tools/loop/v9_iter2.py`; 
 Iteration-3 evidence: `results/v9_iter3.json`, script `tools/loop/v9_iter3.py`.
 Iteration-4 evidence: `results/v9_iter4.json`, script `tools/loop/v9_iter4.py`.
 Iteration-5 evidence: `results/v9_iter5.json`, script `tools/loop/v9_iter5.py`.
+Iteration-6 evidence: `results/v9_iter6.json`, script `tools/loop/v9_iter6.py`.
+Iteration-7 evidence: `results/v9_iter7.json`, script `tools/loop/v9_iter7.py`.
+Iteration-8 evidence: `results/v9_iter8.json`, script `tools/loop/v9_iter8.py`.
+Iteration-9 evidence: `results/v9_iter9.json`, script `tools/loop/v9_iter9.py`; B5 / financing / holdout: `results/v9_iter9_b5.json`, script `tools/loop/v9_iter9_b5.py`.
 
 ## 1. The binding bar (user directive — never lowered, never self-approved)
 
@@ -703,6 +707,88 @@ by 2.44pp. Iteration 9 walks the frontier between them.
 
 **Candidate set (6 trials, fixed):** H24 c_ref 0.30 / 0.32 / 0.34 (3); H25 hi 1.10 / 1.15 /
 1.20 (3).
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 9 — decision: NO-GO (6 trials, 57.2 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter9.json`, B5 / financing / holdout `results/v9_iter9_b5.json`,
+ledger 81 trials, DSR 0.9991 at N=149. One trial clears B1–B4 and the bootstrap gate
+(H25 h1.1) and fails B5 and the flatness test; no trial clears every clause.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4/B5 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H24 | c0.30 | 52.10 | 1.5932 | −23.36 | 87.4 | 207 | −2.25 | +0.0319 | ✗/✓/✓/✓/✓ |
+| H24 | c0.32 | 52.78 | 1.5802 | −23.68 | 87.3 | 207 | −4.17 | +0.0290 | ✗/✓/✓/✓/✓ |
+| H24 | c0.34 | 53.21 | 1.5640 | −24.11 | 87.4 | 207 | −6.07 | +0.0222 | ✗/✓/✓/✓/✓ |
+| H25 | h1.10 | 55.81 | 1.6299 | −24.99 | 87.3 | 211 | −0.80 | +0.0392 | ✓/✓/✓/✓/✗ |
+| H25 | h1.15 | 56.89 | 1.6263 | −25.92 | 87.3 | 211 | −0.86 | +0.0290 | ✓/✗/✓/✓/n/e |
+| H25 | h1.20 | 57.81 | 1.6225 | −26.61 | 87.3 | 211 | −0.94 | +0.0192 | ✓/✗/✓/✓/n/e |
+
+B5 was evaluated for the one trial that cleared B1–B4 (H25 h1.1); n/e = not evaluated.
+
+**What the iteration found**
+
+- **H24 — the de-gross-only family never reaches B1.** All three clear B2, B3, B4 and the
+  bootstrap gate (p5 +0.0222…+0.0319) but CAGR 52.10 / 52.78 / 53.21 stays 0.59–1.70pp
+  below 53.80. Monotone in c_ref: CAGR +0.68 then +0.43 per 0.02 step, maxDD −23.36 →
+  −24.11, Sharpe 1.5932 → 1.5640. The family interpolates between H23 (51.36 / −23.12)
+  and the base (53.80 / −25.85); at c_ref 0.34 it still has 1.74pp of maxDD room and
+  needs 0.59pp of CAGR.
+- **H25 h1.1 is the first trial in the loop to clear B1–B4 and the bootstrap gate.**
+  55.81 / 1.6299 / −24.99, p5 +0.0392 (p_gt0 0.9950), worst 12m −0.80%, longest
+  underwater 211. It fails B5c COVID (−4.04% vs −3.80%) and the flatness test (h1.15
+  −25.92 and h1.20 −26.61 both fail B2; only 1 of 3 hi points passes).
+- **B5 detail (H25 h1.1):** B1b bill+1.5% financing 54.88 vs 52.50 ✓; B5a turnover 0.639
+  vs 0.652 ✓; B5b 2× cost 54.56 vs 52.55 ✓; B5c COVID −4.04% vs −3.80% ✗, 2022 +6.16%
+  vs +0.88% ✓, momentum crash +8.10% vs +6.74% ✓.
+- **Why COVID fails:** H25 runs `vol_look = 20`, which disables the vol target via the
+  `len(look) > 20` guard, so the book enters the 2020-02-19..2020-03-23 crash at the
+  correlation-scaled gross instead of the vol-target-de-levered gross the base carries
+  (base mean lev 0.32 in that window).
+- **Holdout read (once per family, 2024-01-02..2025-12-30, 501 sessions):** base 130.61 /
+  2.1306 / −20.72; the family trails on CAGR in every trial — H25 118.19 / 118.48 /
+  118.53, H24 115.13 / 118.15 / 120.25 — with Sharpe 2.08–2.13 vs 2.13 and maxDD
+  −18.83…−20.71 vs −20.72. The family's full-sample edge is earned before 2024.
+
+**Decision: NO-GO (iteration 9) — no candidate clears the bar; not adopted.** Iteration 10
+tests the missing corner (vol target kept + up-scale) and the de-gross-only family's
+larger c_ref.
+
+### Iteration 10 — pre-registered 2026-12-26
+
+Iteration 9 produced the loop's first trial to clear B1–B4 and the bootstrap gate
+(H25 h1.1: 55.81 / 1.6299 / −24.99, p5 +0.0392) and it failed on exactly two counts:
+B5c COVID (−4.04% vs −3.80%) and flatness (only 1 of 3 hi points passes). The COVID
+failure has a mechanical cause — `vol_look = 20` disables the vol target — so iteration 10
+tests the missing corner of the 2×2 (vol target kept + up-scale) and, in parallel, the
+de-gross-only family's larger c_ref.
+
+| id | axis | hypothesis |
+|---|---|---|
+| H26 | E2 risk — correlation-conditioned gross, vol target kept + up-scale | the missing corner: `regime = G × m`, `lev = 3.5 × hi`, `vol_look = 60`, m = clip(0.28/ρ, 0.5, hi), hi ∈ {1.10, 1.15, 1.20} — re-enabling the vol target restores the crisis de-levering that fixes H25 h1.1's COVID clause while the up-scale keeps B1 |
+| H27 | E2 risk — correlation-conditioned gross, de-gross-only, larger c_ref | H24's de-gross-only overlay with c_ref 0.36 / 0.38 / 0.40 — at 0.34 the family is 0.59pp short of B1 with 1.74pp of maxDD room |
+| H28 | E2 risk — c_ref neighbourhood at the H26 mid point | c_ref 0.26 / 0.30 at hi 1.15 (2 trials) |
+
+**H26 semantics.** `regime = G × m`, `lev = 3.5 × hi`, `vol_look = 60`, m = clip(0.28/ρ,
+0.5, hi). The vol target is active again: gross = G × m × clip(0.99/rv, 0.2, 3.5 × hi),
+capped at 3.5 × hi. On the base book the vol target binds (clip < 3.5) at 7.7% of
+rebalances (rv > 0.257); with the ceiling at 3.5 × hi it binds at rv > 0.99/(3.5 × hi) —
+0.257 / 0.246 / 0.236 for hi 1.10 / 1.15 / 1.20 — so the hi grid is a calm-state leverage
+dial with the stressed states de-levered identically. Mean m 0.894 / 0.911 / 0.926.
+
+**H27 semantics.** `regime = G × m`, `lev = 3.5`, `vol_look = 60`, m = clip(c_ref/ρ, 0.5,
+1.0), c_ref 0.36 / 0.38 / 0.40 (mean m 0.935 / 0.949 / 0.960 on the full sample; 0.34 gave
+0.919).
+
+**H28 semantics.** H26 with c_ref 0.26 / 0.30 at hi 1.15 (mean m 0.824 / 0.878 at hi 1.0;
+the hi 1.15 clip lifts both).
+
+**Candidate set (8 trials, fixed):** H26 hi 1.10 / 1.15 / 1.20 (3); H27 c_ref 0.36 / 0.38 /
+0.40 (3); H28 c_ref 0.26 / 0.30 at hi 1.15 (2).
 
 **Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
