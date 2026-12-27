@@ -1179,6 +1179,8 @@ window.fmtPct = function (v, dp) {
 
     function render(r) {
       var isV8 = r.strategy === 'v8';
+      var isV9 = r.strategy === 'v9';
+      var isBook = isV8 || isV9;
       var info = r.info || {};
       set('r-equity', money(r.final_equity));
       set('r-return', pct(r.total_return_pct) + ' · ' + money(r.total_return_usd));
@@ -1186,30 +1188,31 @@ window.fmtPct = function (v, dp) {
       set('r-cagr', r.cagr_pct == null ? '—' : pct(r.cagr_pct));
       set('r-alpha', 'alpha ' + pct(r.alpha_pct) + ' vs SPY');
       set('r-sharpe', r.sharpe == null ? '—' : Number(r.sharpe).toFixed(2));
-      set('r-sortino', isV8
+      set('r-sortino', isBook
         ? ('vol ' + (r.vol_pct == null ? '—' : Number(r.vol_pct).toFixed(2) + '%'))
         : ('sortino ' + (r.sortino_ratio == null ? '—' : Number(r.sortino_ratio).toFixed(2))));
       set('r-dd', r.max_drawdown_pct == null ? '—' : pct(-Math.abs(r.max_drawdown_pct)));
-      set('r-winrate', isV8
-        ? ('avg gross ' + Number(info.avg_gross || 0).toFixed(2) + 'x')
+      set('r-winrate', isBook
+        ? ('avg gross ' + Number(info.avg_gross || 0).toFixed(2) + 'x' +
+           (isV9 ? ' · mult ' + Number(info.avg_multiplier || 1).toFixed(2) : ''))
         : ('win rate ' + Number(r.win_rate_pct).toFixed(1) + '%'));
       if (sub) {
         sub.textContent = (r.name ? r.name + ' · ' : '') +
           r.duration_days + ' sessions · ' + r.end_date;
       }
       if (chip) {
-        chip.textContent = isV8
+        chip.textContent = isBook
           ? r.total_trades + ' rebalance' + (r.total_trades === 1 ? '' : 's')
           : r.total_trades + ' trade' + (r.total_trades === 1 ? '' : 's');
       }
 
       var headV8 = document.getElementById('r-head-v8');
-      if (headV8) headV8.hidden = !isV8;
+      if (headV8) headV8.hidden = !isBook;
 
       var rows = document.getElementById('r-trades');
       if (rows) {
         rows.innerHTML = '';
-        if (isV8) {
+        if (isBook) {
           (r.trade_log || []).slice(0, 80).forEach(function (t) {
             var tr = document.createElement('tr');
             var cells = [
@@ -1314,6 +1317,7 @@ window.fmtPct = function (v, dp) {
       if (status) { status.hidden = false; status.textContent = 'Replaying stored bars…'; }
 
       post(form.action, {
+        strategy: strategy ? strategy.value : 'v8',
         start_date: form.start_date.value,
         duration_days: form.duration_days.value,
         initial_capital: form.initial_capital.value

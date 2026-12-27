@@ -35,7 +35,13 @@
               <option value="v8" data-action="{% url 'trading:api_run_v8_simulation' %}"
                       data-min="{{ v8_bounds.min|date:'Y-m-d' }}" data-max="{{ v8_bounds.max|date:'Y-m-d' }}"
                       data-note="{% if v8_source == 'db' %}Stored price panel (the live book's own panel){% else %}Research panel{% endif %} through {{ v8_bounds.max|date:'d M Y' }}. The first usable start is {{ v8_bounds.min|date:'d M Y' }} — the replay needs 300 sessions of history behind it. A run reads the {% if v8_source == 'db' %}stored{% else %}staged{% endif %} panel only; a window past the last session is clipped. The four beta caps are re-estimated on the chosen window, so a sub-window is not a slice of the published 2017-2025 equity curve."
-                      selected>V8 — cross-sectional momentum (live book)</option>
+                      {% if default_strategy != 'v9' %}selected{% endif %}>V8 — cross-sectional momentum (live book)</option>
+              {% if v9_enabled %}
+              <option value="v9" data-action="{% url 'trading:api_run_v8_simulation' %}"
+                      data-min="{{ v8_bounds.min|date:'Y-m-d' }}" data-max="{{ v8_bounds.max|date:'Y-m-d' }}"
+                      data-note="V9 — paper candidate: the V8 book with the drawdown-gated correlation up-scale (gross capped at 3.85x). Same panel and window rules as V8. Candidate / Paper — not promoted, not live."
+                      {% if default_strategy == 'v9' %}selected{% endif %}>V9 — drawdown-gated up-scale (candidate · paper)</option>
+              {% endif %}
               {% else %}
               <option value="v8" disabled>V8 — panel unavailable</option>
               {% endif %}
@@ -173,7 +179,7 @@
                     <button type="button" class="btn btn-ghost btn-sm"
                             data-open-run="{% url 'ui:simulator_run' r.id %}">Open</button>
                     <a class="btn btn-ghost btn-sm"
-                       href="{% url 'ui:simulator' %}?start={{ r.start_date|date:'Y-m-d' }}&amp;days={{ r.duration_days }}&amp;capital={{ r.initial_capital|floatformat:0 }}"
+                       href="{% url 'ui:simulator' %}?start={{ r.start_date|date:'Y-m-d' }}&amp;days={{ r.duration_days }}&amp;capital={{ r.initial_capital|floatformat:0 }}&amp;strategy={{ r.strategy }}"
                        title="Prefill the form with this run's window">Re-run</a>
                     <a class="btn btn-ghost btn-sm"
                        href="{% url 'ui:simulator_run_export' r.id %}"

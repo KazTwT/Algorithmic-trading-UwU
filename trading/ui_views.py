@@ -2285,8 +2285,9 @@ def simulator(request):
     _require_dev_tool(request, "simulator")
     settings_obj = SystemSettings.get_settings()
     runs = list(SimulationRun.visible_to(request.user).order_by("-created_at")[:25])
-    # V10.1 was retired on 2026-12-25, so the simulator replays V8 only.  The
-    # V8 panel is the research CSV when it is staged, else the live book's own
+    # V10.1 was retired on 2026-12-25, so the simulator replays V8 (the live
+    # book) and, behind the v9_enabled flag, the V9 paper candidate.  The
+    # panel is the research CSV when it is staged, else the live book's own
     # DB panel; ``panel_source()`` says which one was read.
     from .services import v8_simulator
 
@@ -2354,6 +2355,13 @@ def simulator(request):
     shell["v8_available"] = v8_available
     shell["v8_source"] = v8_source
     shell["v8_bounds"] = v8_bounds
+    # V9 is the paper candidate: the selector only offers it while the flag is on.
+    shell["v9_enabled"] = bool(settings_obj.v9_enabled)
+    # "Re-run" on a saved V9 row carries the strategy so the form opens on it.
+    raw_strategy = (request.GET.get("strategy") or "").strip().lower()
+    shell["default_strategy"] = (
+        "v9" if raw_strategy == "v9" and shell["v9_enabled"] else "v8"
+    )
     return render(request, "ui/simulator.html", shell)
 
 

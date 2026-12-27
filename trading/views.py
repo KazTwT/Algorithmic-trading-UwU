@@ -4266,10 +4266,12 @@ def api_random_simulation_date(request):
 
 
 def api_run_v8_simulation(request):
-    """Run Strategy V8 over a historical window and return its metrics.
+    """Run Strategy V8 (or the V9 paper candidate) over a historical window.
 
     The live book is V8 and this endpoint replays the same ``strategy_v8.replay``
     the live engine and ``backtest_v8`` use, over the research CSV panel.
+    ``strategy=v9`` replays the V9 candidate (``strategy_v9.replay_v9``) and is
+    refused while ``SystemSettings.v9_enabled`` is off.
     """
     import json
     import math
@@ -4336,6 +4338,23 @@ def api_run_v8_simulation(request):
             status=400,
         )
 
+    strategy = str(data.get("strategy") or "v8").strip().lower()
+    if strategy not in ("v8", "v9"):
+        return JsonResponse(
+            {"success": False, "error": "strategy must be v8 or v9."}, status=400
+        )
+    if strategy == "v9" and not SystemSettings.get_settings().v9_enabled:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": (
+                    "V9 is a paper candidate behind a feature flag. Enable "
+                    "v9_enabled in Settings before simulating it."
+                ),
+            },
+            status=400,
+        )
+
     if not v8_simulator.panel_available():
         return JsonResponse(
             {
@@ -4370,7 +4389,10 @@ def api_run_v8_simulation(request):
     end_date = min(start_date + timedelta(days=duration_days), bounds["max"])
 
     try:
-        res = v8_simulator.run_window(start_date, end_date, initial_capital)
+        if strategy == "v9":
+            res = v8_simulator.run_window_v9(start_date, end_date, initial_capital)
+        else:
+            res = v8_simulator.run_window(start_date, end_date, initial_capital)
     except ValueError as exc:
         return JsonResponse({"success": False, "error": str(exc)}, status=400)
     except Exception as exc:  # pragma: no cover - defensive, logged below
@@ -4386,7 +4408,7 @@ def api_run_v8_simulation(request):
     sim_run = SimulationRun.objects.create(
         owner=request.user if request.user.is_authenticated else None,
         name=res["name"],
-        strategy="v8",
+        strategy=strategy,
         start_date=start_date,
         end_date=date.fromisoformat(res["end_date"]),
         duration_days=res["duration_days"],

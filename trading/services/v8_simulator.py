@@ -56,6 +56,11 @@ from trading.services.strategy_v8 import (
     replay,
     stats,
 )
+from trading.services.strategy_v9 import (
+    DEFAULT_V9_CONFIG,
+    V9Config,
+    replay_v9,
+)
 from trading.services.v8_extended import load_research, research_root
 
 #: Sessions of history the replay needs before its first decision.  The
@@ -321,27 +326,18 @@ def _rebalance_rows(
     return rows
 
 
-def run_window(
-    start: date,
-    end: date,
-    initial_capital: float = 250_000.0,
-    panel: Optional[V8Panel] = None,
-    references: Optional[Mapping[str, pd.Series]] = None,
-    config: V8Config = DEFAULT_V8_CONFIG,
+def _window_payload(
+    result: Any,
+    window: pd.Series,
+    close: pd.DataFrame,
+    references: Mapping[str, pd.Series],
+    initial_capital: float,
+    strategy: str,
+    name: str,
+    info: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Replay V8 over ``start..end`` and return the simulator result payload."""
+    """The simulator result payload shared by the V8 and V9 replays."""
 
-    if panel is None or references is None:
-        panel, references = load_sim_panel()
-    start_ts = pd.Timestamp(start)
-    end_ts = pd.Timestamp(end)
-    sub, refs = _slice(panel, references, start_ts, end_ts)
-    if len(sub.dates) < 2:
-        raise ValueError(f"no panel sessions between {start:%Y-%m-%d} and {end:%Y-%m-%d}")
-    result = replay(sub, refs, config, start=str(start), strict=True, apply_caps=True)
-    window = result.equity.loc[start_ts:end_ts]
-    if len(window) < 2:
-        raise ValueError(f"no trading sessions between {start:%Y-%m-%d} and {end:%Y-%m-%d}")
     returns = window.pct_change(fill_method=None).iloc[1:]
     metrics = stats(returns)
 
@@ -364,7 +360,7 @@ def run_window(
         for day, weights in result.plans.items()
         if window.index[0] <= day <= window.index[-1]
     }
-    trade_log = _rebalance_rows(plans, sub.close, window.index[0], window.index[-1])
+    trade_log = _rebalance_rows(plans, close, window.index[0], window.index[-1])
 
     # "Win rate" for a book with no closed trades: the share of rebalance
     # periods (decision date to the next decision date, the last one to the
@@ -379,8 +375,8 @@ def run_window(
     losses = len(periods) - wins
 
     return {
-        "strategy": "v8",
-        "name": f"V8 ({start:%Y-%m-%d} +{len(window)}s)",
+        "strategy": strategy,
+        "name": name,
         "initial_capital": round(initial, 2),
         "final_equity": round(final, 2),
         "total_return_pct": round(total_return_pct, 2),
@@ -401,16 +397,100 @@ def run_window(
         "end_date": window.index[-1].date().isoformat(),
         "equity_curve": curve,
         "trade_log": trade_log,
-        "info": {
-            "rebalances": int(result.info["rebalances"]),
-            "avg_gross": round(float(result.info["avg_gross"]), 3),
-            "turnover_per_rebal": round(float(result.info["turnover_per_rebal"]), 3),
-            "peak_lev": round(float(result.info["peak_lev"]), 3),
-            "over_cap_fills": int(result.info["over_cap_fills"]),
-            "universe": int(result.info["universe"]),
-            "sessions": int(result.info["sessions"]),
-        },
+        "info": info,
     }
+
+
+def run_window(
+    start: date,
+    end: date,
+    initial_capital: float = 250_000.0,
+    panel: Optional[V8Panel] = None,
+    references: Optional[Mapping[str, pd.Series]] = None,
+    config: V8Config = DEFAULT_V8_CONFIG,
+) -> Dict[str, Any]:
+    """Replay V8 over ``start..end`` and return the simulator result payload."""
+
+    if panel is None or references is None:
+        panel, references = load_sim_panel()
+    start_ts = pd.Timestamp(start)
+    end_ts = pd.Timestamp(end)
+    sub, refs = _slice(panel, references, start_ts, end_ts)
+    if len(sub.dates) < 2:
+        raise ValueError(f"no panel sessions between {start:%Y-%m-%d} and {end:%Y-%m-%d}")
+    result = replay(sub, refs, config, start=str(start), strict=True, apply_caps=True)
+    window = result.equity.loc[start_ts:end_ts]
+    if len(window) < 2:
+        raise ValueError(f"no trading sessions between {start:%Y-%m-%d} and {end:%Y-%m-%d}")
+    info = {
+        "rebalances": int(result.info["rebalances"]),
+        "avg_gross": round(float(result.info["avg_gross"]), 3),
+        "turnover_per_rebal": round(float(result.info["turnover_per_rebal"]), 3),
+        "peak_lev": round(float(result.info["peak_lev"]), 3),
+        "over_cap_fills": int(result.info["over_cap_fills"]),
+        "universe": int(result.info["universe"]),
+        "sessions": int(result.info["sessions"]),
+    }
+    return _window_payload(
+        result,
+        window,
+        sub.close,
+        references,
+        initial_capital,
+        "v8",
+        f"V8 ({start:%Y-%m-%d} +{len(window)}s)",
+        info,
+    )
+
+
+def run_window_v9(
+    start: date,
+    end: date,
+    initial_capital: float = 250_000.0,
+    panel: Optional[V8Panel] = None,
+    references: Optional[Mapping[str, pd.Series]] = None,
+    config: V9Config = DEFAULT_V9_CONFIG,
+) -> Dict[str, Any]:
+    """Replay V9 over ``start..end`` and return the simulator result payload.
+
+    V9 is V8's selection with the drawdown-gated correlation up-scale
+    (``strategy_v9.replay_v9``), so the window is cut and warmed up exactly as
+    the V8 replay is and only the gross differs.
+    """
+
+    if panel is None or references is None:
+        panel, references = load_sim_panel()
+    start_ts = pd.Timestamp(start)
+    end_ts = pd.Timestamp(end)
+    sub, refs = _slice(panel, references, start_ts, end_ts)
+    if len(sub.dates) < 2:
+        raise ValueError(f"no panel sessions between {start:%Y-%m-%d} and {end:%Y-%m-%d}")
+    result = replay_v9(sub, refs, config, start=str(start), strict=True)
+    window = result.equity.loc[start_ts:end_ts]
+    if len(window) < 2:
+        raise ValueError(f"no trading sessions between {start:%Y-%m-%d} and {end:%Y-%m-%d}")
+    mult = result.multiplier.loc[window.index[0] : window.index[-1]]
+    info = {
+        "rebalances": int(result.info["rebalances"]),
+        "avg_gross": round(float(result.info["avg_gross"]), 3),
+        "turnover_per_rebal": round(float(result.info["turnover_per_rebal"]), 3),
+        "peak_lev": round(float(result.info["peak_lev"]), 3),
+        "over_cap_fills": int(result.info["over_cap_fills"]),
+        "gated_rebalances": int(result.info["gated_rebalances"]),
+        "avg_multiplier": round(float(mult.mean()), 3) if len(mult) else 1.0,
+        "universe": int(result.info["universe"]),
+        "sessions": int(result.info["sessions"]),
+    }
+    return _window_payload(
+        result,
+        window,
+        sub.close,
+        references,
+        initial_capital,
+        "v9",
+        f"V9 ({start:%Y-%m-%d} +{len(window)}s)",
+        info,
+    )
 
 
 __all__ = [
@@ -423,4 +503,5 @@ __all__ = [
     "panel_available",
     "panel_source",
     "run_window",
+    "run_window_v9",
 ]
