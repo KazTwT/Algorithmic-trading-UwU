@@ -1,6 +1,6 @@
 # V9 research decision — charter, ledger, iteration log
 
-**Status: ACTIVE — iterations 1–10 NO-GO (iteration 10: H26 h1.1 clears B1–B4 and the bootstrap gate, 57.22 / 1.6036 / −25.37, p5 +0.0232, and fails B5a turnover 0.6577 vs 0.652 and B5c COVID −4.05% vs −3.80%; the hi grid fails B2 at 1.15 / 1.20); iteration 11 pre-registered 2026-12-26 (idle-cash sweep on the gate-clearing candidates, cap-respecting up-scale).**
+**Status: ACTIVE — iterations 1–11 NO-GO (iteration 11: H30 h1.1 clears B1–B5 and the bootstrap gate, 55.11 / 1.5990 / −25.25, p5 +0.0286, and fails the parameter-neighbourhood flatness test — the hi dial fails B2 at 1.15 / 1.20; H29 h1.1 fails B5a turnover and B5c COVID; H31 fails B5; H32 c0.3 / lo0.4 / lo0.6 clear B1–B5 and inherit the flatness failure); iteration 12 pre-registered 2026-12-26 (drawdown-gated up-scale).**
 V8 stays the sole production strategy and the frozen default. V9 is a paper candidate only.
 
 Machine-readable twin: `results/v9_research_decision.json`.
@@ -15,6 +15,7 @@ Iteration-7 evidence: `results/v9_iter7.json`, script `tools/loop/v9_iter7.py`.
 Iteration-8 evidence: `results/v9_iter8.json`, script `tools/loop/v9_iter8.py`.
 Iteration-9 evidence: `results/v9_iter9.json`, script `tools/loop/v9_iter9.py`; B5 / financing / holdout: `results/v9_iter9_b5.json`, script `tools/loop/v9_iter9_b5.py`.
 Iteration-10 evidence: `results/v9_iter10.json`, script `tools/loop/v9_iter10.py`; B5 / financing / holdout: `results/v9_iter10_b5.json`, script `tools/loop/v9_iter10_b5.py`.
+Iteration-11 evidence: `results/v9_iter11.json`, script `tools/loop/v9_iter11.py`; B5 / financing / holdout: `results/v9_iter11_b5.json`, script `tools/loop/v9_iter11_b5.py`.
 
 ## 1. The binding bar (user directive — never lowered, never self-approved)
 
@@ -884,6 +885,97 @@ candidates of iterations 9 and 10 — H25 h1.1 (`regime = G × 3.5 × m`, `lev =
 expo-scaled form and the grid come from it. The probe showed the expo-scaled up-scale
 clears B1–B4 + the bootstrap gate at hi 1.10 in both vol-target forms and that the
 c_ref / lo neighbourhood is a plateau.
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 11 — decision: NO-GO (12 trials, 87.0 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter11.json`, B5 / financing / holdout `results/v9_iter11_b5.json`,
+ledger 101 trials, DSR 0.9990 at N=169. Seven trials clear B1–B4 and the bootstrap gate;
+four of them clear B5 as well (H30 h1.1, H32 c0.3, H32 lo0.4, H32 lo0.6) and all four
+fail the parameter-neighbourhood flatness test — the hi dial is still a leverage dial
+(hi 1.15 / 1.20 fail B2), so only 1 of 3 hi points passes.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4/B5 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H29 | h1.10 | 57.25 | 1.5787 | −25.68 | 87.6 | 211 | −5.50 | +0.0157 | ✓/✓/✓/✓/✗ |
+| H29 | h1.15 | 59.71 | 1.5727 | −26.70 | 87.7 | 211 | −5.94 | +0.0095 | ✓/✗/✓/✓/n/e |
+| H29 | h1.20 | 61.99 | 1.5674 | −27.70 | 87.7 | 211 | −6.28 | +0.0034 | ✓/✗/✓/✓/n/e |
+| H30 | h1.10 | 55.11 | 1.5990 | −25.25 | 87.6 | 211 | −4.24 | +0.0286 | ✓/✓/✓/✓/✓ |
+| H30 | h1.15 | 55.91 | 1.5959 | −26.17 | 87.8 | 211 | −4.18 | +0.0201 | ✓/✗/✓/✓/n/e |
+| H30 | h1.20 | 56.55 | 1.5924 | −26.85 | 87.8 | 211 | −4.12 | +0.0119 | ✓/✗/✓/✓/n/e |
+| H31 | H26_h1.1_sw | 58.08 | 1.6214 | −25.37 | 87.1 | 207 | −1.06 | +0.0423 | ✓/✓/✓/✓/✗ |
+| H31 | H25_h1.1_sw | 56.70 | 1.6491 | −24.99 | 87.0 | 207 | +0.12 | +0.0587 | ✓/✓/✓/✓/✗ |
+| H32 | c0.26 | 52.81 | 1.5928 | −25.09 | 87.8 | 211 | −4.16 | +0.0143 | ✗/✓/✓/✓/n/e |
+| H32 | c0.3 | 56.51 | 1.5922 | −25.30 | 87.6 | 211 | −4.31 | +0.0321 | ✓/✓/✓/✓/✓ |
+| H32 | lo0.4 | 54.92 | 1.5964 | −25.25 | 87.7 | 211 | −4.09 | +0.0259 | ✓/✓/✓/✓/✓ |
+| H32 | lo0.6 | 55.22 | 1.5967 | −25.25 | 87.7 | 211 | −4.40 | +0.0296 | ✓/✓/✓/✓/✓ |
+
+B5 was evaluated for the seven trials that cleared B1–B4 (n/e = not evaluated).
+
+**What the iteration found**
+
+- **H30 h1.1 is the first trial in the loop to clear B1–B5 and the bootstrap gate**
+  (55.11 / 1.5990 / −25.25, p5 +0.0286, worst 12m −4.24%, longest underwater 211).
+  B1b bill+1.5% financing 54.14 vs 52.50 ✓; B5a turnover 0.6346 vs 0.652 ✓; B5b 2× cost
+  53.88 vs 52.55 ✓; B5c COVID −3.54% vs −3.80% ✓, 2022 +6.14% ✓, momentum crash +7.64% ✓.
+  It fails the flatness test: the hi dial is still a leverage dial (hi 1.15 −26.17,
+  hi 1.20 −26.85 both fail B2; only 1 of 3 hi points passes).
+- **The cap-respecting up-scale fixed COVID but not the hi dial.** H29 (vol target kept)
+  h1.1 57.25 / 1.5787 / −25.68 clears B1–B4 + bootstrap and fails B5a turnover (0.661)
+  and B5c COVID (−3.83% vs −3.80%). H30 (vol-target-free) h1.1 clears everything but
+  flatness. The expo scaling removed the 2020-02-18 up-scale (expo 0.149 → m_eff 1.015)
+  and COVID went from −4.05% to −3.54%.
+- **H31 — the idle-cash sweep does not rescue the gate-clearing pair.** H26 h1.1 + sweep
+  58.08 / 1.6214 / −25.37, p5 +0.0423 fails B5a turnover (0.6577) and B5c COVID (−4.05%);
+  H25 h1.1 + sweep 56.70 / 1.6491 / −24.99, p5 +0.0587 fails B5c COVID (−4.04%). The
+  sweep lifts CAGR ~0.9pp and Sharpe ~0.02 but leaves the COVID window unchanged.
+- **H32 — the c_ref / lo neighbourhood at the H30 h1.10 point is a plateau** (c0.3 56.51,
+  lo0.4 54.92, lo0.6 55.22, all clear B1–B5 + bootstrap; c0.26 52.81 fails B1 by 0.99pp).
+  All three inherit the hi-dial flatness failure.
+- **Holdout read (once per family, 2024-01-02..2025-12-30, 501 sessions):** base 130.61 /
+  2.1306 / −20.72; H29 h1.1 129.23 / 2.1289 / −20.30, H30 h1.1 120.00 / 2.1354 / −18.66,
+  H31 126.60 / 118.19, H32 c0.3 126.09 / 2.1455 / −19.11, lo0.4 120.02, lo0.6 120.48 —
+  the family trails the base on holdout CAGR with a shallower maxDD.
+
+**Decision: NO-GO (iteration 11) — no candidate clears the bar; not adopted.** Iteration 12
+gates the up-scale by the base book's own drawdown at the decision date.
+
+### Iteration 12 — pre-registered 2026-12-26
+
+Iteration 11's H30 h1.1 cleared B1–B5 and the bootstrap gate and failed only the
+parameter-neighbourhood flatness test: the hi dial is a leverage dial (hi 1.15 / 1.20
+fail B2). The probe (`tmp/probe_iter12*.py`) traced the hi-dial maxDD to the
+2023-12-12..2024-01-31 momentum crash, where the correlation up-scale fires while the
+book is deep underwater (base dd −11.86% at 2023-12-15, −18.28% at 2023-12-22, −21.68%
+at 2024-01-24). Gating the up-scale by the base book's drawdown at the decision date
+flattens the hi dial: all three hi points clear B1–B4 + bootstrap with maxDD ≈ −23.5.
+
+| id | axis | hypothesis |
+|---|---|---|
+| H33 | E2 risk — drawdown-gated up-scale | the correlation up-scale is switched off while the base book is in a drawdown deeper than `thr`: m_eff = 1 + (m − 1)·expo(j)·gate(j), gate = 1{dd_base(j) ≥ −thr}, m = clip(0.28/ρ, 0.5, hi), `regime = G × 3.5 × m_eff`, `lev = 3.5 × hi`, `vol_look = 20`, thr ∈ {0.15, 0.16, 0.18, 0.20} × hi ∈ {1.10, 1.15, 1.20} |
+| H34 | E2 risk — c_ref / lo neighbourhood at the H33 centre | c_ref 0.26 / 0.30 and lo 0.4 / 0.6 at thr 0.18, hi 1.10 |
+
+**H33 semantics.** dd_base(j) is the drawdown of the frozen four-cap headline book's
+equity at the close of decision date j (equity / running max − 1, known at the decision
+date, no lookahead). gate = 1 when dd_base(j) ≥ −thr, else 0: the up-scale (m > 1) is
+switched off in a deep drawdown, the de-gross side (m < 1) is unchanged. expo(j) is the
+four-cap headroom of iteration 11 (`HB.caps_expo()(j, 1.0)`). The gate is applied after
+the expo scaling: m_eff = 1 + (m − 1)·expo(j)·gate(j).
+
+**Candidate set (16 trials, fixed):** H33 thr 0.15 / 0.16 / 0.18 / 0.20 × hi 1.10 / 1.15 /
+1.20 (12); H34 c_ref 0.26 / 0.30, lo 0.4 / 0.6 at thr 0.18, hi 1.10 (4).
+
+**Protocol note.** The exploratory probe (`tmp/probe_iter12.py` … `probe_iter12g.py`) was
+run on the full sample before this pre-registration; the gated form and the grid come
+from it. The probe showed the drawdown-gated up-scale clears B1–B4 + the bootstrap gate
+at all three hi points at thr 0.18 (hi 1.10 55.18 / 1.6055 / −23.51, p5 +0.0374,
+turnover 0.6357, COVID −3.54%; hi 1.15 55.86 / 1.6027 / −23.77, turnover 0.6469;
+hi 1.20 56.33 / 1.5983 / −24.03, turnover 0.6575 fails B5a) and that the c_ref / lo
+neighbourhood is a plateau (c0.30 56.40, lo0.4 54.99, lo0.6 55.28; c0.26 53.03 fails B1).
 
 **Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the

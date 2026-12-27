@@ -2,7 +2,7 @@
  "generated_utc": "2026-12-26",
  "status": "ACTIVE",
  "decision": "NO-GO",
- "iteration": 10,
+ "iteration": 12,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -1504,22 +1504,745 @@
     "H28": "H26 with c_ref 0.26 / 0.30 at hi 1.15"
    },
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "status": "ran 2026-12-26, NO-GO recorded",
+   "evidence": "results/v9_iter10.json",
+   "trials_run": 8,
+   "results": {
+    "H26:h1.1": {
+     "cagr": 57.22,
+     "sharpe": 1.6036,
+     "maxdd": -25.37,
+     "p5": 0.0232
+    },
+    "H26:h1.15": {
+     "cagr": 59.67,
+     "sharpe": 1.5968,
+     "maxdd": -26.38,
+     "p5": 0.0158
+    },
+    "H26:h1.2": {
+     "cagr": 61.9,
+     "sharpe": 1.5895,
+     "maxdd": -27.37,
+     "p5": 0.0054
+    },
+    "H27:c0.36": {
+     "cagr": 53.06,
+     "sharpe": 1.5392,
+     "maxdd": -24.52,
+     "p5": 0.0047
+    },
+    "H27:c0.38": {
+     "cagr": 53.01,
+     "sharpe": 1.5218,
+     "maxdd": -25.64,
+     "p5": -0.0076
+    },
+    "H27:c0.4": {
+     "cagr": 53.15,
+     "sharpe": 1.5131,
+     "maxdd": -25.8,
+     "p5": -0.0113
+    },
+    "H28:c0.26_h1.15": {
+     "cagr": 57.54,
+     "sharpe": 1.6025,
+     "maxdd": -26.25,
+     "p5": 0.0091
+    },
+    "H28:c0.3_h1.15": {
+     "cagr": 61.27,
+     "sharpe": 1.5876,
+     "maxdd": -26.51,
+     "p5": 0.0186
+    }
+   },
+   "b5": {
+    "candidate": "H26 h1.1 (c_ref 0.28, hi 1.10, vol_look 60)",
+    "B1b_financing": {
+     "base_cagr": 52.5,
+     "cand_cagr": 56.03,
+     "base_sharpe": 1.4599,
+     "cand_sharpe": 1.5794,
+     "pass": true
+    },
+    "B5a_turnover": {
+     "base": 0.652,
+     "cand": 0.6577,
+     "pass": false
+    },
+    "B5b_cost2x": {
+     "cost_bps": 5.0,
+     "base_cagr": 52.55,
+     "cand_cagr": 55.92,
+     "base_sharpe": 1.461,
+     "cand_sharpe": 1.5777,
+     "pass": true
+    },
+    "B5c_stress": {
+     "covid_2020": {
+      "start": "2020-02-19",
+      "end": "2020-03-23",
+      "base_pct": -3.8,
+      "cand_pct": -4.05,
+      "pass": false
+     },
+     "bear_2022": {
+      "start": "2022-01-03",
+      "end": "2022-10-12",
+      "base_pct": 0.88,
+      "cand_pct": 5.02,
+      "pass": true
+     },
+     "momentum_crash": {
+      "start": "2023-12-01",
+      "end": "2024-03-31",
+      "base_pct": 6.74,
+      "cand_pct": 8.3,
+      "pass": true
+     }
+    },
+    "evidence": "results/v9_iter10_b5.json"
+   },
+   "holdout": {
+    "start": "2024-01-02",
+    "end": "2025-12-30",
+    "n": 501,
+    "base": {
+     "cagr": 130.61,
+     "sharpe": 2.1306,
+     "maxdd": -20.72,
+     "vol": 43.62
+    },
+    "runs": {
+     "H26:h1.1": {
+      "cagr": 126.6,
+      "sharpe": 2.1165,
+      "maxdd": -20.85,
+      "vol": 42.95
+     },
+     "H26:h1.15": {
+      "cagr": 132.93,
+      "sharpe": 2.1065,
+      "maxdd": -22.12,
+      "vol": 44.85
+     },
+     "H26:h1.2": {
+      "cagr": 139.07,
+      "sharpe": 2.0965,
+      "maxdd": -23.4,
+      "vol": 46.69
+     },
+     "H27:c0.36": {
+      "cagr": 121.37,
+      "sharpe": 2.1062,
+      "maxdd": -20.15,
+      "vol": 41.84
+     },
+     "H27:c0.38": {
+      "cagr": 123.23,
+      "sharpe": 2.1114,
+      "maxdd": -20.31,
+      "vol": 42.21
+     },
+     "H27:c0.4": {
+      "cagr": 125.1,
+      "sharpe": 2.1199,
+      "maxdd": -20.46,
+      "vol": 42.48
+     },
+     "H28:c0.26_h1.15": {
+      "cagr": 125.39,
+      "sharpe": 2.1008,
+      "maxdd": -21.63,
+      "vol": 43.03
+     },
+     "H28:c0.3_h1.15": {
+      "cagr": 138.8,
+      "sharpe": 2.108,
+      "maxdd": -22.61,
+      "vol": 46.3
+     }
+    }
+   },
+   "note": "H26 h1.1 clears B1-B4 and the bootstrap gate (57.22 / 1.6036 / -25.37, p5 +0.0232) and fails B5a turnover (0.6577 vs 0.652) and B5c COVID (-4.05% vs -3.80%); the hi grid fails B2 at 1.15 / 1.20 (-26.38 / -27.37); H27 de-gross-only c_ref 0.36/0.38/0.40 stay below B1 (53.06 / 53.01 / 53.15) and the bootstrap gate dies at 0.38 / 0.40; H28 c_ref 0.26/0.30 at hi 1.15 fail B2 (-26.25 / -26.51)"
+  },
+  {
+   "iteration": 11,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H29 E2 risk - cap-respecting up-scale, vol target kept: m_eff = 1 + (m - 1) * expo(j), m = clip(0.28/rho, 0.5, hi), regime = G * m_eff, lev = 3.5 * hi, vol_look = 60, hi 1.10 / 1.15 / 1.20",
+    "H30 E2 risk - cap-respecting up-scale, vol-target-free: same with vol_look = 20",
+    "H31 E2 risk - combination rule (iteration 4): idle-cash T-bill sweep on the gate-clearing candidates H26 h1.1 and H25 h1.1",
+    "H32 E2 risk - c_ref / lo neighbourhood at the H30 hi 1.10 point: c_ref 0.26 / 0.30 and lo 0.4 / 0.6"
+   ],
+   "candidate_set": {
+    "H29": [
+     "h1.10",
+     "h1.15",
+     "h1.20"
+    ],
+    "H30": [
+     "h1.10",
+     "h1.15",
+     "h1.20"
+    ],
+    "H31": [
+     "H26_h1.1_sw",
+     "H25_h1.1_sw"
+    ],
+    "H32": [
+     "c0.26",
+     "c0.3",
+     "lo0.4",
+     "lo0.6"
+    ]
+   },
+   "trials_planned": 12,
+   "semantics": {
+    "H29": "expo(j) = HB.caps_expo()(j, 1.0) (four-cap multiplier on the 2.50x uncapped book's beta path); m_eff = 1 + (m - 1) * expo(j); regime = G * m_eff, lev = 3.5 * hi, vol_look = 60; expo < 1 at 70.6% of rebalances (mean 0.583), 2020-02-18 expo 0.149 -> m_eff 1.015",
+    "H30": "same with vol_look = 20 (vol-target-free), regime = G * 3.5 * m_eff",
+    "H31": "regime = G * m (un-scaled), lev = 3.85, rf = bill path, rf_positive_only = True; H26 h1.1 vol_look 60, H25 h1.1 vol_look 20",
+    "H32": "H30 at hi 1.10 with c_ref 0.26 / 0.30 and lo 0.4 / 0.6"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "status": "ran 2026-12-26, NO-GO recorded",
+   "evidence": "results/v9_iter11.json",
+   "trials_run": 12,
+   "results": {
+    "H29:h1.1": {
+     "cagr": 57.25,
+     "sharpe": 1.5787,
+     "maxdd": -25.68,
+     "p5": 0.0157,
+     "turnover_per_rebal": 0.661,
+     "all_pass": true
+    },
+    "H29:h1.15": {
+     "cagr": 59.71,
+     "sharpe": 1.5727,
+     "maxdd": -26.7,
+     "p5": 0.0095,
+     "turnover_per_rebal": 0.6908,
+     "all_pass": false
+    },
+    "H29:h1.2": {
+     "cagr": 61.99,
+     "sharpe": 1.5674,
+     "maxdd": -27.7,
+     "p5": 0.0034,
+     "turnover_per_rebal": 0.7192,
+     "all_pass": false
+    },
+    "H30:h1.1": {
+     "cagr": 55.11,
+     "sharpe": 1.599,
+     "maxdd": -25.25,
+     "p5": 0.0286,
+     "turnover_per_rebal": 0.6346,
+     "all_pass": true
+    },
+    "H30:h1.15": {
+     "cagr": 55.91,
+     "sharpe": 1.5959,
+     "maxdd": -26.17,
+     "p5": 0.0201,
+     "turnover_per_rebal": 0.6477,
+     "all_pass": false
+    },
+    "H30:h1.2": {
+     "cagr": 56.55,
+     "sharpe": 1.5924,
+     "maxdd": -26.85,
+     "p5": 0.0119,
+     "turnover_per_rebal": 0.6598,
+     "all_pass": false
+    },
+    "H31:H26_h1.1_sw": {
+     "cagr": 58.08,
+     "sharpe": 1.6214,
+     "maxdd": -25.37,
+     "p5": 0.0423,
+     "turnover_per_rebal": 0.6577,
+     "all_pass": true
+    },
+    "H31:H25_h1.1_sw": {
+     "cagr": 56.7,
+     "sharpe": 1.6491,
+     "maxdd": -24.99,
+     "p5": 0.0587,
+     "turnover_per_rebal": 0.639,
+     "all_pass": true
+    },
+    "H32:c0.26": {
+     "cagr": 52.81,
+     "sharpe": 1.5928,
+     "maxdd": -25.09,
+     "p5": 0.0143,
+     "turnover_per_rebal": 0.6193,
+     "all_pass": false
+    },
+    "H32:c0.3": {
+     "cagr": 56.51,
+     "sharpe": 1.5922,
+     "maxdd": -25.3,
+     "p5": 0.0321,
+     "turnover_per_rebal": 0.6491,
+     "all_pass": true
+    },
+    "H32:lo0.4": {
+     "cagr": 54.92,
+     "sharpe": 1.5964,
+     "maxdd": -25.25,
+     "p5": 0.0259,
+     "turnover_per_rebal": 0.6353,
+     "all_pass": true
+    },
+    "H32:lo0.6": {
+     "cagr": 55.22,
+     "sharpe": 1.5967,
+     "maxdd": -25.25,
+     "p5": 0.0296,
+     "turnover_per_rebal": 0.6344,
+     "all_pass": true
+    }
+   },
+   "b5": {
+    "candidates": {
+     "H29:h1.1": {
+      "B1b_financing": {
+       "base_cagr": 52.5,
+       "cand_cagr": 55.98,
+       "base_sharpe": 1.4599,
+       "cand_sharpe": 1.5535,
+       "pass": true
+      },
+      "B5a_turnover": {
+       "base": 0.652,
+       "cand": 0.661,
+       "pass": false
+      },
+      "B5b_cost2x": {
+       "cost_bps": 5.0,
+       "base_cagr": 52.55,
+       "cand_cagr": 55.94,
+       "base_sharpe": 1.461,
+       "cand_sharpe": 1.5531,
+       "pass": true
+      },
+      "B5c_stress": {
+       "covid_2020": {
+        "start": "2020-02-19",
+        "end": "2020-03-23",
+        "base_pct": -3.8,
+        "cand_pct": -3.83,
+        "pass": false
+       },
+       "bear_2022": {
+        "start": "2022-01-03",
+        "end": "2022-10-12",
+        "base_pct": 0.88,
+        "cand_pct": 4.95,
+        "pass": true
+       },
+       "momentum_crash": {
+        "start": "2023-12-01",
+        "end": "2024-03-31",
+        "base_pct": 6.74,
+        "cand_pct": 7.99,
+        "pass": true
+       }
+      },
+      "B5_pass": false
+     },
+     "H30:h1.1": {
+      "B1b_financing": {
+       "base_cagr": 52.5,
+       "cand_cagr": 54.14,
+       "base_sharpe": 1.4599,
+       "cand_sharpe": 1.5784,
+       "pass": true
+      },
+      "B5a_turnover": {
+       "base": 0.652,
+       "cand": 0.6346,
+       "pass": true
+      },
+      "B5b_cost2x": {
+       "cost_bps": 5.0,
+       "base_cagr": 52.55,
+       "cand_cagr": 53.88,
+       "base_sharpe": 1.461,
+       "cand_sharpe": 1.5732,
+       "pass": true
+      },
+      "B5c_stress": {
+       "covid_2020": {
+        "start": "2020-02-19",
+        "end": "2020-03-23",
+        "base_pct": -3.8,
+        "cand_pct": -3.54,
+        "pass": true
+       },
+       "bear_2022": {
+        "start": "2022-01-03",
+        "end": "2022-10-12",
+        "base_pct": 0.88,
+        "cand_pct": 6.14,
+        "pass": true
+       },
+       "momentum_crash": {
+        "start": "2023-12-01",
+        "end": "2024-03-31",
+        "base_pct": 6.74,
+        "cand_pct": 7.64,
+        "pass": true
+       }
+      },
+      "B5_pass": true
+     },
+     "H31:H26_h1.1_sw": {
+      "B1b_financing": {
+       "base_cagr": 52.5,
+       "cand_cagr": 59.14,
+       "base_sharpe": 1.4599,
+       "cand_sharpe": 1.6426,
+       "pass": true
+      },
+      "B5a_turnover": {
+       "base": 0.652,
+       "cand": 0.6577,
+       "pass": false
+      },
+      "B5b_cost2x": {
+       "cost_bps": 5.0,
+       "base_cagr": 52.55,
+       "cand_cagr": 55.92,
+       "base_sharpe": 1.461,
+       "cand_sharpe": 1.5777,
+       "pass": true
+      },
+      "B5c_stress": {
+       "covid_2020": {
+        "start": "2020-02-19",
+        "end": "2020-03-23",
+        "base_pct": -3.8,
+        "cand_pct": -4.05,
+        "pass": false
+       },
+       "bear_2022": {
+        "start": "2022-01-03",
+        "end": "2022-10-12",
+        "base_pct": 0.88,
+        "cand_pct": 5.02,
+        "pass": true
+       },
+       "momentum_crash": {
+        "start": "2023-12-01",
+        "end": "2024-03-31",
+        "base_pct": 6.74,
+        "cand_pct": 8.3,
+        "pass": true
+       }
+      },
+      "B5_pass": false
+     },
+     "H31:H25_h1.1_sw": {
+      "B1b_financing": {
+       "base_cagr": 52.5,
+       "cand_cagr": 57.66,
+       "base_sharpe": 1.4599,
+       "cand_sharpe": 1.6693,
+       "pass": true
+      },
+      "B5a_turnover": {
+       "base": 0.652,
+       "cand": 0.639,
+       "pass": true
+      },
+      "B5b_cost2x": {
+       "cost_bps": 5.0,
+       "base_cagr": 52.55,
+       "cand_cagr": 54.56,
+       "base_sharpe": 1.461,
+       "cand_sharpe": 1.6036,
+       "pass": true
+      },
+      "B5c_stress": {
+       "covid_2020": {
+        "start": "2020-02-19",
+        "end": "2020-03-23",
+        "base_pct": -3.8,
+        "cand_pct": -4.04,
+        "pass": false
+       },
+       "bear_2022": {
+        "start": "2022-01-03",
+        "end": "2022-10-12",
+        "base_pct": 0.88,
+        "cand_pct": 6.16,
+        "pass": true
+       },
+       "momentum_crash": {
+        "start": "2023-12-01",
+        "end": "2024-03-31",
+        "base_pct": 6.74,
+        "cand_pct": 8.1,
+        "pass": true
+       }
+      },
+      "B5_pass": false
+     },
+     "H32:c0.3": {
+      "B1b_financing": {
+       "base_cagr": 52.5,
+       "cand_cagr": 55.41,
+       "base_sharpe": 1.4599,
+       "cand_sharpe": 1.5697,
+       "pass": true
+      },
+      "B5a_turnover": {
+       "base": 0.652,
+       "cand": 0.6491,
+       "pass": true
+      },
+      "B5b_cost2x": {
+       "cost_bps": 5.0,
+       "base_cagr": 52.55,
+       "cand_cagr": 55.23,
+       "base_sharpe": 1.461,
+       "cand_sharpe": 1.5666,
+       "pass": true
+      },
+      "B5c_stress": {
+       "covid_2020": {
+        "start": "2020-02-19",
+        "end": "2020-03-23",
+        "base_pct": -3.8,
+        "cand_pct": -3.61,
+        "pass": true
+       },
+       "bear_2022": {
+        "start": "2022-01-03",
+        "end": "2022-10-12",
+        "base_pct": 0.88,
+        "cand_pct": 5.84,
+        "pass": true
+       },
+       "momentum_crash": {
+        "start": "2023-12-01",
+        "end": "2024-03-31",
+        "base_pct": 6.74,
+        "cand_pct": 8.07,
+        "pass": true
+       }
+      },
+      "B5_pass": true
+     },
+     "H32:lo0.4": {
+      "B1b_financing": {
+       "base_cagr": 52.5,
+       "cand_cagr": 53.96,
+       "base_sharpe": 1.4599,
+       "cand_sharpe": 1.5759,
+       "pass": true
+      },
+      "B5a_turnover": {
+       "base": 0.652,
+       "cand": 0.6353,
+       "pass": true
+      },
+      "B5b_cost2x": {
+       "cost_bps": 5.0,
+       "base_cagr": 52.55,
+       "cand_cagr": 53.69,
+       "base_sharpe": 1.461,
+       "cand_sharpe": 1.5706,
+       "pass": true
+      },
+      "B5c_stress": {
+       "covid_2020": {
+        "start": "2020-02-19",
+        "end": "2020-03-23",
+        "base_pct": -3.8,
+        "cand_pct": -3.64,
+        "pass": true
+       },
+       "bear_2022": {
+        "start": "2022-01-03",
+        "end": "2022-10-12",
+        "base_pct": 0.88,
+        "cand_pct": 6.22,
+        "pass": true
+       },
+       "momentum_crash": {
+        "start": "2023-12-01",
+        "end": "2024-03-31",
+        "base_pct": 6.74,
+        "cand_pct": 7.64,
+        "pass": true
+       }
+      },
+      "B5_pass": true
+     },
+     "H32:lo0.6": {
+      "B1b_financing": {
+       "base_cagr": 52.5,
+       "cand_cagr": 54.23,
+       "base_sharpe": 1.4599,
+       "cand_sharpe": 1.5759,
+       "pass": true
+      },
+      "B5a_turnover": {
+       "base": 0.652,
+       "cand": 0.6344,
+       "pass": true
+      },
+      "B5b_cost2x": {
+       "cost_bps": 5.0,
+       "base_cagr": 52.55,
+       "cand_cagr": 53.98,
+       "base_sharpe": 1.461,
+       "cand_sharpe": 1.5711,
+       "pass": true
+      },
+      "B5c_stress": {
+       "covid_2020": {
+        "start": "2020-02-19",
+        "end": "2020-03-23",
+        "base_pct": -3.8,
+        "cand_pct": -3.54,
+        "pass": true
+       },
+       "bear_2022": {
+        "start": "2022-01-03",
+        "end": "2022-10-12",
+        "base_pct": 0.88,
+        "cand_pct": 5.1,
+        "pass": true
+       },
+       "momentum_crash": {
+        "start": "2023-12-01",
+        "end": "2024-03-31",
+        "base_pct": 6.74,
+        "cand_pct": 7.64,
+        "pass": true
+       }
+      },
+      "B5_pass": true
+     }
+    },
+    "evidence": "results/v9_iter11_b5.json"
+   },
+   "holdout": {
+    "start": "2024-01-02",
+    "end": "2025-12-30",
+    "n": 501,
+    "base": {
+     "cagr": 130.61,
+     "sharpe": 2.1306,
+     "maxdd": -20.72,
+     "vol": 43.62
+    },
+    "runs": {
+     "H29:h1.1": {
+      "cagr": 129.23,
+      "sharpe": 2.1289,
+      "maxdd": -20.3,
+      "vol": 43.32
+     },
+     "H30:h1.1": {
+      "cagr": 120.0,
+      "sharpe": 2.1354,
+      "maxdd": -18.66,
+      "vol": 40.77
+     },
+     "H31:H26_h1.1_sw": {
+      "cagr": 126.6,
+      "sharpe": 2.1165,
+      "maxdd": -20.85,
+      "vol": 42.95
+     },
+     "H31:H25_h1.1_sw": {
+      "cagr": 118.19,
+      "sharpe": 2.1256,
+      "maxdd": -19.56,
+      "vol": 40.52
+     },
+     "H32:c0.3": {
+      "cagr": 126.09,
+      "sharpe": 2.1455,
+      "maxdd": -19.11,
+      "vol": 42.1
+     },
+     "H32:lo0.4": {
+      "cagr": 120.02,
+      "sharpe": 2.1359,
+      "maxdd": -18.66,
+      "vol": 40.76
+     },
+     "H32:lo0.6": {
+      "cagr": 120.48,
+      "sharpe": 2.136,
+      "maxdd": -18.83,
+      "vol": 40.88
+     }
+    }
+   },
+   "note": "H30 h1.1 is the first trial in the loop to clear B1-B5 and the bootstrap gate (55.11 / 1.5990 / -25.25, p5 +0.0286) and fails the parameter-neighbourhood flatness test (hi 1.15 -26.17 and hi 1.20 -26.85 both fail B2; only 1 of 3 hi points passes); H29 h1.1 57.25 / 1.5787 / -25.68 fails B5a turnover 0.661 and B5c COVID -3.83%; H31 H26_h1.1_sw 58.08 / 1.6214 / -25.37 fails B5a 0.6577 and B5c COVID -4.05%, H25_h1.1_sw 56.70 / 1.6491 / -24.99 fails B5c COVID -4.04%; H32 c0.3 56.51, lo0.4 54.92, lo0.6 55.22 clear B1-B5 and inherit the flatness failure, c0.26 52.81 fails B1; holdout (2024-01-02..2025-12-30, 501 sessions) base 130.61 / 2.1306 / -20.72, family 118.19-129.23 CAGR with shallower maxDD"
+  },
+  {
+   "iteration": 12,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H33 E2 risk - drawdown-gated up-scale: the correlation up-scale is switched off while the base book is in a drawdown deeper than thr: m_eff = 1 + (m - 1) * expo(j) * gate(j), gate = 1{dd_base(j) >= -thr}, m = clip(0.28/rho, 0.5, hi), regime = G * 3.5 * m_eff, lev = 3.5 * hi, vol_look = 20, thr 0.15 / 0.16 / 0.18 / 0.20 x hi 1.10 / 1.15 / 1.20",
+    "H34 E2 risk - c_ref / lo neighbourhood at the H33 centre: c_ref 0.26 / 0.30 and lo 0.4 / 0.6 at thr 0.18, hi 1.10"
+   ],
+   "candidate_set": {
+    "H33": [
+     "t0.15_h1.1",
+     "t0.15_h1.15",
+     "t0.15_h1.2",
+     "t0.16_h1.1",
+     "t0.16_h1.15",
+     "t0.16_h1.2",
+     "t0.18_h1.1",
+     "t0.18_h1.15",
+     "t0.18_h1.2",
+     "t0.20_h1.1",
+     "t0.20_h1.15",
+     "t0.20_h1.2"
+    ],
+    "H34": [
+     "c0.26",
+     "c0.3",
+     "lo0.4",
+     "lo0.6"
+    ]
+   },
+   "trials_planned": 16,
+   "semantics": {
+    "H33": "dd_base(j) = drawdown of the frozen four-cap headline book's equity at the close of decision date j (equity / running max - 1, known at the decision date, no lookahead); gate = 1 when dd_base(j) >= -thr else 0; m_eff = 1 + (m - 1) * expo(j) * gate(j) (expo scaling of iteration 11, then the drawdown gate); the de-gross side (m < 1) is unchanged; regime = G * 3.5 * m_eff, lev = 3.5 * hi, vol_look = 20",
+    "H34": "H33 at thr 0.18, hi 1.10 with c_ref 0.26 / 0.30 and lo 0.4 / 0.6"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
    "decision": "PENDING",
    "status": "pre-registered, not yet run",
-   "evidence": "results/v9_iter10.json"
+   "evidence": "results/v9_iter12.json"
   }
  ],
  "next_hypotheses": [
-  "H26 correlation-conditioned gross, vol target kept + up-scale: hi 1.10 / 1.15 / 1.20",
-  "H27 correlation-conditioned gross, de-gross-only, larger c_ref: 0.36 / 0.38 / 0.40",
-  "H28 c_ref neighbourhood at the H26 mid point: 0.26 / 0.30 at hi 1.15"
+  "H33 drawdown-gated up-scale: thr 0.15 / 0.16 / 0.18 / 0.20 x hi 1.10 / 1.15 / 1.20",
+  "H34 c_ref / lo neighbourhood at the H33 centre: c_ref 0.26 / 0.30, lo 0.4 / 0.6"
  ],
- "decision_iteration": 9,
- "iteration_status": "iteration 9 NO-GO recorded 2026-12-26 (6 trials; H25 h1.1 is the first trial to clear B1-B4 and the bootstrap gate, 55.81 / 1.6299 / -24.99, p5 +0.0392, and fails B5c COVID -4.04% vs -3.80% and the flatness test; H24 c_ref 0.30/0.32/0.34 clear B2/B3/B4 and the bootstrap gate but stay 0.59-1.70pp below B1); iteration 10 pre-registered 2026-12-26 (H26 vol target kept + up-scale hi 1.10/1.15/1.20, H27 de-gross-only c_ref 0.36/0.38/0.40, H28 c_ref 0.26/0.30 at hi 1.15)",
+ "decision_iteration": 11,
+ "iteration_status": "iteration 10 NO-GO recorded 2026-12-26 (H26 h1.1 clears B1-B4 + bootstrap, 57.22 / 1.6036 / -25.37, p5 +0.0232, fails B5a turnover 0.6577 and B5c COVID -4.05%); iteration 11 NO-GO recorded 2026-12-26 (H30 h1.1 is the first trial to clear B1-B5 + bootstrap, 55.11 / 1.5990 / -25.25, p5 +0.0286, and fails the flatness test; H32 c0.3 / lo0.4 / lo0.6 clear B1-B5 and inherit the flatness failure); iteration 12 pre-registered 2026-12-26 (H33 drawdown-gated up-scale thr 0.15/0.16/0.18/0.20 x hi 1.10/1.15/1.20, H34 c_ref/lo neighbourhood)",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
-  "n_trials": 149,
-  "dsr": 0.9991,
+  "n_trials": 169,
+  "dsr": 0.999,
   "file": "results/v9_dsr.json"
  }
 }
