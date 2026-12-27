@@ -1,8 +1,8 @@
 """V9 iteration 11 — B5 cost/capacity/stress, the B1 financing clause, holdout read.
 
-Evaluates B5 and the bill+1.5% financing half of B1 for the trial that clears
-B1-B4 + the bootstrap gate (H30 h1.10: cap-respecting up-scale, vol-target-free,
-c_ref 0.28, lo 0.5, hi 1.10) and reads the holdout slice once for the family.
+Evaluates B5 and the bill+1.5% financing half of B1 for every trial that clears
+B1-B4 + the bootstrap gate in results/v9_iter11.json (7 of 12), and reads the
+holdout slice once per family at the end of the iteration.
 
   B1b  CAGR at bill+1.5% financing (rf = bill path, fin_spread 0.015) > 52.50%
   B5a  turnover per rebalance <= V8 (0.652)  [from results/v9_iter11.json]
@@ -36,6 +36,26 @@ OUT = os.path.join(HB.RESULTS, "v9_iter11_b5.json")
 HOLD_START = "2024-01-02"
 B5_WINDOWS = ("covid_2020", "bear_2022", "momentum_crash")
 
+#: Every iteration-11 trial whose bar_check passed B1-B4 + the bootstrap gate.
+#: ``kind`` selects the m series: "expo" = cap-respecting up-scale (H29/H30/H32),
+#: "plain" = the un-scaled correlation overlay (H31).
+CANDIDATES = {
+    "H29:h1.1": dict(kind="expo", c_ref=0.28, lo=0.5, hi=1.10, vol_look=60,
+                     scale=1.0, sweep=False),
+    "H30:h1.1": dict(kind="expo", c_ref=0.28, lo=0.5, hi=1.10, vol_look=20,
+                     scale=3.5, sweep=False),
+    "H31:H26_h1.1_sw": dict(kind="plain", c_ref=0.28, lo=0.5, hi=1.10,
+                            vol_look=60, scale=1.0, sweep=True),
+    "H31:H25_h1.1_sw": dict(kind="plain", c_ref=0.28, lo=0.5, hi=1.10,
+                            vol_look=20, scale=3.5, sweep=True),
+    "H32:c0.3": dict(kind="expo", c_ref=0.30, lo=0.5, hi=1.10, vol_look=20,
+                     scale=3.5, sweep=False),
+    "H32:lo0.4": dict(kind="expo", c_ref=0.28, lo=0.4, hi=1.10, vol_look=20,
+                      scale=3.5, sweep=False),
+    "H32:lo0.6": dict(kind="expo", c_ref=0.28, lo=0.6, hi=1.10, vol_look=20,
+                      scale=3.5, sweep=False),
+}
+
 
 def win_ret(r, a, b):
     x = r.loc[a:b]
@@ -64,99 +84,119 @@ def main():
         m.loc[rho.index] = 1.0 + (mv - 1.0) * exv.to_numpy()
         return m
 
-    def h30(hi=1.10, c_ref=0.28, lo=0.5, sweep=False, rf=None, fin_spread=HB.FIN):
-        kw = dict(regime=G * 3.5 * m_expo(c_ref, hi, lo), lev=3.5 * hi,
-                  vol_look=20, fin_spread=fin_spread)
-        if sweep:
+    def build(spec, rf=None, fin_spread=HB.FIN):
+        if spec["kind"] == "expo":
+            m = m_expo(spec["c_ref"], spec["hi"], spec["lo"])
+        else:
+            m = m_series(rho, G.index, spec["c_ref"], spec["lo"], spec["hi"])
+        kw = dict(regime=G * spec["scale"] * m, lev=3.5 * spec["hi"],
+                  vol_look=spec["vol_look"], fin_spread=fin_spread)
+        if spec["sweep"]:
             kw.update(rf=rf, rf_positive_only=True)
+        elif rf is not None:
+            kw.update(rf=rf)
         r, _, info = HB.headline(**kw)
         return r.reindex(base.index), info
 
-    cand, info = h30()
-    out = {"iteration": 11,
-           "candidate": "H30 h1.10 (cap-respecting up-scale, vol-target-free, "
-                        "c_ref 0.28, lo 0.5, hi 1.10)",
-           "rebuild_max_abs_diff": d}
+    with open(os.path.join(HB.RESULTS, "v9_iter11.json")) as fh:
+        it11 = json.load(fh)
+    b_turn = round(float(info0["turnover_per_rebal"]), 4)
 
-    # ---- B1b: bill+1.5% financing ------------------------------------------ #
+    out = {"iteration": 11, "rebuild_max_abs_diff": d,
+           "base_turnover_per_rebal": b_turn, "candidates": {}}
+
+    # ---- B1b: bill+1.5% financing (base once) ------------------------------- #
     rf = HB.bill_rates(C.index)
     b_fin, _, _ = HB.headline(rf=rf, fin_spread=0.015)
-    c_fin, _ = h30(rf=rf, fin_spread=0.015)
     b_fin = b_fin.reindex(base.index)
-    out["B1b_financing"] = {
-        "base_cagr": HB.summary(b_fin)["cagr"],
-        "cand_cagr": HB.summary(c_fin)["cagr"],
-        "base_sharpe": HB.summary(b_fin)["sharpe"],
-        "cand_sharpe": HB.summary(c_fin)["sharpe"],
-        "pass": bool(HB.summary(c_fin)["cagr"] > HB.summary(b_fin)["cagr"]),
-    }
-    print("B1b bill+1.5% financing: base", out["B1b_financing"]["base_cagr"],
-          "cand", out["B1b_financing"]["cand_cagr"], flush=True)
+    b_fin_s = HB.summary(b_fin)
+    print("B1b base bill+1.5% financing:", b_fin_s["cagr"], flush=True)
 
-    # ---- B5b: 2x cost_bps --------------------------------------------------- #
+    # ---- B5b: 2x cost_bps (base once) --------------------------------------- #
     old_cost = V8.COST_BPS
     try:
         V8.COST_BPS = 2.0 * old_cost
         b2, _, _ = HB.headline()
-        c2, _ = h30()
     finally:
         V8.COST_BPS = old_cost
     b2 = b2.reindex(base.index)
-    out["B5b_cost2x"] = {
-        "cost_bps": 2.0 * old_cost,
-        "base_cagr": HB.summary(b2)["cagr"],
-        "cand_cagr": HB.summary(c2)["cagr"],
-        "base_sharpe": HB.summary(b2)["sharpe"],
-        "cand_sharpe": HB.summary(c2)["sharpe"],
-        "pass": bool(HB.summary(c2)["cagr"] >= HB.summary(b2)["cagr"]),
-    }
-    print("B5b 2x cost: base", out["B5b_cost2x"]["base_cagr"],
-          "cand", out["B5b_cost2x"]["cand_cagr"], flush=True)
+    b2_s = HB.summary(b2)
+    print("B5b base 2x cost:", b2_s["cagr"], flush=True)
 
-    # ---- B5c: stress windows ------------------------------------------------ #
-    sw = {}
-    for name, a, b in WINDOWS:
-        if name not in B5_WINDOWS:
-            continue
-        br, cr = win_ret(base, a, b), win_ret(cand, a, b)
-        sw[name] = {"start": a, "end": b, "base_pct": br, "cand_pct": cr,
-                    "pass": bool(cr >= br)}
-        print(f"B5c {name:16s} base {br:7.2f}%  cand {cr:7.2f}%  pass {cr >= br}",
-              flush=True)
-    out["B5c_stress"] = sw
+    for name, spec in CANDIDATES.items():
+        cand, _ = build(spec)
+        res = {"spec": spec}
 
-    # ---- B5a: turnover (from the iteration-11 evidence) --------------------- #
-    with open(os.path.join(HB.RESULTS, "v9_iter11.json")) as fh:
-        it11 = json.load(fh)
-    c_turn = it11["runs"]["H30:h1.1"]["turnover_per_rebal"]
-    b_turn = round(float(info0["turnover_per_rebal"]), 4)
-    out["B5a_turnover"] = {"base": b_turn, "cand": c_turn,
-                           "pass": bool(c_turn <= b_turn)}
+        # B1b
+        c_fin, _ = build(spec, rf=rf, fin_spread=0.015)
+        c_fin_s = HB.summary(c_fin)
+        res["B1b_financing"] = {
+            "base_cagr": b_fin_s["cagr"],
+            "cand_cagr": c_fin_s["cagr"],
+            "base_sharpe": b_fin_s["sharpe"],
+            "cand_sharpe": c_fin_s["sharpe"],
+            "pass": bool(c_fin_s["cagr"] > b_fin_s["cagr"]),
+        }
 
-    # ---- the sweep variant (combination rule) ------------------------------- #
-    c_sw, _ = h30(sweep=True, rf=rf)
-    out["sweep_variant"] = {
-        "cagr": HB.summary(c_sw)["cagr"], "sharpe": HB.summary(c_sw)["sharpe"],
-        "maxdd": HB.summary(c_sw)["maxdd"],
-        "covid_pct": win_ret(c_sw, *[w[1:] for w in WINDOWS if w[0] == "covid_2020"][0]),
-    }
+        # B5a
+        c_turn = it11["runs"][name]["turnover_per_rebal"]
+        res["B5a_turnover"] = {"base": b_turn, "cand": c_turn,
+                               "pass": bool(c_turn <= b_turn)}
+
+        # B5b
+        try:
+            V8.COST_BPS = 2.0 * old_cost
+            c2, _ = build(spec)
+        finally:
+            V8.COST_BPS = old_cost
+        c2_s = HB.summary(c2)
+        res["B5b_cost2x"] = {
+            "cost_bps": 2.0 * old_cost,
+            "base_cagr": b2_s["cagr"],
+            "cand_cagr": c2_s["cagr"],
+            "base_sharpe": b2_s["sharpe"],
+            "cand_sharpe": c2_s["sharpe"],
+            "pass": bool(c2_s["cagr"] >= b2_s["cagr"]),
+        }
+
+        # B5c
+        sw = {}
+        for wname, a, b in WINDOWS:
+            if wname not in B5_WINDOWS:
+                continue
+            br, cr = win_ret(base, a, b), win_ret(cand, a, b)
+            sw[wname] = {"start": a, "end": b, "base_pct": br, "cand_pct": cr,
+                         "pass": bool(cr >= br)}
+        res["B5c_stress"] = sw
+
+        res["B5_pass"] = bool(
+            res["B1b_financing"]["pass"]
+            and res["B5a_turnover"]["pass"]
+            and res["B5b_cost2x"]["pass"]
+            and all(v["pass"] for v in sw.values())
+        )
+        out["candidates"][name] = res
+        print(
+            f"{name:18s} B1b {res['B1b_financing']['cand_cagr']:6.2f} "
+            f"({res['B1b_financing']['pass']})  "
+            f"B5a {c_turn:.4f} ({res['B5a_turnover']['pass']})  "
+            f"B5b {res['B5b_cost2x']['cand_cagr']:6.2f} "
+            f"({res['B5b_cost2x']['pass']})  "
+            f"B5c " + " ".join(
+                f"{k} {v['cand_pct']:.2f}/{v['base_pct']:.2f}"
+                f"({v['pass']})" for k, v in sw.items()
+            ) + f"  B5 {res['B5_pass']}",
+            flush=True,
+        )
 
     # ---- holdout read (once per family, at the end of the iteration) -------- #
     hm = base.index >= HOLD_START
     hold = {"start": HOLD_START, "end": str(base.index[-1].date()),
             "n": int(hm.sum()), "base": HB.summary(base[hm]),
             "runs": {}}
-    for hi in (1.10, 1.15, 1.20):
-        r, _ = h30(hi=hi)
-        hold["runs"][f"H30:h{hi}"] = HB.summary(r[hm])
-    for c_ref in (0.26, 0.30):
-        r, _ = h30(c_ref=c_ref)
-        hold["runs"][f"H32:c{c_ref}"] = HB.summary(r[hm])
-    for lo in (0.4, 0.6):
-        r, _ = h30(lo=lo)
-        hold["runs"][f"H32:lo{lo}"] = HB.summary(r[hm])
-    r, _ = h30(sweep=True, rf=rf)
-    hold["runs"]["H30:h1.1_sweep"] = HB.summary(r[hm])
+    for name, spec in CANDIDATES.items():
+        r, _ = build(spec)
+        hold["runs"][name] = HB.summary(r[hm])
     out["holdout"] = hold
     print("holdout base", hold["base"], flush=True)
     for k, v in hold["runs"].items():
