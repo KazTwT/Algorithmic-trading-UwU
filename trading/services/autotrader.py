@@ -1457,9 +1457,13 @@ class AutoTraderService:
             )
             if not result.get("rebalance_skipped"):
                 self.settings.v9_last_rebalance_session = plan["as_of"]
-                self.settings.save(
-                    update_fields=["v9_last_rebalance_session", "updated_at"]
-                )
+                fields = ["v9_last_rebalance_session", "updated_at"]
+                # The pre-registered forward test starts at the first V9 paper
+                # cycle (docs/v9_forward_test.md): record it once, never move it.
+                if self.settings.v9_forward_start is None:
+                    self.settings.v9_forward_start = plan["as_of"]
+                    fields.append("v9_forward_start")
+                self.settings.save(update_fields=fields)
             return result
         finally:
             self.portfolio = v8_book

@@ -510,6 +510,15 @@ class SystemSettings(models.Model):
             "session is a logged no-op."
         ),
     )
+    v9_forward_start = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Decision session of the first V9 paper cycle: the start of the "
+            "pre-registered V9 forward test (docs/v9_forward_test.md).  "
+            "Recorded once, by the autotrader, and never moved."
+        ),
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -582,6 +591,7 @@ class AutomationLog(models.Model):
         ("BROKER_SYNC", "Broker Balance & Positions Sync"),
         ("AUTH_SECURITY", "Authentication Security Event"),
         ("STRATEGY_V5", "Strategy V5 Execution"),
+        ("STRATEGY_SWITCH", "Strategy Switch"),
         ("ADVANCED_ORDER", "Advanced Order Placed/Triggered"),
     ]
 

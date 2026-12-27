@@ -426,6 +426,7 @@ class V9CycleIsolationTests(V9Fixture):
         self.settings.auto_trading_enabled = True
         self.settings.v8_last_rebalance_session = None
         self.settings.v9_last_rebalance_session = None
+        self.settings.v9_forward_start = None
         self.settings.target_portfolio = self.portfolio
         self.v9_book = Portfolio.objects.create(
             name="V9 Paper",
@@ -582,6 +583,41 @@ class V9CycleIsolationTests(V9Fixture):
         self.settings.refresh_from_db()
         self.assertEqual(self.settings.v9_last_rebalance_session, self.days[-2])
         self.assertIsNone(self.settings.v8_last_rebalance_session)
+
+    def test_grid_cycle_starts_the_forward_test_window(self):
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", return_value={"success": True}
+        ):
+            self._run(self.days[-2])
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.v9_forward_start, self.days[-2])
+
+    def test_the_forward_test_start_is_never_moved(self):
+        self.settings.v9_forward_start = self.days[-4]
+        self.settings.save()
+        self.service.settings = SystemSettings.get_settings()
+        with mock.patch.object(
+            AutoTraderService, "_execute_plan", return_value={"success": True}
+        ):
+            self._run(self.days[-2])
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.v9_forward_start, self.days[-4])
+
+    def test_off_grid_cycle_does_not_start_the_forward_test(self):
+        with mock.patch.object(AutoTraderService, "_execute_plan"):
+            self._run(self.days[-1])
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.v9_forward_start)
+
+    def test_a_skipped_rebalance_does_not_start_the_forward_test(self):
+        with mock.patch.object(
+            AutoTraderService,
+            "_execute_plan",
+            return_value={"success": True, "rebalance_skipped": True},
+        ):
+            self._run(self.days[-2])
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.v9_forward_start)
 
     def test_the_same_grid_session_is_not_traded_twice(self):
         with mock.patch.object(
