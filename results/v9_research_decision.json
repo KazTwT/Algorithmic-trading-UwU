@@ -2,7 +2,7 @@
  "generated_utc": "2026-12-26",
  "status": "ACTIVE",
  "decision": "NO-GO",
- "iteration": 7,
+ "iteration": 8,
  "bar": {
   "B1_cagr": "> 53.80% and > 52.50% at bill+1.5% financing",
   "B2_maxdd": ">= -25.85%",
@@ -1196,17 +1196,85 @@
     "H21": "HB.headline(regime=G**p) for p in {0.5, 2.0}; the vol target, caps, ceiling and grid are unchanged"
    },
    "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
+   "decision": "NO-GO",
+   "status": "ran 2026-12-26, NO-GO recorded",
+   "evidence": "results/v9_iter7.json",
+   "trials_run": 5,
+   "results": {
+    "H20:k3.3": {
+     "cagr": 51.62,
+     "sharpe": 1.4821,
+     "maxdd": -24.42,
+     "p5": -0.0329
+    },
+    "H20:k3.5": {
+     "cagr": 54.9,
+     "sharpe": 1.4807,
+     "maxdd": -25.85,
+     "p5": -0.034
+    },
+    "H20:k3.7": {
+     "cagr": 58.21,
+     "sharpe": 1.4794,
+     "maxdd": -27.27,
+     "p5": -0.0348
+    },
+    "H21:p0.5": {
+     "cagr": 53.96,
+     "sharpe": 1.4189,
+     "maxdd": -26.98,
+     "p5": -0.1536
+    },
+    "H21:p2.0": {
+     "cagr": 51.97,
+     "sharpe": 1.5197,
+     "maxdd": -24.56,
+     "p5": -0.0376
+    }
+   },
+   "closed_axes": [
+    "constant leverage (H20)",
+    "gate power (H21)"
+   ],
+   "note": "every trial fails the bootstrap gate; constant leverage is a leverage dial (CAGR and maxDD move monotonically with k, Sharpe falls 1.4821 -> 1.4794); the linear gate ramp is the right shape (p2.0 is the highest-Sharpe book in the loop at 1.5197 but 51.97% CAGR); the book is a leverage dial on a fixed signal"
+  },
+  {
+   "iteration": 8,
+   "preregistered": "2026-12-26",
+   "hypotheses": [
+    "H22 E2 risk - correlation-conditioned gross: scaling gross by the book's own correlation state, m = clip(c_ref/rho, lo, hi), beats a constant gross",
+    "H23 E2 risk - correlation-conditioned gross, vol target kept: the same signal as a de-gross-only overlay on the unchanged vol-targeted book"
+   ],
+   "candidate_set": {
+    "H22": [
+     "c0.25",
+     "c0.28",
+     "c0.32",
+     "hi1.25",
+     "hi2.0"
+    ],
+    "H23": [
+     "c0.28"
+    ]
+   },
+   "trials_planned": 6,
+   "semantics": {
+    "H22": "rho_j = mean pairwise correlation of the picks' 60-day returns (ret.iloc[j-60:j], the vol target's own window) at the decision date j; m_j = clip(c_ref/rho_j, lo, hi); regime = G * 3.5 * m, lev = 3.5 * hi, vol_look = 20 (vol target skipped via the len(look) > 20 guard); c_ref = 0.28 makes mean(m) = 1 at (lo, hi) = (0.5, 1.5) on the dev window; the picks path is unchanged and the script asserts it",
+    "H23": "regime = G * m with m = clip(0.28/rho, 0.5, 1.0), lev = 3.5, vol_look = 60: the unchanged vol-targeted book with a de-gross-only overlay"
+   },
+   "decision_rule": "B1-B5 + paired stationary block bootstrap dSharpe p5 > 0 (2000 draws, block 20, seed 20260101) + parameter-neighbourhood flatness; holdout read once per family at the end of the iteration",
    "decision": "PENDING",
    "status": "pre-registered, not yet run",
-   "evidence": "results/v9_iter7.json"
+   "evidence": "results/v9_iter8.json",
+   "protocol_note": "the exploratory probe (tmp/probe_iter8c.py) was first run on the full sample (451 rebalances); every number quoted and the choice of c_ref, lo, hi come from the dev-window slice only (tmp/probe_iter8f.py, tmp/probe_iter8g.py); the full-sample pass showed the signal is unfavourable in 2024 (top quintile +13.31% vs bottom +1.06% per 5 sessions), so the peek does not favour the candidate"
   }
  ],
  "next_hypotheses": [
-  "H20 constant leverage (vol-target-free) k 3.3 / 3.5 / 3.7",
-  "H21 gate power p 0.5 / 2.0"
+  "H22 correlation-conditioned gross c_ref 0.25 / 0.28 / 0.32, hi 1.25 / 2.0",
+  "H23 correlation-conditioned gross, vol target kept (de-gross only)"
  ],
- "decision_iteration": 6,
- "iteration_status": "iteration 6 NO-GO recorded 2026-12-26 (8 trials, every trial fails the bootstrap gate; vol20 erratum re-run as vol21); iteration 7 pre-registered 2026-12-26 (leverage family: constant leverage k 3.3/3.5/3.7, gate power p 0.5/2.0)",
+ "decision_iteration": 7,
+ "iteration_status": "iteration 7 NO-GO recorded 2026-12-26 (5 trials, every trial fails the bootstrap gate); iteration 8 pre-registered 2026-12-26 (correlation-conditioned gross: H22 c_ref 0.25/0.28/0.32 + hi 1.25/2.0, H23 de-gross-only)",
  "errata_file": "results/v9_iter1_errata.json",
  "dsr": {
   "n_trials": 132,

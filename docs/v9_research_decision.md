@@ -569,3 +569,76 @@ ceiling and grid are unchanged.
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
 parameter-neighbourhood flatness test. The holdout is read once per family at the end of
 the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 7 — decision: NO-GO (5 trials, 46.4 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter7.json`, ledger 69 trials. Every trial fails the bootstrap gate.
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H20 | k3.3 | 51.62 | 1.4821 | −24.42 | 88.1 | 234 | −11.25 | −0.0329 | ✗/✓/✗/✗ |
+| H20 | k3.5 | 54.90 | 1.4807 | −25.85 | 88.2 | 234 | −12.27 | −0.0340 | ✓/✓/✗/✗ |
+| H20 | k3.7 | 58.21 | 1.4794 | −27.27 | 88.2 | 234 | −13.33 | −0.0348 | ✓/✗/✗/✗ |
+| H21 | p0.5 | 53.96 | 1.4189 | −26.98 | 87.7 | 255 | −19.44 | −0.1536 | ✓/✗/✗/✗ |
+| H21 | p2.0 | 51.97 | 1.5197 | −24.56 | 88.8 | 359 | −7.22 | −0.0376 | ✗/✓/✗/✓ |
+
+**What the iteration found**
+
+- **H20 — constant leverage is a leverage dial, not an improvement.** k3.3 51.62 / 1.4821 /
+  −24.42, k3.5 54.90 / 1.4807 / −25.85, k3.7 58.21 / 1.4794 / −27.27: CAGR and maxDD move
+  monotonically with k, Sharpe falls (1.4821 → 1.4794) and p5 stays at −0.033 / −0.034 /
+  −0.035. The vol target's rare de-lever is worth ~0.005 Sharpe and ~1.1pp CAGR (k3.5 vs
+  base). Constant leverage is closed.
+- **H21 — the linear gate ramp is the right shape.** p0.5 (more gross in the mid states)
+  53.96 / 1.4189 / −26.98; p2.0 (less) 51.97 / 1.5197 / −24.56 — the highest-Sharpe book in
+  the loop, clearing B2 and B4 but not B1 (51.97) or the bootstrap (p5 −0.0376). Gate power
+  is closed.
+- **The structural fact iteration 7 leaves behind:** the book is a leverage dial on a fixed
+  signal. Every setting of the dial trades CAGR for drawdown one-for-one and none moves
+  Sharpe beyond noise. The untested lever is not the level of gross but the state it is
+  applied in — the book's own diversification.
+
+**Decision: NO-GO (iteration 7) — no candidate clears the bar; not adopted.** Iteration 8
+tests the book-level correlation state.
+
+### Iteration 8 — pre-registered 2026-12-26
+
+Iteration 7 closed the leverage family. The one state variable the loop has never used is
+the book's own diversification. A dev-window probe (`tmp/probe_iter8f.py`, 352 rebalances,
+2017-01-03..2023-12-22) measures the average pairwise 60-day correlation ρ of the four
+picks at each rebalance: mean 0.303, median 0.284, quintile edges 0.191 / 0.256 / 0.334 /
+0.425. The book's forward 5-session return is worst in the top quintile (+1.70 / +0.50 /
++0.94 / +0.67 / −0.35 %), the rank IC is −0.154, and it survives controlling for the
+engine's own 60-day vol estimate (partial IC −0.150). The vol target cannot act on it:
+91.6% of rebalances have rv < 0.283, so the multiplier is clipped at the 3.5 ceiling and
+the book runs at gate × 3.5 × caps.
+
+| id | axis | hypothesis |
+|---|---|---|
+| H22 | E2 risk — correlation-conditioned gross | scaling gross by the book's own correlation state, m = clip(c_ref/ρ, lo, hi), beats a constant gross |
+| H23 | E2 risk — correlation-conditioned gross, vol target kept | the same signal as a de-gross-only overlay on the unchanged vol-targeted book |
+
+**H22 semantics.** ρ_j = mean pairwise correlation of the picks' 60-day returns
+(`ret.iloc[j−60:j]`, the vol target's own window) at the decision date j; m_j =
+clip(c_ref/ρ_j, lo, hi); `regime = G × 3.5 × m`, `lev = 3.5 × hi`, `vol_look = 20` (the vol
+target is skipped — the `len(look) > 20` guard — because its clip at the ceiling would
+otherwise mask the signal). c_ref = 0.28 is the dev-window value that makes mean(m) = 1 at
+(lo, hi) = (0.5, 1.5) (mean m 0.99); the grid brackets it. The picks path is unchanged by
+the multiplier (the selection reads names, not weights) and the script asserts it.
+
+**H23 semantics.** `regime = G × m` with m = clip(0.28/ρ, 0.5, 1.0), `lev = 3.5`,
+`vol_look = 60`: the unchanged vol-targeted book with a de-gross-only overlay.
+
+**Candidate set (6 trials, fixed):** H22 c_ref 0.25 / 0.28 / 0.32 at (lo, hi) = (0.5, 1.5)
+(3); H22 hi 1.25 / 2.0 at c_ref 0.28 (2); H23 c_ref 0.28 (1).
+
+**Protocol note.** The exploratory probe (`tmp/probe_iter8c.py`) was first run on the full
+sample (451 rebalances); every number quoted here and the choice of c_ref, lo and hi come
+from the dev-window slice only. The full-sample pass showed the signal is unfavourable in
+2024 (top quintile +13.31% vs bottom +1.06% per 5 sessions), so the peek does not favour
+the candidate.
+
+**Decision rule (unchanged).** A candidate is adopted only if it clears B1–B5, the paired
+stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
+parameter-neighbourhood flatness test. The holdout is read once per family at the end of
+the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
