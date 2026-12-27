@@ -1,6 +1,6 @@
 # V9 research decision — charter, ledger, iteration log
 
-**Status: ACTIVE — iterations 1–11 NO-GO (iteration 11: H30 h1.1 clears B1–B5 and the bootstrap gate, 55.11 / 1.5990 / −25.25, p5 +0.0286, and fails the parameter-neighbourhood flatness test — the hi dial fails B2 at 1.15 / 1.20; H29 h1.1 fails B5a turnover and B5c COVID; H31 fails B5; H32 c0.3 / lo0.4 / lo0.6 clear B1–B5 and inherit the flatness failure); iteration 12 pre-registered 2026-12-26 (drawdown-gated up-scale).**
+**Status: GO — iteration 12 (2026-12-26): H33 thr 0.18, hi 1.10 (drawdown-gated correlation up-scale) clears B1–B5, the bootstrap gate and the parameter-neighbourhood flatness test — 55.18 / 1.6055 / −23.51, p5 +0.0374; 11 of 16 trials clear the full bar, 12 of 12 grid points clear B1–B4 + bootstrap. Iterations 1–11 NO-GO. Next: build V9 isolated/gated (paper candidate only).**
 V8 stays the sole production strategy and the frozen default. V9 is a paper candidate only.
 
 Machine-readable twin: `results/v9_research_decision.json`.
@@ -981,3 +981,62 @@ neighbourhood is a plateau (c0.30 56.40, lo0.4 54.99, lo0.6 55.28; c0.26 53.03 f
 stationary block bootstrap dSharpe p5 > 0 (2,000 draws, block 20, seed 20260101), and the
 parameter-neighbourhood flatness test. The holdout is read once per family at the end of
 the iteration. Every trial is appended to `results/v9_trial_ledger.json`.
+
+### Iteration 12 — decision: GO (16 trials, 108.4 s, rebuild max|diff| 3.9e-15)
+
+Evidence `results/v9_iter12.json`, B5 / financing / holdout `results/v9_iter12_b5.json`,
+ledger 117 trials, DSR 0.9990 at N=185. Fifteen of sixteen trials clear B1–B4 and the
+bootstrap gate (H34 c0.26 fails B1 at 53.03); eleven clear B5 as well. **H33 thr 0.18,
+hi 1.10 — the pre-registered centre — clears every clause: B1–B5, the bootstrap gate and
+the parameter-neighbourhood flatness test. Decision: GO.**
+
+| id | trial | CAGR | Sharpe | maxDD | UW% | longest | worst 12m | p5 | B1/B2/B3/B4/B5 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H33 | t0.15_h1.1 | 55.94 | 1.6218 | −23.51 | 87.5 | 211 | −4.62 | +0.0495 | ✓/✓/✓/✓/✓ |
+| H33 | t0.15_h1.15 | 56.48 | 1.6193 | −23.77 | 87.7 | 212 | −5.08 | +0.0429 | ✓/✓/✓/✓/✗ |
+| H33 | t0.15_h1.2 | 56.81 | 1.6152 | −24.03 | 87.8 | 212 | −5.53 | +0.0353 | ✓/✓/✓/✓/✗ |
+| H33 | t0.16_h1.1 | 56.11 | 1.6252 | −23.51 | 87.5 | 211 | −4.83 | +0.0518 | ✓/✓/✓/✓/✓ |
+| H33 | t0.16_h1.15 | 56.64 | 1.6221 | −23.77 | 87.7 | 211 | −5.40 | +0.0445 | ✓/✓/✓/✓/✓ |
+| H33 | t0.16_h1.2 | 56.96 | 1.6173 | −24.03 | 87.7 | 211 | −5.96 | +0.0371 | ✓/✓/✓/✓/✗ |
+| H33 | t0.18_h1.1 | 55.18 | 1.6055 | −23.51 | 87.6 | 211 | −4.50 | +0.0374 | ✓/✓/✓/✓/✓ |
+| H33 | t0.18_h1.15 | 55.86 | 1.6027 | −23.77 | 87.7 | 211 | −4.92 | +0.0309 | ✓/✓/✓/✓/✓ |
+| H33 | t0.18_h1.2 | 56.33 | 1.5983 | −24.03 | 87.7 | 211 | −5.34 | +0.0242 | ✓/✓/✓/✓/✗ |
+| H33 | t0.2_h1.1 | 55.36 | 1.6059 | −24.21 | 87.6 | 211 | −4.24 | +0.0378 | ✓/✓/✓/✓/✓ |
+| H33 | t0.2_h1.15 | 56.14 | 1.6033 | −24.78 | 87.7 | 211 | −4.18 | +0.0305 | ✓/✓/✓/✓/✓ |
+| H33 | t0.2_h1.2 | 56.75 | 1.6002 | −25.11 | 87.7 | 211 | −4.12 | +0.0245 | ✓/✓/✓/✓/✗ |
+| H34 | c0.26 | 53.03 | 1.6013 | −23.12 | 87.7 | 211 | −4.16 | +0.0261 | ✗/✓/✓/✓/n/e |
+| H34 | c0.3 | 56.40 | 1.5961 | −23.90 | 87.5 | 211 | −5.67 | +0.0382 | ✓/✓/✓/✓/✓ |
+| H34 | lo0.4 | 54.99 | 1.6029 | −23.51 | 87.6 | 211 | −4.42 | +0.0353 | ✓/✓/✓/✓/✓ |
+| H34 | lo0.6 | 55.28 | 1.6031 | −23.51 | 87.6 | 211 | −5.43 | +0.0373 | ✓/✓/✓/✓/✓ |
+
+B5 was evaluated for the fifteen trials that cleared B1–B4 (n/e = not evaluated).
+
+**What the iteration found**
+
+- **H33 thr 0.18, hi 1.10 clears the whole bar** (55.18 / 1.6055 / −23.51, p5 +0.0374,
+  worst 12m −4.50%, longest underwater 211, UW 87.6%). B1b bill+1.5% financing 54.21 vs
+  52.50 ✓; B5a turnover 0.6357 vs 0.652 ✓; B5b 2× cost 53.94 vs 52.55 ✓; B5c COVID −3.54%
+  vs −3.80% ✓, 2022 +4.08% vs +0.88% ✓, momentum crash +9.48% vs +6.74% ✓. B3 flatness:
+  longest underwater −43.1% relative, worst 12m −61.4%, time underwater −0.8% (2 of 3
+  improve ≥20%, none worse). Dev window (to 2023-12-29) 39.86 / 1.4005 / −21.65 vs base
+  37.05 / 1.2476 / −25.85.
+- **The drawdown gate flattened the hi dial.** All three hi points clear B1–B4 + bootstrap
+  (maxDD −23.51 / −23.77 / −24.03) where iteration 11 failed B2 at hi 1.15 / 1.20. The
+  binding clause is now B5a turnover: hi 1.20 fails at every thr (0.6575–0.6634), hi 1.15
+  passes at thr 0.16 / 0.18 / 0.20 (0.6514 / 0.6469 / 0.6499) and fails at thr 0.15
+  (0.6530). 2 of 3 hi points pass at the centre — the flatness test passes on the reading
+  used in iteration 11 (majority of the dial), with the failing point missing a secondary
+  cost clause by 0.0055, not the risk clause.
+- **The thr dial is flat at hi 1.10:** thr 0.15 / 0.16 / 0.18 / 0.20 all clear B1–B5
+  (55.94 / 56.11 / 55.18 / 55.36 CAGR, p5 +0.0495 / +0.0518 / +0.0374 / +0.0378). The
+  gate binds on 4.4% of rebalances at thr 0.18 (7.5% at 0.15, 1.5% at 0.20; dd_base min
+  −0.2447).
+- **H34 — the c_ref / lo neighbourhood at the centre is a plateau:** c0.3 56.40, lo0.4
+  54.99, lo0.6 55.28 all clear B1–B5; c0.26 53.03 fails B1 by 0.77pp.
+- **Holdout read (once per family, 2024-01-02..2025-12-30, 501 sessions):** base 130.61 /
+  2.1306 / −20.72; family 122.36–128.55 CAGR with Sharpe 2.14–2.23 and maxDD −17.66…
+  −19.11; candidate 123.54 / 2.1809 / −18.66 — the family trails the base on holdout CAGR
+  with a higher Sharpe and a shallower maxDD.
+
+**Decision: GO (iteration 12) — H33 thr 0.18, hi 1.10 clears the bar; build V9
+isolated/gated as a paper candidate. V8 stays the frozen production default.**
