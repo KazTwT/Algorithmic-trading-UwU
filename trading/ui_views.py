@@ -79,8 +79,10 @@ from trading.services.market_calendar import EASTERN_TZ, format_et, to_eastern_t
 # ---------------------------------------------------------------------------
 
 STRATEGY_LABELS = {
-    # V10.1 was retired on 2026-12-25; V8 is the only engine left.
+    # V10.1 was retired on 2026-12-25.  V8 is the production engine; V9 is
+    # the paper candidate behind the v9_enabled flag.
     "v8": "V8",
+    "v9": "V9",
 }
 
 REGIME_LABELS = {
@@ -2543,8 +2545,17 @@ def _effective_risk_limits(settings_obj) -> list[dict]:
     from trading.services.strategy_v8 import V8Config
 
     cfg = V8Config()
-    ceiling = _dec(cfg.gross_ceiling, "3.50")
-    per_name = ceiling / Decimal(max(int(cfg.top_n or 1), 1))
+    if str(getattr(settings_obj, "strategy", "v8")).strip().lower() == "v9":
+        from trading.services.strategy_v9 import DEFAULT_V9_CONFIG
+
+        engine = "V9"
+        ceiling = _dec(DEFAULT_V9_CONFIG.lev, "3.85")
+        top_n = max(int(DEFAULT_V9_CONFIG.base.top_n or 1), 1)
+    else:
+        engine = "V8"
+        ceiling = _dec(cfg.gross_ceiling, "3.50")
+        top_n = max(int(cfg.top_n or 1), 1)
+    per_name = ceiling / Decimal(top_n)
     gross = max(margin, ceiling)
     name_pct = max(weight, per_name * Decimal("100"))
     return [
@@ -2552,7 +2563,7 @@ def _effective_risk_limits(settings_obj) -> list[dict]:
             "label": "Gross exposure ceiling",
             "value": f"{gross:.2f}\u00d7",
             "note": (
-                f"V8 engine cap is {ceiling:.2f}\u00d7 \u2014 Max margin ratio "
+                f"{engine} engine cap is {ceiling:.2f}\u00d7 \u2014 Max margin ratio "
                 f"({margin:.2f}\u00d7) only raises it when set higher."
             ),
         },
@@ -2560,8 +2571,8 @@ def _effective_risk_limits(settings_obj) -> list[dict]:
             "label": "Per-name weight",
             "value": f"{name_pct:.1f}% of equity",
             "note": (
-                f"V8 engine cap is {per_name * 100:.1f}% "
-                f"({ceiling:.2f}\u00d7 \u00f7 {cfg.top_n} names) \u2014 Max position weight "
+                f"{engine} engine cap is {per_name * 100:.1f}% "
+                f"({ceiling:.2f}\u00d7 \u00f7 {top_n} names) \u2014 Max position weight "
                 f"({weight:.1f}%) only raises it when set higher."
             ),
         },
@@ -2569,7 +2580,7 @@ def _effective_risk_limits(settings_obj) -> list[dict]:
             "label": "Per-name dollar cap",
             "value": f"{per_name * 100:.1f}% of equity",
             "note": (
-                f"V8 engine cap \u2014 Max capital per stock ({money(cap)}) only "
+                f"{engine} engine cap \u2014 Max capital per stock ({money(cap)}) only "
                 "raises it when set higher."
             ),
         },
@@ -2602,9 +2613,25 @@ def settings(request):
             # V8 has no overnight book and is long-only; the overnight and short
             # controls are inert, so the template flags them as such.
             "settings_next": _settings_return(request),
+            # The V9 paper book picker: only isolated paper books are offered --
+            # never the V8 target and never a broker-connected account.
+            "v9_portfolios": _v9_book_choices(request, settings_obj),
         }
     )
     return render(request, "ui/settings.html", shell)
+
+
+def _v9_book_choices(request, settings_obj) -> list:
+    """Active, visible, non-broker portfolios that may host the V9 paper book."""
+    from trading.services.order_router import _is_broker_connected
+
+    books = owned_portfolios(request.user).filter(is_active=True).order_by("name")
+    return [
+        book
+        for book in books
+        if book.pk != settings_obj.target_portfolio_id
+        and not _is_broker_connected(book)
+    ]
 
 
 def _settings_return(request) -> str:

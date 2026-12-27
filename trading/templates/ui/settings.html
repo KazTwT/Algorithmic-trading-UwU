@@ -50,10 +50,42 @@
             <div class="row-main">
               <div class="row-t">Strategy</div>
               <div class="row-s">V8 is the cross-sectional momentum book (4 names, up to
-                3.5x gross). It is the only engine — V10.1 was retired on 2026-12-25.</div>
+                3.5x gross). V9 is the paper candidate (up to 3.85x) and only appears
+                while its flag below is on. V10.1 was retired on 2026-12-25.</div>
             </div>
             <select class="select" name="strategy" aria-label="Strategy">
-              <option value="v8" selected>V8 — cross-sectional momentum</option>
+              <option value="v8" {% if settings.strategy != 'v9' %}selected{% endif %}>V8 — cross-sectional momentum</option>
+              {% if settings.v9_enabled %}
+              <option value="v9" {% if settings.strategy == 'v9' %}selected{% endif %}>V9 — drawdown-gated up-scale (candidate · paper)</option>
+              {% endif %}
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">V9 paper candidate <span class="badge badge-warn">Candidate · Paper</span></div>
+              <div class="row-s">The iteration-12 GO branch: V8's selection with a drawdown-gated
+                correlation up-scale. Off by default; it trades its own isolated paper book and
+                never routes to a broker.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.v9_enabled|yesno:'true,false' }}"
+                    data-switch="v9_enabled" aria-label="V9 paper candidate"></button>
+            <input type="hidden" name="v9_enabled"
+                   value="{% if settings.v9_enabled %}on{% endif %}">
+          </div>
+          <div class="row{% if not settings.v9_enabled %} is-off{% endif %}" data-dep="v9">
+            <div class="row-main">
+              <div class="row-t">V9 paper book</div>
+              <div class="row-s">The isolated paper portfolio V9 trades. It must be a different
+                book from the V8 target and must not be broker-connected.
+                {% if not settings.v9_enabled %}<span class="row-off">Ignored while the V9 flag is off.</span>{% endif %}</div>
+            </div>
+            <select class="select" name="v9_portfolio_id" aria-label="V9 paper book"
+                    {% if not settings.v9_enabled %}disabled{% endif %}>
+              <option value="">— none —</option>
+              {% for p in v9_portfolios %}
+              <option value="{{ p.id }}" {% if settings.v9_portfolio_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+              {% endfor %}
             </select>
           </div>
           <div class="row">

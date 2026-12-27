@@ -3807,12 +3807,13 @@ def save_settings(request):
             s.max_signals = 10
 
         if "strategy" in request.POST:
-            # V10.1 was retired on 2026-12-25, so V8 is the only engine a
-            # settings write may select.  Anything else is ignored rather than
-            # persisted into the settings row.
+            # V10.1 was retired on 2026-12-25.  V8 is the production engine;
+            # V9 is the paper candidate and only selectable while v9_enabled
+            # is on -- SystemSettings.save() coerces it back to v8 otherwise.
+            # Anything else is ignored rather than persisted.
             chosen_strat = str(request.POST.get("strategy", "v8")).strip().lower()
-            if chosen_strat == "v8":
-                s.strategy = "v8"
+            if chosen_strat in ("v8", "v9"):
+                s.strategy = chosen_strat
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):
@@ -3993,6 +3994,36 @@ def save_settings(request):
                 s.market_hours_only = _parse_bool(request.POST.get("market_hours_only"))
             if "low_bandwidth_mode" in request.POST:
                 s.low_bandwidth_mode = _parse_bool(request.POST.get("low_bandwidth_mode"))
+
+        # V9 paper candidate: the flag and its isolated paper book.  The flag
+        # is off by default; turning it off drops strategy back to v8 in
+        # SystemSettings.save().  The book must be a visible, active,
+        # non-broker portfolio that is not the V8 target -- V9 never shares
+        # cash, positions or orders with V8, so an unsafe pick is ignored and
+        # the stored value stays.
+        if "v9_enabled" in request.POST:
+            s.v9_enabled = _parse_bool(request.POST.get("v9_enabled"))
+        if "v9_portfolio_id" in request.POST:
+            raw_v9 = str(request.POST.get("v9_portfolio_id") or "").strip()
+            if not raw_v9:
+                s.v9_portfolio = None
+            elif raw_v9.isdigit():
+                from trading.services.order_router import _is_broker_connected
+
+                candidate = (
+                    _visible_portfolios(request)
+                    .filter(id=int(raw_v9), is_active=True)
+                    .first()
+                )
+                if (
+                    candidate is not None
+                    and candidate.pk != s.target_portfolio_id
+                    and not _is_broker_connected(candidate)
+                ):
+                    s.v9_portfolio = candidate
+        if s.v9_portfolio_id and s.v9_portfolio_id == s.target_portfolio_id:
+            # The V8 target moved onto the V9 book: V9 must never share it.
+            s.v9_portfolio = None
 
         # One request, one commit: a failure halfway through the form must not
         # leave half the trading settings applied.

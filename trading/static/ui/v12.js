@@ -871,6 +871,8 @@ window.fmtPct = function (v, dp) {
        the desk's Halt / Liquidate buttons have. */
     var TRADING_FIELDS = {
       strategy: 'Strategy',
+      v9_enabled: 'V9 paper candidate',
+      v9_portfolio_id: 'V9 paper book',
       auto_trading_enabled: 'Auto-trading',
       execution_interval_minutes: 'Evaluation interval',
       rapid_fire_enabled: 'Rapid fire',
@@ -893,6 +895,7 @@ window.fmtPct = function (v, dp) {
       max_short_exposure_pct: 'Max short exposure'
     };
     var BOOL_FIELDS = {
+      v9_enabled: 1,
       auto_trading_enabled: 1, rapid_fire_enabled: 1, kill_switch_active: 1,
       market_hours_only: 1, auto_unpend_signals: 1, low_bandwidth_mode: 1,
       auto_kill_switch_on_anomaly: 1, short_selling_enabled: 1
@@ -1098,10 +1101,12 @@ window.fmtPct = function (v, dp) {
     var form = document.querySelector('[data-save-settings]');
     if (!form) return;
     var shortBtn = form.querySelector('[data-switch="short_selling_enabled"]');
+    var v9Btn = form.querySelector('[data-switch="v9_enabled"]');
 
     function sync() {
       var on = {
-        short: !shortBtn || shortBtn.getAttribute('aria-checked') === 'true'
+        short: !shortBtn || shortBtn.getAttribute('aria-checked') === 'true',
+        v9: !v9Btn || v9Btn.getAttribute('aria-checked') === 'true'
       };
       Array.prototype.forEach.call(form.querySelectorAll('[data-dep]'), function (row) {
         var live = on[row.getAttribute('data-dep')] !== false;
