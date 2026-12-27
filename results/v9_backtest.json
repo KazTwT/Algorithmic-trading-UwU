@@ -1,0 +1,92 @@
+{
+  "claim": {
+    "cagr": 55.18,
+    "sharpe": 1.6055,
+    "maxdd": -23.51,
+    "vol": 30.2
+  },
+  "metrics": {
+    "cagr": 0.551826868773061,
+    "sharpe": 1.6054671576652428,
+    "maxdd": -0.2350948399057926,
+    "vol": 0.3019886017667544,
+    "n": 2260,
+    "start": "2017-01-04",
+    "end": "2025-12-30",
+    "final_100k": 5146724.097140582
+  },
+  "delta_vs_claim": {
+    "cagr_pp": 0.0027,
+    "sharpe": -0.0,
+    "maxdd_pp": 0.0005,
+    "vol_pp": -0.0011
+  },
+  "info": {
+    "rebalances": 452,
+    "avg_gross": 1.3880246927326174,
+    "turnover_per_rebal": 0.6356858925986988,
+    "avg_lev": 1.3827765233526608,
+    "peak_lev": 4.019999076858569,
+    "over_cap_fills": 7,
+    "gated_rebalances": 20,
+    "universe": 620,
+    "sessions": 2765
+  },
+  "config": {
+    "c_ref": 0.28,
+    "lo": 0.5,
+    "hi": 1.1,
+    "thr": 0.18,
+    "corr_look": 60,
+    "lev": 3.8500000000000005,
+    "vol_look": 20,
+    "base": {
+      "top_n": 4,
+      "rank_buffer": 40,
+      "rebal": 5,
+      "vol_look": 60,
+      "target_vol": 0.99,
+      "look": 85,
+      "min_dollar_vol": 100000000.0,
+      "windows": [
+        10,
+        30,
+        60,
+        100,
+        125,
+        150,
+        175,
+        200,
+        225,
+        250,
+        300
+      ],
+      "gross_ceiling": 3.5,
+      "cap_reference_ceiling": 2.5,
+      "signal_window": 60,
+      "warmup": 260,
+      "cost_bps": 2.5,
+      "financing": 0.025,
+      "caps": [
+        [
+          "SPY",
+          0.95
+        ],
+        [
+          "QQQ",
+          1.25
+        ],
+        [
+          "HYG",
+          0.75
+        ],
+        [
+          "IWM",
+          0.5
+        ]
+      ]
+    }
+  },
+  "start": "2017-01-03",
+  "end": "2025-12-30"
+}
