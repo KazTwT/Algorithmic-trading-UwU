@@ -172,6 +172,8 @@ only when missing and never resets an existing password (set
 | `execution_quality_report` | Print realized slippage versus the decision reference. |
 | `v8_decay_report` | Read-only V8 decay report: the four written kill criteria (drawdown, tracking gap, slippage drift, capacity) and their status. |
 | `v8_forward_report` | Read-only pre-registered V8 forward-test read (`docs/v8_forward_test.md`): forward sessions elapsed, and the decision rule at the decision date. Computes nothing before the interim date. |
+| `backtest_v9` | Replay the V9 paper candidate over the staged CSV panel and compare to the iteration-12 claim (55.18% CAGR / 1.6055 Sharpe). |
+| `v9_forward_report` | Read-only pre-registered V9 forward-test read (`docs/v9_forward_test.md`): forward sessions elapsed, and the decision rule at the decision date. Computes nothing before the interim date. |
 | `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |
 | `verify_audit_trail` | Read-only SHA-256 audit-chain verification; caches status for `/healthz/`. |
 | `system_health` | Read-only shell copy of the `/health/` probe payload; exits non-zero when degraded. |
