@@ -592,6 +592,7 @@ class AutomationLog(models.Model):
         ("AUTH_SECURITY", "Authentication Security Event"),
         ("STRATEGY_V5", "Strategy V5 Execution"),
         ("STRATEGY_SWITCH", "Strategy Switch"),
+        ("MODE_CHANGE", "Execution Mode Change"),
         ("ADVANCED_ORDER", "Advanced Order Placed/Triggered"),
     ]
 

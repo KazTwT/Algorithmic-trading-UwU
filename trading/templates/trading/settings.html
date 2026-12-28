@@ -612,6 +612,20 @@
                     </div>
                 </div>
 
+                <!-- E13: typed confirmation for the Paper -> Broker switch -->
+                <div class="settings-param-row" id="liveConfirmRow" style="display: none;">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Confirm Live Trading</div>
+                        <div class="text-secondary small">
+                            Broker mode sends real orders to your connected brokerage account.
+                            Type <code class="font-mono">{{ live_confirm_phrase }}</code> to confirm the switch.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <input type="text" class="form-control font-mono" id="live_confirm_phrase" name="live_confirm_phrase" autocomplete="off" spellcheck="false" placeholder="{{ live_confirm_phrase }}">
+                    </div>
+                </div>
+
                 <!-- Market Hours Protection -->
                 <div class="settings-param-row">
                     <div>
@@ -998,6 +1012,18 @@ async function handleSettingsSubmit(e) {
     const form = document.getElementById('settingsForm');
     const formData = new FormData(form);
 
+    // E13: the server refuses a Paper -> Broker switch without the typed
+    // phrase; check here first so the operator sees the gate before posting.
+    const modeInput = form.querySelector('input[name="execution_mode"]:checked');
+    const wasBroker = {% if settings.execution_mode == 'broker' %}true{% else %}false{% endif %};
+    if (modeInput && modeInput.value === 'broker' && !wasBroker) {
+        const phrase = (document.getElementById('live_confirm_phrase')?.value || '').trim();
+        if (phrase !== '{{ live_confirm_phrase|escapejs }}') {
+            showToast('Type "{{ live_confirm_phrase|escapejs }}" to switch from Paper to Broker.', false);
+            return;
+        }
+    }
+
     const devActive = isDeveloperModeActive();
     formData.set('developer_mode', devActive ? 'true' : 'false');
     const stratInput = document.getElementById('strategy');
@@ -1189,6 +1215,20 @@ function toggleDevModeFromSettings(checked) {
 
 // Restore active tab and state
 document.addEventListener('DOMContentLoaded', () => {
+    // E13: show the live-trading confirmation field only while the operator
+    // is switching a paper book to broker mode.
+    const syncLiveConfirmRow = () => {
+        const row = document.getElementById('liveConfirmRow');
+        if (!row) return;
+        const selected = document.querySelector('input[name="execution_mode"]:checked');
+        const wasBroker = {% if settings.execution_mode == 'broker' %}true{% else %}false{% endif %};
+        row.style.display = (selected && selected.value === 'broker' && !wasBroker) ? '' : 'none';
+    };
+    document.querySelectorAll('input[name="execution_mode"]').forEach(radio => {
+        radio.addEventListener('change', syncLiveConfirmRow);
+    });
+    syncLiveConfirmRow();
+
     try {
         const savedTab = localStorage.getItem('quant_settings_active_tab');
         if (savedTab && document.getElementById(savedTab)) {

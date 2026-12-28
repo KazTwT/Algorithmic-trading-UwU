@@ -20,6 +20,13 @@ from trading.services.numeric import (
     parse_finite_decimal,
     parse_positive_finite_decimal,
 )
+from trading.services.live_mode import (
+    LIVE_CONFIRM_PHRASE,
+    confirmation_matches,
+    is_live_transition,
+    live_enable_blocker,
+    record_mode_change,
+)
 from trading.services.price_cache import invalidate_latest_close_cache
 from trading.services.bar_provenance import provider_daily_bar_fields
 from portfolio.models import (
@@ -56,6 +63,14 @@ def _staff_only(request):
         {"success": False, "error": "Staff privileges are required for global risk controls."},
         status=403,
     )
+
+
+def _settings_refusal(request, message):
+    """Reject a settings POST with a message both the AJAX and form paths show."""
+    if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":
+        return JsonResponse({"success": False, "error": message}, status=400)
+    messages.error(request, message)
+    return redirect("trading:settings")
 
 
 def _clamp_to_field(field_name: str, value: Decimal) -> Decimal:
@@ -3761,6 +3776,7 @@ def settings_view(request):
         "portfolios": portfolios,
         "strategy_choices": SystemSettings.STRATEGY_CHOICES,
         "execution_mode_choices": SystemSettings.EXECUTION_MODE_CHOICES,
+        "live_confirm_phrase": LIVE_CONFIRM_PHRASE,
         "diagnostics_payload_json": json.dumps(diagnostics_payload, indent=2),
     }
     return render(request, "trading/settings.html", context)
@@ -3792,6 +3808,7 @@ def save_settings(request):
         return max(Decimal("0"), _clamp_to_field(field, parsed))
 
     try:
+        mode_change = None
         if "max_capital_per_stock" in request.POST:
             s.max_capital_per_stock = _finite_setting(
                 "max_capital_per_stock", s.max_capital_per_stock
@@ -3849,7 +3866,33 @@ def save_settings(request):
                 s.target_portfolio = None
         if "execution_mode" in request.POST:
             chosen_mode = str(request.POST.get("execution_mode", "paper")).strip().lower()
-            s.execution_mode = chosen_mode if chosen_mode in ("paper", "broker") else "paper"
+            if chosen_mode not in ("paper", "broker"):
+                chosen_mode = "paper"
+            current_mode = s.execution_mode
+            if is_live_transition(current_mode, chosen_mode):
+                # E13: Paper -> Broker is the one settings change that can
+                # lose real money.  It needs a broker-connected target book
+                # and the typed confirmation phrase; a refused switch writes
+                # a BLOCKED audit row and leaves every setting untouched.
+                blocker = live_enable_blocker(s.target_portfolio)
+                if blocker:
+                    record_mode_change(
+                        current_mode, chosen_mode, actor=request.user,
+                        source="settings", status="BLOCKED",
+                    )
+                    return _settings_refusal(request, blocker)
+                if not confirmation_matches(request.POST.get("live_confirm_phrase")):
+                    record_mode_change(
+                        current_mode, chosen_mode, actor=request.user,
+                        source="settings", status="BLOCKED",
+                    )
+                    return _settings_refusal(
+                        request,
+                        f'Type "{LIVE_CONFIRM_PHRASE}" to switch from Paper to Broker.',
+                    )
+            if chosen_mode != current_mode:
+                s.execution_mode = chosen_mode
+                mode_change = (current_mode, chosen_mode)
         if "stop_loss_pct" in request.POST:
             s.stop_loss_pct = _finite_setting("stop_loss_pct", s.stop_loss_pct)
         if "profit_target_pct" in request.POST:
@@ -4029,6 +4072,10 @@ def save_settings(request):
         # leave half the trading settings applied.
         with transaction.atomic():
             s.save()
+            if mode_change is not None:
+                record_mode_change(
+                    mode_change[0], mode_change[1], actor=request.user, source="settings"
+                )
 
         msg = f"Settings updated successfully! Cap: ${s.max_capital_per_stock:,.0f} | Auto-Trading: {'ON' if s.auto_trading_enabled else 'OFF'} | Rapid-Fire: {'ON' if s.rapid_fire_enabled else 'OFF'} ({s.rapid_fire_interval_seconds}s) | Interval: {s.execution_interval_minutes}m."
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":
