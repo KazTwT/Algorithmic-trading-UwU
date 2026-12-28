@@ -89,7 +89,7 @@ class SettingsMobileNavMarkupTests(TestCase):
 
     def test_every_nav_link_targets_a_rendered_section(self):
         targets = re.findall(r'data-go="([^"]+)"', self.body)
-        self.assertEqual(len(targets), 9)
+        self.assertEqual(len(targets), 10)
         for target in targets:
             self.assertIn(f'id="{target}"', self.body, target)
             self.assertIn(f'href="#{target}"', self.body, target)

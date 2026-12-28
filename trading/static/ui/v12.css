@@ -1248,6 +1248,10 @@ html[data-ovl="on"] body{overflow:hidden}
 .tour-steps a{color:var(--t1);text-decoration:underline;text-decoration-color:var(--line-2)}
 .tour-steps a:hover{text-decoration-color:var(--t1)}
 .tour-steps a:focus-visible{outline:2px solid var(--t1);outline-offset:2px;border-radius:var(--r-xs)}
+.digest-preview{margin-top:14px;padding:14px 16px;border:1px solid var(--line);
+  border-radius:var(--r-sm);background:var(--panel-2);color:var(--t2);
+  font:var(--fs-12)/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:pre-wrap;overflow-x:auto}
 @media (max-width:720px){
   .gloss{grid-template-columns:1fr;gap:2px}
   .gloss dd{margin-bottom:10px}

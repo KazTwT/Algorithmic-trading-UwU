@@ -4068,6 +4068,54 @@ def save_settings(request):
             # The V8 target moved onto the V9 book: V9 must never share it.
             s.v9_portfolio = None
 
+        # E12: the scheduled digest.  Hours are clamped to 0-23 and the
+        # weekday to 0-6; a junk value keeps the stored one rather than
+        # resetting the schedule.  The recipient must look like an address or
+        # be blank (blank falls back to the first superuser's email).
+        def _bounded_int(raw, low, high):
+            try:
+                value = int(str(raw).strip())
+            except (TypeError, ValueError):
+                return None
+            return max(low, min(high, value))
+
+        if is_full_form or "digest_enabled" in request.POST:
+            s.digest_enabled = _parse_bool(request.POST.get("digest_enabled", ""))
+        if "digest_frequency" in request.POST:
+            freq = str(request.POST.get("digest_frequency") or "").strip().lower()
+            if freq in ("daily", "weekly"):
+                s.digest_frequency = freq
+        if "digest_hour_et" in request.POST:
+            hour = _bounded_int(request.POST.get("digest_hour_et"), 0, 23)
+            if hour is not None:
+                s.digest_hour_et = hour
+        if "digest_weekday" in request.POST:
+            weekday = _bounded_int(request.POST.get("digest_weekday"), 0, 6)
+            if weekday is not None:
+                s.digest_weekday = weekday
+        if "digest_quiet_start_hour" in request.POST:
+            quiet_start = _bounded_int(request.POST.get("digest_quiet_start_hour"), 0, 23)
+            if quiet_start is not None:
+                s.digest_quiet_start_hour = quiet_start
+        if "digest_quiet_end_hour" in request.POST:
+            quiet_end = _bounded_int(request.POST.get("digest_quiet_end_hour"), 0, 23)
+            if quiet_end is not None:
+                s.digest_quiet_end_hour = quiet_end
+        if "digest_recipient" in request.POST:
+            from django.core.exceptions import ValidationError
+            from django.core.validators import validate_email
+
+            raw_recipient = str(request.POST.get("digest_recipient") or "").strip()[:254]
+            if not raw_recipient:
+                s.digest_recipient = ""
+            else:
+                try:
+                    validate_email(raw_recipient)
+                except ValidationError:
+                    pass  # keep the stored address rather than saving junk
+                else:
+                    s.digest_recipient = raw_recipient
+
         # The daemon writes its own columns (rebalance session, last run,
         # circuit breaker, kill switch) while this request is in flight.  A
         # full-row save would write back the values read at the top of the

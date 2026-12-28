@@ -2349,6 +2349,115 @@ def tour_done(request):
 
 
 # ---------------------------------------------------------------------------
+# /digest/ — the scheduled digest: preview, schedule and delivery log (E12)
+# ---------------------------------------------------------------------------
+
+#: ``?err=<code>`` on /digest/ — why the test send did not go out.
+_DIGEST_ERRORS = {
+    "failed": "The test digest could not be sent. The delivery log below has the error.",
+    "no_recipient": (
+        "No recipient: set one in Settings, or give a superuser an email address."
+    ),
+    "skipped": (
+        "Nothing was sent: the digest is disabled, in quiet hours, or already "
+        "sent for this slot."
+    ),
+}
+
+#: Weekday names for the weekly digest (0 = Monday, matching ``date.weekday``).
+_DIGEST_WEEKDAYS = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
+
+
+@login_required
+def digest_page(request):
+    """The digest preview, the schedule and the delivery log.
+
+    The preview is the exact text the email carries — built from the same
+    ``build_digest`` payload the sender uses — so what is on screen is what
+    lands in the inbox.  Nothing here sends on its own: the scheduled send is
+    the daemon's worker, and the button below is an explicit test.
+    """
+    from trading.models import DigestDelivery
+    from trading.services import digest
+
+    settings_obj = SystemSettings.get_settings()
+    period = (request.GET.get("period") or "").strip().lower()
+    if period not in (digest.PERIOD_DAILY, digest.PERIOD_WEEKLY):
+        period = str(settings_obj.digest_frequency or digest.PERIOD_DAILY)
+    now = timezone.now()
+    payload = digest.build_digest(period, now=now)
+    recipient = digest.default_recipient()
+    quiet_start = int(settings_obj.digest_quiet_start_hour) % 24
+    quiet_end = int(settings_obj.digest_quiet_end_hour) % 24
+    next_slot = digest.next_slot(now, settings_obj)
+    weekday = int(settings_obj.digest_weekday) % 7
+    deliveries = list(DigestDelivery.objects.order_by("-created_at", "-id")[:20])
+    err = (request.GET.get("err") or "").strip()
+    shell = _shell(
+        request,
+        page="digest",
+        title="Digest",
+        chip="Scheduled email · preview",
+        statusbar_left=(
+            f"digest <b>{'on' if settings_obj.digest_enabled else 'off'}</b> · "
+            f"next <b>{format_et(next_slot, '%a %d %b %H:%M')}</b>"
+        ),
+        statusbar_right=f"recipient <b>{recipient or '—'}</b>",
+    )
+    shell.update(
+        {
+            "digest_enabled": bool(settings_obj.digest_enabled),
+            "digest_period": period,
+            "digest_frequency": str(
+                settings_obj.digest_frequency or digest.PERIOD_DAILY
+            ),
+            "digest_hour_et": int(settings_obj.digest_hour_et) % 24,
+            "digest_weekday": weekday,
+            "digest_weekday_name": _DIGEST_WEEKDAYS[weekday],
+            "digest_recipient": recipient,
+            "digest_recipient_configured": bool(
+                (settings_obj.digest_recipient or "").strip()
+            ),
+            "quiet_start": quiet_start,
+            "quiet_end": quiet_end,
+            "quiet_active": digest.quiet_hours_active(now, settings_obj),
+            "digest_due": digest.digest_due(now, settings_obj),
+            "next_slot": next_slot,
+            "preview_subject": digest.subject_for(payload),
+            "preview_text": digest.render_text(payload),
+            "deliveries": deliveries,
+            "flash_sent": bool(request.GET.get("sent")),
+            "flash_error": _DIGEST_ERRORS.get(err, ""),
+        }
+    )
+    return render(request, "ui/digest.html", shell)
+
+
+@login_required
+@require_POST
+def digest_send_test(request):
+    """Send one test digest now — the only send the page can trigger."""
+    from trading.services import digest
+
+    result = digest.send_digest(digest.PERIOD_TEST, force=True)
+    status = result.get("status")
+    if status == "sent":
+        return redirect(f"{reverse('ui:digest')}?sent=1")
+    if status == "skipped":
+        reason = result.get("reason") or "skipped"
+        return redirect(f"{reverse('ui:digest')}?err={reason}")
+    return redirect(f"{reverse('ui:digest')}?err=failed")
+
+
+# ---------------------------------------------------------------------------
 # /compare/ — V8 vs V9: the published comparison and the promotion gate
 # ---------------------------------------------------------------------------
 

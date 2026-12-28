@@ -583,6 +583,17 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] DB backup worker note: {backup_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_backup")
 
+        # E12: the scheduled digest.  The worker checks every five minutes and
+        # mails only when the configured slot is due, quiet hours are closed
+        # and no SENT row exists for that slot, so a restart never double-sends.
+        try:
+            from trading.services.digest import start_digest_thread
+
+            start_digest_thread()
+        except Exception as digest_err:
+            logger.warning(f"[AutoTrader Startup] Digest worker note: {digest_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_digest")
+
         # The retired S&P 500 scanner universe is intentionally not seeded or
         # hydrated here: V10.1 only ever reads QQQ/TQQQ/QLD/BIL and V8 reads its
         # own staged panel (``seed_v8_universe``), so materialising 500 stale

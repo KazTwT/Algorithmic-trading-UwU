@@ -247,6 +247,21 @@ The daemon uses an OS-level single-instance lock, and every rebalance path
 cross-process portfolio lock, so overlapping cycles cannot submit opposite
 orders.
 
+## Scheduled digest
+
+The daemon's digest worker mails one summary email per day (or week) with
+equity and P&L, the fills, the V8 vs V9 paper comparison, the next rebalance
+and the errors in the window. It is off by default: turn it on in Settings →
+Digest and set a recipient (blank falls back to the first superuser's email).
+The `/digest/` page previews the exact text and keeps the delivery log. The
+`send_digest` command sends (or previews) the same email from a shell:
+
+```powershell
+.venv\Scripts\python.exe manage.py send_digest            # send if due
+.venv\Scripts\python.exe manage.py send_digest --dry-run  # print the text, send nothing
+.venv\Scripts\python.exe manage.py send_digest --force --to me@example.com
+```
+
 ## Data
 
 V8 reads its cross-section out of `trading_pricedata`. The staged panel
@@ -282,6 +297,11 @@ template/CSS contracts.
 
 `manage.py check` plus the full test command above are the release gate. See
 `CONTRIBUTING.md`.
+
+`manage.py soak_autotrader --iterations 200` runs the bounded daemon-loop soak
+harness (memory growth, heartbeat files, lock acquire/release, log pruning);
+see `docs/e11_concurrency_soak.md`. The `soak_autotrader` command defaults to
+`--stub-cycle`, so it never places an order.
 
 ## Deployment notes
 

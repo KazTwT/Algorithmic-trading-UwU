@@ -519,6 +519,42 @@ class SystemSettings(models.Model):
             "Recorded once, by the autotrader, and never moved."
         ),
     )
+    # -- E12: the scheduled digest -------------------------------------------
+    # One email per day (or week) with equity/P&L, fills, the V8 vs V9 paper
+    # comparison, the next rebalance and the errors in the window.  Off by
+    # default: nothing is mailed until the operator turns it on and sets a
+    # recipient.  Hours are US Eastern wall-clock hours.
+    digest_enabled = models.BooleanField(
+        default=False,
+        help_text="Mail the scheduled digest (equity/P&L, fills, V8 vs V9, next rebalance, errors).",
+    )
+    digest_frequency = models.CharField(
+        max_length=10,
+        choices=[("daily", "Daily"), ("weekly", "Weekly")],
+        default="daily",
+        help_text="How often the digest is mailed.",
+    )
+    digest_hour_et = models.PositiveSmallIntegerField(
+        default=8,
+        help_text="Hour of the day (US Eastern, 0-23) the digest is due.",
+    )
+    digest_weekday = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Weekday for the weekly digest: 0 = Monday ... 6 = Sunday.",
+    )
+    digest_recipient = models.EmailField(
+        blank=True,
+        default="",
+        help_text="Where the digest goes.  Blank falls back to the first superuser's email.",
+    )
+    digest_quiet_start_hour = models.PositiveSmallIntegerField(
+        default=22,
+        help_text="Quiet hours start (US Eastern hour).  A due digest waits until the window closes.",
+    )
+    digest_quiet_end_hour = models.PositiveSmallIntegerField(
+        default=7,
+        help_text="Quiet hours end (US Eastern hour).  Equal to the start means no quiet window.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     #: Columns written by the autotrader daemon or the risk manager, never by
@@ -841,3 +877,44 @@ class StrategyHeartbeat(models.Model):
         return age <= max_age_seconds and latest.status not in ("DEAD", "ERROR")
 
 
+class DigestDelivery(models.Model):
+    """One row per digest attempt — the delivery log behind the /digest/ page.
+
+    ``window_end`` is the scheduled slot for a daily/weekly digest (the moment
+    the digest was due) and the send instant for a test.  A SENT row for a
+    slot is what makes delivery idempotent: the scheduler checks it before
+    mailing, and the partial unique constraint refuses a second SENT row for
+    the same slot even if two ticks race.
+    """
+
+    PERIOD_CHOICES = [
+        ("daily", "Daily"),
+        ("weekly", "Weekly"),
+        ("test", "Test"),
+    ]
+    STATUS_CHOICES = [
+        ("SENT", "Sent"),
+        ("FAILED", "Failed"),
+        ("SKIPPED", "Skipped"),
+    ]
+
+    period = models.CharField(max_length=10, choices=PERIOD_CHOICES)
+    window_end = models.DateTimeField(db_index=True)
+    recipient = models.CharField(max_length=254, blank=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES)
+    subject = models.CharField(max_length=200, blank=True)
+    detail = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["period", "window_end"],
+                condition=models.Q(status="SENT"),
+                name="uniq_digest_sent_slot",
+            )
+        ]
+
+    def __str__(self):
+        return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.period} digest {self.status} -> {self.recipient or '—'}"

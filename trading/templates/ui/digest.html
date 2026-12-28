@@ -1,0 +1,104 @@
+{% extends "ui/base.html" %}
+{% load static et_time %}
+
+{% block main %}
+    {% if flash_error %}
+    <section class="panel span12">
+      <div class="card-body">
+        <p class="card-sub" role="alert" style="color:var(--neg);margin:0">{{ flash_error }}</p>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if flash_sent %}
+    <section class="panel span12">
+      <div class="card-body">
+        <p class="card-sub" role="status" style="color:var(--pos);margin:0">Test digest sent to <b>{{ digest_recipient }}</b>. The delivery log below has the row.</p>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- ===== the schedule ===== -->
+    <section class="panel span12" aria-labelledby="digest-schedule">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="digest-schedule">The scheduled digest</h2>
+            <div class="card-sub">One email with equity and P&amp;L, the fills, the V8 vs V9
+              paper comparison, the next rebalance and the errors in the window.</div>
+          </div>
+          <div class="btn-row">
+            <span class="badge {% if digest_enabled %}badge-pos{% endif %} badge-dot">{% if digest_enabled %}On{% else %}Off{% endif %}</span>
+            <a class="btn btn-ghost btn-sm" href="{% url 'ui:settings' %}?next={{ settings_next|urlencode }}">Settings</a>
+          </div>
+        </div>
+        <div class="kvlist" style="margin-top:14px">
+          <div class="kv-row"><span>Frequency</span><b>{{ digest_frequency|title }}{% if digest_frequency == 'weekly' %} · {{ digest_weekday_name }}{% endif %} at {{ digest_hour_et }}:00 ET</b></div>
+          <div class="kv-row"><span>Recipient</span><b>{{ digest_recipient|default:"—" }}{% if digest_recipient and not digest_recipient_configured %} <span class="mute">(superuser fallback)</span>{% endif %}</b></div>
+          <div class="kv-row"><span>Quiet hours</span><b>{% if quiet_start == quiet_end %}none{% else %}{{ quiet_start }}:00 – {{ quiet_end }}:00 ET{% endif %}{% if quiet_active %} · <span class="note-warn">quiet now</span>{% endif %}</b></div>
+          <div class="kv-row"><span>Next slot</span><b>{{ next_slot|et:"D d M H:i" }}</b></div>
+          <div class="kv-row"><span>Due now</span><b>{% if digest_due %}yes — the worker sends on its next tick{% else %}no{% endif %}</b></div>
+        </div>
+        <form method="post" action="{% url 'ui:digest_send_test' %}" style="margin-top:16px">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-ghost">Send test digest</button>
+          <span class="note">Sends one copy now to the recipient above. The schedule is not changed.</span>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===== the preview ===== -->
+    <section class="panel span12" aria-labelledby="digest-preview">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="digest-preview">Preview</h2>
+            <div class="card-sub">{{ preview_subject }} · the exact text the email carries</div>
+          </div>
+          <div class="btn-row">
+            <a class="btn btn-ghost btn-sm" href="{% url 'ui:digest' %}?period=daily"{% if digest_period == 'daily' %} aria-current="true"{% endif %}>Daily</a>
+            <a class="btn btn-ghost btn-sm" href="{% url 'ui:digest' %}?period=weekly"{% if digest_period == 'weekly' %} aria-current="true"{% endif %}>Weekly</a>
+          </div>
+        </div>
+        <pre class="digest-preview">{{ preview_text }}</pre>
+      </div>
+    </section>
+
+    <!-- ===== the delivery log ===== -->
+    <section class="panel span12" aria-labelledby="digest-log">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="digest-log">Delivery log</h2>
+            <div class="card-sub">The last 20 attempts. A SENT row for a slot is what stops the
+              worker mailing the same digest twice.</div>
+          </div>
+          <span class="chip">{{ deliveries|length }} row{{ deliveries|length|pluralize }}</span>
+        </div>
+        {% if deliveries %}
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>When</th><th>Period</th><th>Status</th>
+              <th>Recipient</th><th>Subject</th><th>Detail</th>
+            </tr></thead>
+            <tbody>
+              {% for row in deliveries %}
+              <tr>
+                <td>{{ row.created_at|et:"d M H:i" }}</td>
+                <td>{{ row.get_period_display }}</td>
+                <td><span class="badge badge-dot {% if row.status == 'SENT' %}badge-pos{% elif row.status == 'FAILED' %}badge-neg{% else %}badge-warn{% endif %}">{{ row.get_status_display }}</span></td>
+                <td>{{ row.recipient|default:"—" }}</td>
+                <td>{{ row.subject|default:"—" }}</td>
+                <td>{{ row.detail|default:"—" }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="card-sub" style="margin-top:14px">No digest has been attempted yet.</p>
+        {% endif %}
+      </div>
+    </section>
+{% endblock %}
