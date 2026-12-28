@@ -521,9 +521,33 @@ class SystemSettings(models.Model):
     )
     updated_at = models.DateTimeField(auto_now=True)
 
+    #: Columns written by the autotrader daemon or the risk manager, never by
+    #: the settings form.  ``save_settings`` loads the singleton at the top of
+    #: the request and writes the whole row at the end, so without a refresh
+    #: these would be written back with the values read before the daemon
+    #: wrote them (E11).  A lost ``v8_last_rebalance_session`` makes the grid
+    #: gate rebalance the same decision session twice.
+    DAEMON_OWNED_FIELDS = (
+        "last_autotrade_at",
+        "v8_last_rebalance_session",
+        "v9_last_rebalance_session",
+        "v9_forward_start",
+        "circuit_breaker_triggered",
+        "circuit_breaker_triggered_at",
+        "manual_liquidation_at",
+        "short_circuit_breaker_active",
+        "kill_switch_active",
+        "kill_switch_reason",
+        "kill_switch_activated_at",
+    )
+
     class Meta:
         verbose_name = "System Settings"
         verbose_name_plural = "System Settings"
+
+    def refresh_daemon_owned_fields(self):
+        """Re-read the daemon-owned columns before a full-row save."""
+        self.refresh_from_db(fields=list(self.DAEMON_OWNED_FIELDS))
 
     def __str__(self):
         return f"Quant Settings (Cap: ${self.max_capital_per_stock:,.0f}, Auto: {'ON' if self.auto_trading_enabled else 'OFF'})"

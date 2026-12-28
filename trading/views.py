@@ -4068,6 +4068,12 @@ def save_settings(request):
             # The V8 target moved onto the V9 book: V9 must never share it.
             s.v9_portfolio = None
 
+        # The daemon writes its own columns (rebalance session, last run,
+        # circuit breaker, kill switch) while this request is in flight.  A
+        # full-row save would write back the values read at the top of the
+        # request and silently undo them (E11).
+        s.refresh_daemon_owned_fields()
+
         # One request, one commit: a failure halfway through the form must not
         # leave half the trading settings applied.
         with transaction.atomic():
