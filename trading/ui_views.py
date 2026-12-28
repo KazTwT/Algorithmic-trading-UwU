@@ -55,6 +55,7 @@ from trading.dev_tools import (
     dev_tool_enabled,
     dev_tool_prefs,
 )
+from trading.services.live_mode import LIVE_CONFIRM_PHRASE
 from trading.models import (
     AutomationLog,
     MomentumScore,
@@ -2735,6 +2736,8 @@ def settings(request):
             # V8 has no overnight book and is long-only; the overnight and short
             # controls are inert, so the template flags them as such.
             "settings_next": _settings_return(request),
+            # E13: the typed phrase the Paper -> Broker switch requires.
+            "live_confirm_phrase": LIVE_CONFIRM_PHRASE,
             # The V9 paper book picker: only isolated paper books are offered --
             # never the V8 target and never a broker-connected account.
             "v9_portfolios": _v9_book_choices(request, settings_obj),

@@ -918,12 +918,30 @@ window.fmtPct = function (v, dp) {
     function snapshot() {
       var out = {};
       Array.prototype.forEach.call(form.elements, function (el) {
-        if (!el.name) return;
+        /* The live-confirm phrase is a one-shot gate, not a setting: typing it
+           alone must not mark the form dirty or get posted with a plain save. */
+        if (!el.name || el.name === 'live_confirm_phrase') return;
         out[el.name] = el.type === 'checkbox' ? (el.checked ? 'on' : '') : el.value;
       });
       return out;
     }
     var initial = snapshot();
+
+    /* E13: Paper -> Broker needs the typed phrase.  The row only appears while
+       the select is on broker and the stored mode is paper, so the operator
+       sees the gate before posting; the server refuses the switch anyway. */
+    var liveRow = form.querySelector('[data-live-confirm]');
+    var modeSel = form.querySelector('select[name="execution_mode"]');
+    var livePhrase = liveRow ? liveRow.querySelector('input[name="live_confirm_phrase"]') : null;
+    var wasBroker = liveRow ? liveRow.getAttribute('data-was-broker') === '1' : false;
+    function syncLiveConfirm() {
+      if (!liveRow || !modeSel) return;
+      var show = modeSel.value === 'broker' && !wasBroker;
+      liveRow.hidden = !show;
+      if (livePhrase) livePhrase.disabled = !show;
+    }
+    if (modeSel) modeSel.addEventListener('change', syncLiveConfirm);
+    syncLiveConfirm();
 
     function tradingChanges() {
       var now = snapshot(), lines = [];
@@ -945,6 +963,15 @@ window.fmtPct = function (v, dp) {
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (liveRow && modeSel && modeSel.value === 'broker' && !wasBroker) {
+        var typed = ((livePhrase && livePhrase.value) || '').trim();
+        if (typed !== liveRow.getAttribute('data-phrase')) {
+          window.alert('Type "' + liveRow.getAttribute('data-phrase') +
+                       '" to switch from Paper to Broker.');
+          if (livePhrase) livePhrase.focus();
+          return;
+        }
+      }
       var changes = tradingChanges();
       if (changes.length && !window.confirm(
         'Save these trading changes?\n\n• ' + changes.join('\n• ') +

@@ -241,6 +241,22 @@
               <option value="broker" {% if settings.execution_mode == 'broker' %}selected{% endif %}>Broker</option>
             </select>
           </div>
+          <!-- E13: typed confirmation for the Paper -> Broker switch.  Shown by
+               v12.js only while the select is on broker and the stored mode is
+               paper; the server refuses the switch without the exact phrase. -->
+          <div class="row" data-live-confirm hidden
+               data-was-broker="{% if settings.execution_mode == 'broker' %}1{% else %}0{% endif %}"
+               data-phrase="{{ live_confirm_phrase }}">
+            <div class="row-main">
+              <div class="row-t">Confirm live trading</div>
+              <div class="row-s">Broker mode sends real orders to your connected brokerage
+                account. Type <code>{{ live_confirm_phrase }}</code> to confirm the switch.</div>
+            </div>
+            <input class="input" type="text" name="live_confirm_phrase"
+                   autocomplete="off" spellcheck="false"
+                   placeholder="{{ live_confirm_phrase }}"
+                   aria-label="Type {{ live_confirm_phrase }} to confirm live trading" disabled>
+          </div>
           <div class="row">
             <div class="row-main">
               <div class="row-t">Market hours only</div>

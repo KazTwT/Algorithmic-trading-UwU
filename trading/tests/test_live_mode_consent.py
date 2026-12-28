@@ -265,3 +265,22 @@ class LiveModeSwitchTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "const wasBroker = true;")
+
+    def test_v12_settings_page_renders_the_live_confirm_row(self):
+        response = self.client.get(reverse("ui:settings"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="live_confirm_phrase"')
+        self.assertContains(response, LIVE_CONFIRM_PHRASE)
+        self.assertContains(response, "data-live-confirm")
+        self.assertContains(response, 'data-was-broker="0"')
+
+    def test_v12_settings_page_marks_broker_mode_as_no_transition(self):
+        self.settings.execution_mode = "broker"
+        self.settings.target_portfolio = self.live
+        self.settings.save(update_fields=["execution_mode", "target_portfolio"])
+
+        response = self.client.get(reverse("ui:settings"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-was-broker="1"')
