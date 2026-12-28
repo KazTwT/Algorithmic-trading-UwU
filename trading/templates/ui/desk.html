@@ -5,7 +5,7 @@
     {% if flash_error %}
     <section class="panel span12">
       <div class="card-body">
-        <p class="card-sub" role="alert" style="color:var(--neg);margin:0">{{ flash_error }}</p>
+        <p class="card-sub" role="alert" style="color:var(--neg);margin:0">{{ flash_error }}{% if flash_help_url %} <a class="link-sm" href="{{ flash_help_url }}">{{ flash_help_label }}</a>{% endif %}</p>
       </div>
     </section>
     {% endif %}
@@ -14,6 +14,29 @@
     <section class="panel span12">
       <div class="card-body">
         <p class="card-sub" role="status" style="color:{% if settings.auto_trading_enabled %}var(--warn){% else %}var(--pos){% endif %};margin:0">{{ flash_ok }}</p>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if tour_open %}
+    <!-- ===== first run (E14) =====
+         Shown until the reader dismisses it.  With no accounts the empty-desk
+         panel below is the onboarding, so this only renders once a book exists. -->
+    <section class="panel span12" aria-labelledby="tour-t">
+      <div class="card-body">
+        <div class="tour-head">
+          <h2 class="card-title" id="tour-t">First run — four things to check</h2>
+          <form method="post" action="{% url 'ui:tour_done' %}">
+            {% csrf_token %}
+            <button class="btn btn-ghost" type="submit">Dismiss</button>
+          </form>
+        </div>
+        <ol class="tour-steps">
+          <li><a href="{% url 'ui:accounts' %}">Check the book is paper</a> — a paper book uses simulated capital and never sends a broker order.</li>
+          <li><a href="{% url 'ui:how' %}">Read how the loop works</a> — one snapshot a day, a vote, a target, a market order.</li>
+          <li><a href="{% url 'ui:settings' %}">Review the settings</a> — strategy, evaluation interval, kill switch.</li>
+          <li><a href="{% url 'ui:help' %}">Skim the glossary and FAQ</a> — what gross, vote and the rebalance grid mean.</li>
+        </ol>
       </div>
     </section>
     {% endif %}

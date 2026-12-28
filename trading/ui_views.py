@@ -1143,6 +1143,13 @@ def desk(request):
         else reverse("ui:desk")
     )
 
+    err = request.GET.get("err")
+    flash_help_url, flash_help_label = _flash_help(err)
+    # The first-run checklist is for a reader who already has a book: with no
+    # accounts the empty-desk panel is the onboarding, and two checklists on
+    # one page would just compete.
+    tour_open = bool(shell["account_count"]) and not _tour_done(request)
+
     shell.update(
         {
             "equity": money(equity),
@@ -1209,7 +1216,10 @@ def desk(request):
             "total_positions_val": money(ctx["total_positions_val"]),
             "total_unrealized_pnl": money(ctx["total_unrealized_pnl"]),
             "flash_ok": _switched_flash(request) or _created_flash(request),
-            "flash_error": _FLASH_ERRORS.get(request.GET.get("err"), ""),
+            "flash_error": _FLASH_ERRORS.get(err, ""),
+            "flash_help_url": flash_help_url,
+            "flash_help_label": flash_help_label,
+            "tour_open": tour_open,
         }
     )
     return render(request, "ui/desk.html", shell)
@@ -1264,6 +1274,32 @@ _FLASH_ERRORS = {
         "server log."
     ),
 }
+
+#: Where each ``?err=`` code sends the reader for the long version.  The help
+#: page carries one anchor per failure mode (``#broker``, ``#accounts``,
+#: ``#promotion``) so a flash line can link straight to the explanation.
+_FLASH_HELP = {
+    "revoke": ("accounts", "How accounts work"),
+    "broker_state": ("broker", "Broker connection help"),
+    "broker_no_accounts": ("broker", "Broker connection help"),
+    "broker_error": ("broker", "Broker connection help"),
+    "blocked": ("promotion", "Why the gate is closed"),
+    "phrase": ("promotion", "Why the gate is closed"),
+    "override": ("promotion", "Why the gate is closed"),
+}
+
+
+def _flash_help(code: str | None) -> tuple[str, str]:
+    """``(url, label)`` for the help anchor behind an ``?err=`` code."""
+    anchor, label = _FLASH_HELP.get(code or "", ("", ""))
+    if not anchor:
+        return "", ""
+    return f"{reverse('ui:help')}#{anchor}", label
+
+
+def _tour_done(request) -> bool:
+    """True once the reader dismissed the first-run checklist on the desk."""
+    return (request.session.get("ui_prefs") or {}).get("tour") == "done"
 
 
 def _created_flash(request) -> str:
@@ -2268,6 +2304,51 @@ def how(request):
 
 
 # ---------------------------------------------------------------------------
+# /help/ — the first-run checklist, the glossary and the FAQ
+# ---------------------------------------------------------------------------
+
+
+@login_required
+def help_page(request):
+    """Plain-language help: first run, glossary, FAQ, do / don't.
+
+    Every term here is one the UI actually prints (vote, gross, rebalance
+    grid, kill switch, promotion gate).  The simplified ELI5 copy stays inside
+    ``.e5-simp`` spans, which the stylesheet only shows while developer mode
+    and ELI5 are both on.  The anchors (``#start``, ``#glossary``, ``#faq``,
+    ``#rules``, ``#broker``, ``#accounts``, ``#promotion``) are what the
+    ``?err=`` flash lines link to.
+    """
+    settings_obj = SystemSettings.get_settings()
+    shell = _shell(
+        request,
+        page="help",
+        title="Help",
+        chip="First run \u00b7 glossary \u00b7 FAQ",
+        statusbar_left="Help <b>glossary</b> \u00b7 <b>FAQ</b> \u00b7 <b>first run</b>",
+        statusbar_right="ELI5 copy is <b>developer-only</b>",
+    )
+    shell.update(
+        {
+            "strategy_label": _strategy_label(settings_obj.strategy),
+            "paper": _is_paper(get_active_account(request)),
+        }
+    )
+    return render(request, "ui/help.html", shell)
+
+
+@login_required
+@require_POST
+def tour_done(request):
+    """Dismiss the first-run checklist on the desk (session pref)."""
+    stored = dict(request.session.get("ui_prefs") or {})
+    stored["tour"] = "done"
+    request.session["ui_prefs"] = stored
+    request.session.modified = True
+    return redirect("ui:desk")
+
+
+# ---------------------------------------------------------------------------
 # /compare/ — V8 vs V9: the published comparison and the promotion gate
 # ---------------------------------------------------------------------------
 
@@ -2334,6 +2415,8 @@ def compare(request):
             "state": state,
             "flash_ok": _compare_flash(request),
             "flash_error": _COMPARE_ERRORS.get(request.GET.get("err"), ""),
+            "flash_help_url": _flash_help(request.GET.get("err"))[0],
+            "flash_help_label": _flash_help(request.GET.get("err"))[1],
         }
     )
     return render(request, "ui/compare.html", shell)

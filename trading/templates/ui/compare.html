@@ -5,7 +5,7 @@
     {% if flash_error %}
     <section class="panel span12">
       <div class="card-body">
-        <p class="card-sub" role="alert" style="color:var(--neg);margin:0">{{ flash_error }}</p>
+        <p class="card-sub" role="alert" style="color:var(--neg);margin:0">{{ flash_error }}{% if flash_help_url %} <a class="link-sm" href="{{ flash_help_url }}">{{ flash_help_label }}</a>{% endif %}</p>
       </div>
     </section>
     {% endif %}

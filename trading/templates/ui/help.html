@@ -1,0 +1,182 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+
+    <section class="panel span12" aria-labelledby="start">
+      <div class="card-body">
+        <h2 class="card-title" id="start">Start here</h2>
+        <p class="lede">Five steps from an empty desk to a book you understand. Nothing on this page places an order.</p>
+        <ol class="help-list">
+          <li><b>Create a paper book.</b> On <a href="{% url 'ui:desk' %}">Overview</a>, New account. A paper book uses simulated capital and never sends a broker order.</li>
+          <li><b>Check what the book is.</b> <a href="{% url 'ui:accounts' %}">Accounts</a> lists every book with its paper / live tag, equity and positions.</li>
+          <li><b>Read how the loop works.</b> <a href="{% url 'ui:how' %}">How it works</a> shows today's vote, the target and the next evaluation, from the live replay.</li>
+          <li><b>Review the settings.</b> <a href="{% url 'ui:settings' %}">Settings</a> holds the strategy, the evaluation interval and the kill switch.</li>
+          <li><b>Know the Halt button.</b> Top right. It stops every account from evaluating until you resume; it does not sell anything.</li>
+        </ol>
+        <div class="help-links">
+          <a class="btn btn-ghost" href="{% url 'ui:how' %}">How it works</a>
+          <a class="btn btn-ghost" href="{% url 'ui:compare' %}">V8 vs V9</a>
+          <a class="btn btn-ghost" href="{% url 'ui:settings' %}">Settings</a>
+          <a class="btn btn-ghost" href="{% url 'ui:accounts' %}">Accounts</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel span12" aria-labelledby="glossary">
+      <div class="card-body">
+        <h2 class="card-title" id="glossary">Glossary</h2>
+        <p class="card-sub">The words the pages print, in the order you meet them.</p>
+        <dl class="gloss">
+          <dt>Vote</dt>
+          <dd><span class="e5-tech">The share of SPY's moving-average windows the index closed above. Above half is risk on; below half is risk off and the book goes to cash.</span><span class="e5-simp">It counts how many of SPY's long-run averages the index is above. More than half means it buys; less than half means it sits in cash.</span></dd>
+
+          <dt>Regime</dt>
+          <dd>The label the vote produces: risk on, risk off, or data pending when the replay has no fresh close.</dd>
+
+          <dt>Gross exposure</dt>
+          <dd><span class="e5-tech">The market value of the book's positions divided by its equity. 1.00&times; is fully invested with no borrowing; the ceiling is the cap the strategy is allowed to reach.</span><span class="e5-simp">How much it owns compared with its own money. 1&times; means it spent everything it has; more than 1&times; means it borrowed to own more.</span></dd>
+
+          <dt>Vol scale</dt>
+          <dd>The multiplier that shrinks the target when the market is jumpy and grows it when the market is calm.</dd>
+
+          <dt>Cap scale</dt>
+          <dd>The multiplier that trims the target as gross approaches the ceiling.</dd>
+
+          <dt>Rebalance grid</dt>
+          <dd>The every-N-session schedule the book rebalances on. Cycles between grid dates are logged no-ops: the book is not re-traded just because the daemon woke up.</dd>
+
+          <dt>Market order</dt>
+          <dd>An order filled at the price when the daemon's cycle runs while the market is open, not at the opening print.</dd>
+
+          <dt>Paper book</dt>
+          <dd>Simulated capital. It tracks equity, positions and orders, and never sends a broker order.</dd>
+
+          <dt>Live book</dt>
+          <dd>A connected brokerage account. Switching a book to live needs the typed confirmation phrase and is written to the audit log.</dd>
+
+          <dt>Target portfolio</dt>
+          <dd>The book the strategy trades. Other books are tracked but not traded.</dd>
+
+          <dt>Kill switch</dt>
+          <dd>Stops every account from evaluating until it is cleared. Engaging or clearing it buys and sells nothing.</dd>
+
+          <dt>Drawdown</dt>
+          <dd>The fall from the highest equity point to the lowest point after it.</dd>
+
+          <dt>Sharpe</dt>
+          <dd>Return per unit of volatility. Higher is smoother; it says nothing about direction.</dd>
+
+          <dt>Forward test</dt>
+          <dd>The pre-registered live window that decides whether V9 replaces V8. Its decision date is fixed before any forward read.</dd>
+
+          <dt>Promotion gate</dt>
+          <dd>The checks that must pass before V9 can become the live strategy: no blockers, the forward test at its decision point, and the typed phrase.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="panel span12" aria-labelledby="faq">
+      <div class="card-body">
+        <h2 class="card-title" id="faq">FAQ</h2>
+        <div class="faq">
+          <details>
+            <summary>Why did nothing happen today?</summary>
+            <p>The book only rebalances on its grid. Every other cycle is a logged no-op, so a quiet day is the schedule working, not a failure. <a href="{% url 'ui:how' %}">How it works</a> shows the next evaluation.</p>
+          </details>
+          <details>
+            <summary>Why is the book in cash?</summary>
+            <p>When the vote is below half the regime is risk off and the target is cash. The desk's regime panel shows today's vote and which windows disagree.</p>
+          </details>
+          <details>
+            <summary>Why does my equity differ from the backtest?</summary>
+            <p>The backtest is a simulation with assumed costs and financing. A live book fills at the price when the cycle runs, pays the broker's financing, and starts from the day you created it. The headline is a backtest, not a promise.</p>
+          </details>
+          <details>
+            <summary>What does Halt do?</summary>
+            <p>It engages the kill switch: no account evaluates until you resume. It does not sell positions and it does not cancel anything by itself. Resume clears it and the next cycle runs at the close.</p>
+          </details>
+          <details>
+            <summary>Is this real money?</summary>
+            <p>Only if the book is tagged live. A paper book uses simulated capital. Switching to live needs the typed confirmation phrase, and the change is written to the audit log.</p>
+          </details>
+          <details>
+            <summary>Why can't I promote V9?</summary>
+            <p>The promotion gate on <a href="{% url 'ui:compare' %}">V8 vs V9</a> lists the blockers. Promotion needs the gate open, the pre-registered forward test at its decision point (or the explicit override), and the typed confirmation phrase.</p>
+          </details>
+          <details>
+            <summary>Why does the simulator only reach back about a year and a half?</summary>
+            <p>On the server the simulator reads the live book's own price panel, which starts when the data starts. The longer research panel is a local file and is not shipped with the app.</p>
+          </details>
+          <details>
+            <summary>What happens if I delete an account?</summary>
+            <p>The brokerage authorization is revoked first. If the revoke fails the book is kept and the desk says why, so a connection is never left live behind a deleted book.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel span12" aria-labelledby="rules">
+      <div class="card-body">
+        <h2 class="card-title" id="rules">What to do, what not to do</h2>
+        <div class="help-cols">
+          <div class="do">
+            <h3>Do</h3>
+            <ul class="help-list">
+              <li>Keep the book on paper until the forward test has run its course.</li>
+              <li>Read the status pill before trusting a number: stale data pauses evaluation.</li>
+              <li>Use Halt when something looks wrong, and resume once it is fixed.</li>
+              <li>Check the activity log after a rebalance to see what was sent.</li>
+            </ul>
+          </div>
+          <div class="dont">
+            <h3>Don't</h3>
+            <ul class="help-list">
+              <li>Don't switch a book to live to "test" it.</li>
+              <li>Don't expect a trade every day: the grid decides.</li>
+              <li>Don't compare a live book's equity with the backtest headline.</li>
+              <li>Don't promote V9 before the pre-registered decision point.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel span12" aria-labelledby="broker">
+      <div class="card-body">
+        <h2 class="card-title" id="broker">Broker connection</h2>
+        <p class="card-sub">A connection that fails leaves the book untouched. What the desk says, and what to do:</p>
+        <ul class="help-list">
+          <li><b>The connection expired before it completed.</b> Start the connection again from <a href="{% url 'ui:accounts' %}">Accounts</a>.</li>
+          <li><b>No accounts were found in that authorization.</b> Reconnect and grant account access.</li>
+          <li><b>The connection failed.</b> The details are in the server log; retry from Accounts.</li>
+          <li><b>The authorization could not be revoked.</b> The book was kept. Retry the delete, or revoke the connection in SnapTrade first.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="panel span12" aria-labelledby="accounts">
+      <div class="card-body">
+        <h2 class="card-title" id="accounts">Accounts</h2>
+        <ul class="help-list">
+          <li>Switching accounts changes which book the pages read. It does not trade and it does not change the target portfolio.</li>
+          <li>Deleting a book revokes its brokerage authorization first. If the revoke fails the book is kept and the desk says why.</li>
+          <li>Renaming a book changes the label only.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="panel span12" aria-labelledby="promotion">
+      <div class="card-body">
+        <h2 class="card-title" id="promotion">Promotion gate</h2>
+        <p class="card-sub">V9 is a paper candidate on its own book. It becomes the live strategy only when all three hold:</p>
+        <ul class="help-list">
+          <li>The gate is open: no blockers are listed on <a href="{% url 'ui:compare' %}">V8 vs V9</a>.</li>
+          <li>The pre-registered forward test has reached its decision point, or the override is ticked explicitly.</li>
+          <li>The confirmation phrase is typed exactly as shown.</li>
+        </ul>
+        <p class="card-sub">Rolling back to V8 is one click on the same page and needs no phrase.</p>
+      </div>
+    </section>
+
+{% endblock %}
