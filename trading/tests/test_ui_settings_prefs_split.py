@@ -1,10 +1,9 @@
-"""UI-B14: Settings must not mix instant and Save-gated preferences silently.
+"""Settings: every control is Save-gated — nothing "Applies now".
 
-Theme, ELI5 and Show developer tools write ``/ui/prefs/`` the moment they
-change, while every trading field waits for ``Save changes``.  The page now
-says so (an "Applies now" badge on each reading preference and a footer note),
-Cancel/close puts the reading preferences back, and the whole trading form —
-rapid fire included — is saved in one request instead of two.
+Theme, developer mode and each developer tool are posted with the rest of the
+Settings form.  Flipping a switch or changing the theme only marks the form
+dirty; the server persists the UI preferences in the same successful save as
+the trading fields, and Cancel simply discards the edits.
 """
 
 from __future__ import annotations
@@ -53,43 +52,114 @@ class SettingsPrefsSeparationTests(TestCase):
         )
         self.body = self.client.get(reverse("ui:settings")).content.decode("utf-8")
 
-    def test_reading_preferences_are_labelled_as_applying_immediately(self):
+    def test_no_setting_is_labelled_applies_now(self):
+        self.assertNotIn("Applies now", self.body)
+        self.assertNotIn("apply the moment you change them", self.body)
+        self.assertNotIn("apply immediately", self.body)
+        self.assertNotIn("Reading preferences apply immediately", self.body)
+        self.assertIn("saved with the rest of Settings when you press <b>Save changes</b>", self.body)
+        self.assertIn("All settings are saved together with Save changes", self.body)
+
+    def test_reading_preferences_are_part_of_the_form(self):
         display = self.body.split('id="sec-display"', 1)[1].split("</section>", 1)[0]
         dev = self.body.split('id="sec-dev"', 1)[1].split("</section>", 1)[0]
-        self.assertIn("Applies now", display)
-        self.assertIn("Applies now", dev)
-        self.assertIn("apply the moment you change them", display)
-        self.assertIn("Save changes</b> does not touch them", display)
+        self.assertIn('name="ui_pref_theme"', display)
+        self.assertIn('name="ui_pref_dev"', dev)
+        self.assertIn('name="ui_pref_tool_simulator"', dev)
+        self.assertIn('name="ui_pref_tool_eli5"', dev)
+        self.assertIn('data-field="ui_pref_dev"', dev)
 
-    def test_the_footer_says_reading_preferences_apply_immediately(self):
-        self.assertIn("Reading preferences apply immediately", self.body)
-        self.assertIn("Cancel restores them", self.body)
-
-    def test_cancel_and_close_are_marked_for_the_revert(self):
+    def test_cancel_and_close_are_marked(self):
         self.assertIn('data-cancel-settings', self.body)
         # both the X in the header and the Cancel button in the footer
         self.assertEqual(self.body.count("data-cancel-settings"), 2)
 
-    def test_the_js_reverts_reading_preferences_on_cancel(self):
+    def test_the_js_does_not_apply_or_post_reading_preferences_immediately(self):
         js = _v12_js()
-        self.assertIn("function revertPrefs()", js)
-        self.assertIn("data-cancel-settings", js)
-        self.assertIn("window.__setTheme(prefStart.theme)", js)
-        self.assertIn("window.__setEli5(prefStart.eli5)", js)
-        self.assertIn("window.__setDev(prefStart.dev)", js)
-
-    def test_the_pref_post_survives_the_navigation(self):
-        self.assertIn("keepalive: true", _v12_js())
+        block = js.split("/* ---- 4g. settings save", 1)[1].split(
+            "/* ---- 4h. simulator", 1
+        )[0]
+        self.assertNotIn("revertPrefs", js)
+        self.assertNotIn("window.__setTheme(sel.value)", js)
+        self.assertNotIn("window.__setDev(on)", js)
+        self.assertNotIn("window.__setDevTool(", block)
+        self.assertNotIn("window.__setEli5(", block)
+        self.assertIn("function applySavedPrefs()", block)
+        self.assertIn("localStorage.setItem('instrument-theme', theme)", block)
+        self.assertIn("localStorage.setItem('instrument-dev', devOn ? '1' : '0')", block)
 
     def test_first_paint_clears_eli5_when_localstorage_says_off(self):
-        """A revert writes localStorage '0'; the server-rendered data-eli5="on"
-        must not survive the next page load, or the switch snaps back on."""
+        """A saved 'off' writes localStorage '0'; the server-rendered
+        data-eli5="on" must not survive the next page load."""
         base = _base_html()
         self.assertIn("else if (ev === '0') tools.eli5 = false", base)
         self.assertIn("else r.removeAttribute('data-eli5')", base)
         js = _v12_js()
         self.assertIn("else if (ev === '0') tools.eli5 = false", js)
         self.assertIn("else root.removeAttribute('data-eli5')", js)
+
+
+class SettingsPrefsSaveTests(TestCase):
+    def setUp(self):
+        SystemSettings.objects.update_or_create(
+            pk=1, defaults={"strategy": "v8", "auto_trading_enabled": False}
+        )
+
+    def _save(self, extra=None):
+        data = {
+            "full_form": "1",
+            "strategy": "v8",
+            "format": "json",
+        }
+        if extra:
+            data.update(extra)
+        return self.client.post(reverse("trading:save_settings"), data)
+
+    def test_theme_and_developer_prefs_save_with_the_form(self):
+        response = self._save(
+            {
+                "ui_pref_theme": "light",
+                "ui_pref_dev": "on",
+                "ui_pref_tool_simulator": "on",
+                "ui_pref_tool_eli5": "",
+            }
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+        prefs = self.client.session["ui_prefs"]
+        self.assertEqual(prefs["theme"], "light")
+        self.assertEqual(prefs["dev"], "on")
+        self.assertEqual(prefs["dev_tools"], {"simulator": True, "eli5": False})
+
+        html = self.client.get(reverse("ui:settings")).content.decode("utf-8")
+        self.assertIn('data-theme="light"', html)
+        self.assertIn('data-dev="on"', html)
+        self.assertIn('data-dev-tools="simulator"', html)
+
+    def test_an_invalid_theme_does_not_overwrite_the_stored_one(self):
+        self._save({"ui_pref_theme": "light"})
+        response = self._save({"ui_pref_theme": "neon", "ui_pref_dev": "off"})
+        self.assertEqual(response.status_code, 200)
+        prefs = self.client.session["ui_prefs"]
+        self.assertEqual(prefs["theme"], "light")
+        self.assertEqual(prefs["dev"], "off")
+
+    def test_a_failed_save_does_not_apply_reading_preferences(self):
+        from unittest.mock import patch
+
+        before = dict(self.client.session.get("ui_prefs") or {})
+        with patch.object(SystemSettings, "save", side_effect=RuntimeError("boom")):
+            response = self._save(
+                {
+                    "ui_pref_theme": "light",
+                    "ui_pref_dev": "on",
+                    "ui_pref_tool_simulator": "on",
+                }
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["success"])
+        after = dict(self.client.session.get("ui_prefs") or {})
+        self.assertEqual(after, before)
 
 
 class SettingsSingleRequestSaveTests(TestCase):

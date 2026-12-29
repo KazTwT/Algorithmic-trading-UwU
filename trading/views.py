@@ -3863,6 +3863,7 @@ def save_settings(request):
 
     try:
         mode_change = None
+        pref_update = None
         if "max_capital_per_stock" in request.POST:
             s.max_capital_per_stock = _finite_setting(
                 "max_capital_per_stock", s.max_capital_per_stock
@@ -4012,6 +4013,29 @@ def save_settings(request):
 
         if "developer_mode" in request.POST:
             s.developer_mode = _parse_bool(request.POST.get("developer_mode"))
+
+        # Reading preferences (theme, developer mode and each developer tool)
+        # are part of the same Save changes request as the trading fields.
+        # Nothing in the UI applies or persists them before this POST succeeds.
+        if any(name.startswith("ui_pref_") for name in request.POST):
+            from trading.dev_tools import DEV_TOOL_KEYS
+
+            prefs = dict(request.session.get("ui_prefs") or {})
+            if "ui_pref_theme" in request.POST:
+                theme = str(request.POST.get("ui_pref_theme") or "").strip().lower()
+                if theme in ("dark", "light"):
+                    prefs["theme"] = theme
+            if "ui_pref_dev" in request.POST:
+                prefs["dev"] = "on" if _parse_bool(request.POST.get("ui_pref_dev")) else "off"
+            stored_tools = prefs.get("dev_tools")
+            tools = dict(stored_tools) if isinstance(stored_tools, dict) else {}
+            for key in DEV_TOOL_KEYS:
+                field_name = f"ui_pref_tool_{key}"
+                if field_name in request.POST:
+                    tools[key] = _parse_bool(request.POST.get(field_name))
+            if any(f"ui_pref_tool_{key}" in request.POST for key in DEV_TOOL_KEYS):
+                prefs["dev_tools"] = tools
+            pref_update = prefs
 
         if "short_selling_enabled" in request.POST:
             s.short_selling_enabled = _parse_bool(request.POST.get("short_selling_enabled"))
@@ -4191,6 +4215,11 @@ def save_settings(request):
                 record_mode_change(
                     mode_change[0], mode_change[1], actor=request.user, source="settings"
                 )
+
+        # The DB commit succeeded; only now persist the reading preferences in
+        # the session, so a refused or failed save cannot half-apply them.
+        if pref_update is not None:
+            request.session["ui_prefs"] = pref_update
 
         msg = f"Settings updated successfully! Cap: ${s.max_capital_per_stock:,.0f} | Auto-Trading: {'ON' if s.auto_trading_enabled else 'OFF'} | Rapid-Fire: {'ON' if s.rapid_fire_enabled else 'OFF'} ({s.rapid_fire_interval_seconds}s) | Interval: {s.execution_interval_minutes}m."
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":

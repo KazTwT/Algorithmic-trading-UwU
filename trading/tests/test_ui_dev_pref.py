@@ -71,7 +71,9 @@ class DeveloperPrefTests(TestCase):
         js = b"".join(response.streaming_content).decode("utf-8")
         self.assertIn("window.__setDev", js)
         self.assertIn("localStorage.setItem('instrument-dev'", js)
-        self.assertIn("window.__setDev(on)", js)
+        self.assertIn("localStorage.setItem('instrument-dev', devOn ? '1' : '0')", js)
+        # Flipping the Settings switch must not apply immediately.
+        self.assertNotIn("window.__setDev(on)", js)
 
     def test_switch_follows_the_applied_root_attribute_on_load(self):
         """localStorage is what applies; the switch must not show a stale session copy."""

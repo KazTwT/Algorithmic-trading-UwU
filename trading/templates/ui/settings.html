@@ -492,9 +492,8 @@
       <!-- ===== display ===== -->
       <section class="ovl-sec" id="sec-display" data-sec>
         <h3>How it reads</h3>
-        <p class="ovl-sub">Reading preferences. They change nothing about how the book trades,
-          they apply the moment you change them, and <b>Save changes</b> does not touch them.
-          <b>Cancel</b> puts them back the way they were.</p>
+        <p class="ovl-sub">Reading preferences. They change nothing about how the book trades.
+          They are saved with the rest of Settings when you press <b>Save changes</b>.</p>
         <div class="ovl-rows">
           <div class="row">
             <div class="row-main">
@@ -502,10 +501,9 @@
               <div class="row-s">Dark is the default. Light is a white sheet with the same layout
                 and the same numbers.</div>
             </div>
-            <span class="badge">Applies now</span>
-            <select class="select" id="set-theme" aria-label="Theme">
-              <option value="dark">Dark</option>
-              <option value="light">Light</option>
+            <select class="select" id="set-theme" name="ui_pref_theme" aria-label="Theme">
+              <option value="dark" {% if pref_theme != 'light' %}selected{% endif %}>Dark</option>
+              <option value="light" {% if pref_theme == 'light' %}selected{% endif %}>Light</option>
             </select>
           </div>
         </div>
@@ -514,8 +512,8 @@
       <!-- ===== developer ===== -->
       <section class="ovl-sec" id="sec-dev" data-sec>
         <h3>Developer</h3>
-        <p class="ovl-sub">Tools that are not part of the trading loop. These are reading
-          preferences too — they apply immediately and <b>Cancel</b> puts them back.</p>
+        <p class="ovl-sub">Tools that are not part of the trading loop. They are saved with the
+          rest of Settings when you press <b>Save changes</b>.</p>
         <div class="ovl-rows">
           <div class="row">
             <div class="row-main">
@@ -523,10 +521,11 @@
               <div class="row-s">Reveals the tools below. Turning it on does not turn any of
                 them on — each one has its own switch.</div>
             </div>
-            <span class="badge">Applies now</span>
             <button type="button" class="switch" role="switch"
                     aria-checked="{% if pref_dev == 'on' %}true{% else %}false{% endif %}"
-                    data-switch="developer_mode" aria-label="Show developer tools"></button>
+                    data-switch="developer_mode" data-field="ui_pref_dev"
+                    aria-label="Show developer tools"></button>
+            <input type="hidden" name="ui_pref_dev" value="{% if pref_dev == 'on' %}on{% endif %}">
           </div>
           {% for tool in dev_tools %}
           <div class="row" data-dev-tool-row>
@@ -534,11 +533,13 @@
               <div class="row-t">{{ tool.label }}{% if tool.beta %} <span class="badge badge-warn">Beta</span>{% endif %}</div>
               <div class="row-s">{{ tool.desc }}</div>
             </div>
-            <span class="badge">Applies now</span>
             <button type="button" class="switch" role="switch"
                     aria-checked="{{ tool.on|yesno:'true,false' }}"
                     data-switch="dev_tool:{{ tool.key }}"
+                    data-field="ui_pref_tool_{{ tool.key }}"
                     aria-label="{{ tool.label }}"></button>
+            <input type="hidden" name="ui_pref_tool_{{ tool.key }}"
+                   value="{% if tool.on %}on{% endif %}">
           </div>
           {% endfor %}
         </div>
@@ -553,7 +554,7 @@
         <b>{{ account_count }}</b> account{{ account_count|pluralize }}
       </span>
       <span class="sp"></span>
-      <span class="ovl-note">Reading preferences apply immediately · Cancel restores them</span>
+      <span class="ovl-note">All settings are saved together with Save changes · Cancel discards edits</span>
       <a class="btn btn-ghost" href="{{ settings_next }}" data-cancel-settings>Cancel</a>
       <button type="submit" form="settings-form" class="btn btn-primary">Save changes</button>
     </footer>

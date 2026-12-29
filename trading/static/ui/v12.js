@@ -745,6 +745,7 @@ window.fmtPct = function (v, dp) {
        whose localStorage says "on" while the session says off showed the
        switch off with the feature on, so the switch follows the root. */
     var prefName = btn.getAttribute('data-switch');
+    var fieldName = btn.getAttribute('data-field');
     if (prefName === 'eli5') {
       btn.setAttribute('aria-checked',
         document.documentElement.getAttribute('data-eli5') === 'on' ? 'true' : 'false');
@@ -757,20 +758,22 @@ window.fmtPct = function (v, dp) {
       btn.setAttribute('aria-checked',
         onTools.indexOf(prefName.slice('dev_tool:'.length)) !== -1 ? 'true' : 'false');
     }
+    /* Keep the form field that Save changes posts in step with the applied
+       state shown by the switch. */
+    if (fieldName) {
+      var initialHidden = document.querySelector('input[type="hidden"][name="' + fieldName + '"]');
+      if (initialHidden) {
+        initialHidden.value = btn.getAttribute('aria-checked') === 'true' ? 'on' : '';
+      }
+    }
     btn.addEventListener('click', function () {
       var on = btn.getAttribute('aria-checked') !== 'true';
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
-      var name = btn.getAttribute('data-switch');
+      var name = btn.getAttribute('data-field') || btn.getAttribute('data-switch');
       var hidden = document.querySelector('input[type="hidden"][name="' + name + '"]');
       if (hidden) hidden.value = on ? 'on' : '';
-      if (name === 'eli5' && window.__setEli5) window.__setEli5(on);
-      if (name === 'developer_mode') {
-        if (window.__setDev) window.__setDev(on);
-        else document.documentElement.setAttribute('data-dev', on ? 'on' : 'off');
-      }
-      if (name.indexOf('dev_tool:') === 0 && window.__setDevTool) {
-        window.__setDevTool(name.slice('dev_tool:'.length), on);
-      }
+      /* Every switch in Settings is Save-gated: flipping it only edits the
+         form.  Nothing changes on the server until Save changes succeeds. */
     });
   });
 
@@ -852,10 +855,8 @@ window.fmtPct = function (v, dp) {
 
     var sel = document.getElementById('set-theme');
     if (sel) {
+      /* Reflect what is applied; changing it only edits the form until Save. */
       sel.value = document.documentElement.getAttribute('data-theme') || 'dark';
-      sel.addEventListener('change', function () {
-        if (window.__setTheme) window.__setTheme(sel.value);
-      });
     }
   })();
 
@@ -943,6 +944,46 @@ window.fmtPct = function (v, dp) {
     if (modeSel) modeSel.addEventListener('change', syncLiveConfirm);
     syncLiveConfirm();
 
+    /* Reading preferences are saved by the same POST as the trading fields.
+       Mirror the saved values into localStorage once the server accepts them,
+       so the first-paint script paints the saved theme/dev state on the next
+       page without a second /ui/prefs/ request. */
+    function applySavedPrefs() {
+      var root = document.documentElement;
+      var themeSel = form.querySelector('select[name="ui_pref_theme"]');
+      if (themeSel) {
+        var theme = themeSel.value === 'light' ? 'light' : 'dark';
+        try { localStorage.setItem('instrument-theme', theme); } catch (e) {}
+        root.setAttribute('data-theme', theme);
+      }
+      var devField = form.querySelector('input[name="ui_pref_dev"]');
+      if (devField) {
+        var devOn = devField.value === 'on';
+        try { localStorage.setItem('instrument-dev', devOn ? '1' : '0'); } catch (e) {}
+        root.setAttribute('data-dev', devOn ? 'on' : 'off');
+      }
+      var tools = {};
+      var haveTools = false;
+      Array.prototype.forEach.call(
+        form.querySelectorAll('input[name^="ui_pref_tool_"]'),
+        function (el) {
+          haveTools = true;
+          tools[el.name.slice('ui_pref_tool_'.length)] = el.value === 'on';
+        }
+      );
+      if (haveTools) {
+        try { localStorage.setItem('instrument-dev-tools', JSON.stringify(tools)); } catch (e) {}
+        if ('eli5' in tools) {
+          try { localStorage.setItem('instrument-eli5', tools.eli5 ? '1' : '0'); } catch (e) {}
+        }
+        var onTools = Object.keys(tools).filter(function (key) { return tools[key]; });
+        root.setAttribute('data-dev-tools', onTools.join(' '));
+        if (tools.eli5) root.setAttribute('data-eli5', 'on');
+        else root.removeAttribute('data-eli5');
+      }
+      if (window.__redrawChart) window.__redrawChart();
+    }
+
     function tradingChanges() {
       var now = snapshot(), lines = [];
       Object.keys(TRADING_FIELDS).forEach(function (name) {
@@ -1012,6 +1053,7 @@ window.fmtPct = function (v, dp) {
          applied. */
       post(form.action, main.toString())
         .then(function () {
+          applySavedPrefs();
           leaving = true;
           if (saved) saved.innerHTML = 'Saved <b>just now</b> · applies to the next cycle';
           /* Close Settings and go back to the page it was opened from.  The
@@ -1032,50 +1074,13 @@ window.fmtPct = function (v, dp) {
         });
     });
 
-    /* Reading preferences (theme, ELI5, developer tools) apply the moment they
-       change — they are not part of Save changes.  Cancel and the close X put
-       them back to what they were when Settings opened, so leaving without
-       saving never silently keeps a new look. */
-    var root = document.documentElement;
-    var prefStart = {
-      theme: root.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
-      eli5: root.getAttribute('data-eli5') === 'on',
-      dev: root.getAttribute('data-dev') !== 'off',
-      tools: (root.getAttribute('data-dev-tools') || '').split(/\s+/).filter(Boolean)
-    };
-    function devToolKeys() {
-      var keys = [];
-      Array.prototype.forEach.call(
-        document.querySelectorAll('[data-switch^="dev_tool:"]'),
-        function (b) { keys.push(b.getAttribute('data-switch').slice('dev_tool:'.length)); }
-      );
-      return keys;
-    }
-    function revertPrefs() {
-      var theme = root.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-      if (theme !== prefStart.theme && window.__setTheme) window.__setTheme(prefStart.theme);
-      var sel = document.getElementById('set-theme');
-      if (sel) sel.value = prefStart.theme;
-      if ((root.getAttribute('data-eli5') === 'on') !== prefStart.eli5 && window.__setEli5) {
-        window.__setEli5(prefStart.eli5);
-      }
-      if ((root.getAttribute('data-dev') !== 'off') !== prefStart.dev && window.__setDev) {
-        window.__setDev(prefStart.dev);
-      }
-      devToolKeys().forEach(function (key) {
-        var was = prefStart.tools.indexOf(key) !== -1;
-        var now = (root.getAttribute('data-dev-tools') || '').split(/\s+/).indexOf(key) !== -1;
-        if (was !== now && window.__setDevTool) window.__setDevTool(key, was);
-      });
-    }
     /* ---- dirty state ---------------------------------------------------
        Settings is a modal: the X, Cancel and the browser Back button all
        leave the page, and every one of them used to drop the edits without a
        word.  Compare the form against the values the page loaded with,
        disable Save while nothing changed, and make leaving ask first.
-       Reading preferences are not part of this: they apply and persist the
-       moment they change, so they are never "unsaved" — Cancel still puts
-       them back through revertPrefs(). */
+       Reading preferences are part of this diff too: nothing in Settings
+       applies or persists until Save changes succeeds. */
     var leaving = false;
     var saving = false;
     var lastDirty = null;
@@ -1120,7 +1125,6 @@ window.fmtPct = function (v, dp) {
       function (el) {
         el.addEventListener('click', function (e) {
           if (!confirmLeave()) { e.preventDefault(); return; }
-          revertPrefs();
         });
       }
     );

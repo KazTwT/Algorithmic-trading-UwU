@@ -5,9 +5,9 @@ leave the page, and every one of them used to drop the edits without a word.
 The form now diffs itself against the values the page loaded with, disables
 Save while nothing changed, shows an "Unsaved changes" note in the footer, and
 confirms before Cancel / close / Back leave the page.  Reading preferences are
-not part of that diff: they apply and persist the moment they change, so they
-are never unsaved (Cancel still restores them).  A successful save sets
-``leaving`` first so the navigation it triggers is not blocked by the guard.
+part of that diff too — nothing in Settings applies or persists until Save
+changes succeeds.  A successful save sets ``leaving`` first so the navigation
+it triggers is not blocked by the guard.
 """
 
 from __future__ import annotations
@@ -52,12 +52,14 @@ class SettingsDirtyGuardTests(TestCase):
         self.assertIn("function isDirty()", block)
         self.assertIn("Object.keys(initial).some", block)
 
-    def test_reading_preferences_are_not_unsaved_changes(self):
-        """They apply and persist immediately, so Save has nothing to apply."""
+    def test_reading_preferences_are_part_of_the_unsaved_diff(self):
         block = _settings_block()
         self.assertNotIn("prefsDirty", block)
+        self.assertNotIn("revertPrefs", block)
         self.assertIn("function isDirty()", block)
         self.assertIn("var now = snapshot();", block)
+        # snapshot() walks form.elements, which now includes ui_pref_* fields
+        self.assertIn("form.elements", block)
 
     def test_save_is_disabled_while_nothing_changed(self):
         block = _settings_block()
@@ -80,7 +82,7 @@ class SettingsDirtyGuardTests(TestCase):
         cancel = block.split("document.querySelectorAll('[data-cancel-settings]')", 1)[1]
         self.assertIn("confirmLeave()", cancel)
         self.assertIn("e.preventDefault()", cancel)
-        self.assertIn("revertPrefs()", cancel)
+        self.assertNotIn("revertPrefs", cancel)
 
     def test_browser_back_is_guarded(self):
         block = _settings_block()
