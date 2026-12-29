@@ -514,7 +514,8 @@
         <h3>Developer</h3>
         <p class="ovl-sub">Tools that are not part of the trading loop. They are saved with the
           rest of Settings when you press <b>Save changes</b>.</p>
-        <div class="ovl-rows">
+        <div class="ovl-rows" data-dev-tools-list
+             data-dev-draft="{% if pref_dev == 'on' %}on{% else %}off{% endif %}">
           <div class="row">
             <div class="row-main">
               <div class="row-t">Show developer tools</div>

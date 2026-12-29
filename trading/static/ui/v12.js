@@ -766,12 +766,25 @@ window.fmtPct = function (v, dp) {
         initialHidden.value = btn.getAttribute('aria-checked') === 'true' ? 'on' : '';
       }
     }
+    if (prefName === 'developer_mode') {
+      /* The tool rows are part of the form; revealing them is a draft-only
+         disclosure and does not apply developer mode before Save. */
+      var devList = document.querySelector('[data-dev-tools-list]');
+      if (devList) {
+        devList.setAttribute('data-dev-draft',
+          btn.getAttribute('aria-checked') === 'true' ? 'on' : 'off');
+      }
+    }
     btn.addEventListener('click', function () {
       var on = btn.getAttribute('aria-checked') !== 'true';
       btn.setAttribute('aria-checked', on ? 'true' : 'false');
       var name = btn.getAttribute('data-field') || btn.getAttribute('data-switch');
       var hidden = document.querySelector('input[type="hidden"][name="' + name + '"]');
       if (hidden) hidden.value = on ? 'on' : '';
+      if (prefName === 'developer_mode') {
+        var list = document.querySelector('[data-dev-tools-list]');
+        if (list) list.setAttribute('data-dev-draft', on ? 'on' : 'off');
+      }
       /* Every switch in Settings is Save-gated: flipping it only edits the
          form.  Nothing changes on the server until Save changes succeeds. */
     });

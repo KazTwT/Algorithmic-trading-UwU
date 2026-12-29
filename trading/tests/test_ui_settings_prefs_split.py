@@ -45,6 +45,11 @@ def _base_html() -> str:
     return path.read_text(encoding="utf-8")
 
 
+def _v12_css() -> str:
+    path = Path(django_settings.BASE_DIR) / "trading" / "static" / "ui" / "v12.css"
+    return path.read_text(encoding="utf-8")
+
+
 class SettingsPrefsSeparationTests(TestCase):
     def setUp(self):
         SystemSettings.objects.update_or_create(
@@ -68,6 +73,19 @@ class SettingsPrefsSeparationTests(TestCase):
         self.assertIn('name="ui_pref_tool_simulator"', dev)
         self.assertIn('name="ui_pref_tool_eli5"', dev)
         self.assertIn('data-field="ui_pref_dev"', dev)
+
+    def test_developer_tool_rows_reveal_as_draft_without_applying(self):
+        """Turning the master switch on reveals the tool rows inside the form
+        before Save, but only the draft wrapper attribute changes."""
+        dev = self.body.split('id="sec-dev"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("data-dev-tools-list", dev)
+        self.assertIn('data-dev-draft="off"', dev)
+        css = _v12_css()
+        self.assertNotIn('html:not([data-dev="on"]) [data-dev-tool-row]', css)
+        self.assertIn('.ovl-rows[data-dev-draft="off"] [data-dev-tool-row]{display:none}', css)
+        js = _v12_js()
+        self.assertIn("data-dev-tools-list", js)
+        self.assertIn("setAttribute('data-dev-draft'", js)
 
     def test_cancel_and_close_are_marked(self):
         self.assertIn('data-cancel-settings', self.body)

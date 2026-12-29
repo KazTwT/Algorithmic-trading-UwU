@@ -828,7 +828,7 @@ html:not([data-dev="on"]) [data-dev-only]{display:none}
 /* Each developer tool has its own switch: the master switch reveals the tool,
    the tool's own toggle decides whether it is actually on. */
 html:not([data-dev-tools~="simulator"]) [data-dev-tool="simulator"]{display:none}
-html:not([data-dev="on"]) [data-dev-tool-row]{display:none}
+.ovl-rows[data-dev-draft="off"] [data-dev-tool-row]{display:none}
 
 /* ============ why: hover/focus reason on a table cell ============ */
 .why{

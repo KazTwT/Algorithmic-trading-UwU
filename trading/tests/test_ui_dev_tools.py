@@ -143,13 +143,23 @@ class DevToolSettingsPageTests(TestCase):
             self.assertIn(f'data-switch="dev_tool:{key}"', dev)
         self.assertIn('data-switch="developer_mode"', dev)
 
-    def test_the_tool_rows_are_hidden_while_developer_mode_is_off(self):
+    def test_the_tool_rows_follow_the_draft_master_switch_in_settings(self):
         css = _v12_css()
-        self.assertIn('html:not([data-dev="on"]) [data-dev-tool-row]{display:none}', css)
+        self.assertIn('.ovl-rows[data-dev-draft="off"] [data-dev-tool-row]{display:none}', css)
+        self.assertNotIn('html:not([data-dev="on"]) [data-dev-tool-row]', css)
         self.assertIn(
             'html:not([data-dev-tools~="simulator"]) [data-dev-tool="simulator"]{display:none}',
             css,
         )
+        body = self._settings()
+        dev = body.split('id="sec-dev"', 1)[1].split("</section>", 1)[0]
+        self.assertIn('data-dev-tools-list', dev)
+        self.assertIn('data-dev-draft="off"', dev)
+        session = self.client.session
+        session["ui_prefs"] = {"dev": "on"}
+        session.save()
+        dev = self._settings().split('id="sec-dev"', 1)[1].split("</section>", 1)[0]
+        self.assertIn('data-dev-draft="on"', dev)
 
     def test_the_root_attributes_carry_the_master_and_tool_state(self):
         enable_dev_tool(self.client, "simulator")
