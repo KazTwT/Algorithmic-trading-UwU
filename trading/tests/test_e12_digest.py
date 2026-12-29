@@ -169,10 +169,15 @@ class PayloadTests(TestCase):
             status="FILLED",
             source="v8",
         )
-        AutomationLog.objects.create(
+        error_log = AutomationLog.objects.create(
             action="ERROR",
             status="ERROR",
             details="<script>alert(1)</script> broker timeout",
+        )
+        # ``timestamp`` is auto_now_add, so pin it inside the digest window;
+        # otherwise the test only passes while the wall clock is before ``now``.
+        AutomationLog.objects.filter(pk=error_log.pk).update(
+            timestamp=self.now - timedelta(hours=1)
         )
 
     def test_build_digest_reports_the_equity_change(self):

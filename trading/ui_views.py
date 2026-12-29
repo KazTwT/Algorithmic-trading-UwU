@@ -1496,6 +1496,9 @@ def create_account(request):
     the same creation path with the same safety default: a brand-new book is never
     handed to the background engine until the user turns auto-trading on.
     """
+    if not request.user.is_staff:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("Staff only.")
     name = trim_portfolio_name(request.POST.get("name") or "")
     if not name:
         name = f"Paper {to_eastern_time(timezone.now()):%b %d %H:%M}"
@@ -1539,6 +1542,9 @@ def switch_account(request, portfolio_id):
     and ``SystemSettings.target_portfolio`` move together, and the dashboard
     caches are dropped so the next render is the new book's numbers.
     """
+    if not request.user.is_staff:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("Staff only.")
     portfolio = require_owned(request, portfolio_id)
     if not portfolio.is_active:
         # A soft-deleted book must not become the engine's target again.
@@ -2445,6 +2451,9 @@ def digest_page(request):
 @require_POST
 def digest_send_test(request):
     """Send one test digest now — the only send the page can trigger."""
+    if not request.user.is_staff:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("Staff only.")
     from trading.services import digest
 
     result = digest.send_digest(digest.PERIOD_TEST, force=True)
@@ -2541,6 +2550,9 @@ def compare_promote(request):
     and — while the pre-registered forward test has not reached its decision
     point — the override box is ticked.  Nothing here is automatic.
     """
+    if not request.user.is_staff:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("Staff only.")
     from trading.services import v9_compare
 
     settings_obj = SystemSettings.get_settings()
@@ -2569,6 +2581,9 @@ def compare_promote(request):
 @require_POST
 def compare_rollback(request):
     """One-click rollback: V9 -> V8.  Always allowed, never gated."""
+    if not request.user.is_staff:
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied("Staff only.")
     settings_obj = SystemSettings.get_settings()
     if settings_obj.strategy != "v8":
         settings_obj.strategy = "v8"

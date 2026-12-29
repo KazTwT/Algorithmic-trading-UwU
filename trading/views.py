@@ -9,6 +9,7 @@ from django.core.cache import cache
 from datetime import timedelta
 
 import uuid
+import math
 import re
 import secrets
 import logging
@@ -1579,7 +1580,7 @@ def snaptrade_callback(request):
 
 def execute_trade(request, portfolio_id):
     """Execute a manual trade for a portfolio (routes to broker if connected, otherwise paper executes via OrderRouterService)"""
-    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id, is_active=True)
 
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
@@ -1651,6 +1652,16 @@ def execute_trade(request, portfolio_id):
             return _err_res(
                 'trail_percent must be a positive finite number.', status=400
             )
+
+    if order_type == 'LIMIT' and limit_price is None:
+        return _err_res('limit_price is required for LIMIT orders.', status=400)
+    if order_type == 'STOP' and stop_price is None:
+        return _err_res('stop_price is required for STOP orders.', status=400)
+    if order_type == 'STOP_LIMIT':
+        if limit_price is None or stop_price is None:
+            return _err_res('limit_price and stop_price are required for STOP_LIMIT orders.', status=400)
+    if order_type == 'TRAILING_STOP' and trail_percent is None:
+        return _err_res('trail_percent is required for TRAILING_STOP orders.', status=400)
 
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
     meta = SP500_UNIVERSE.get(stock_ticker, {})
@@ -1786,7 +1797,7 @@ def execute_trade(request, portfolio_id):
 
 def cancel_order_view(request, portfolio_id, trade_id):
     """Cancels a pending or open order for a portfolio."""
-    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id, is_active=True)
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
@@ -1835,6 +1846,13 @@ def execute_signal_trade(request, signal_id):
 
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+
+    if getattr(signal, "is_executed", False):
+        return JsonResponse({'success': False, 'error': 'Signal already executed.'}, status=409)
+
+    settings_obj = SystemSettings.get_settings()
+    if settings_obj.kill_switch_active and signal.signal_type == 'BUY':
+        return JsonResponse({'success': False, 'error': 'Kill switch is active; BUY blocked.'}, status=403)
 
     from trading.services.v8_panel import universe_tickers
 
@@ -1934,6 +1952,14 @@ def execute_signal_trade(request, signal_id):
             'error': 'A portfolio cycle or manual order is already running for this portfolio.',
         }, status=409)
     try:
+        with transaction.atomic():
+            claimed = TradingSignal.objects.select_for_update().filter(id=signal_id, is_executed=False).first()
+            if not claimed:
+                return JsonResponse({'success': False, 'error': 'Signal already executed or dismissed.'}, status=409)
+            # Claim before external routing to prevent double-submit races.
+            claimed.is_executed = True
+            claimed.save(update_fields=['is_executed'])
+            signal = claimed
         router = get_order_router(portfolio)
         trade = router.route_order(
             portfolio=portfolio,
@@ -1953,6 +1979,7 @@ def execute_signal_trade(request, signal_id):
             stop_loss_price=signal.stop_price or (price * (Decimal("1.00") - (Decimal(str(sys_settings.stop_loss_pct or "6.50")) / Decimal("100.00")))) if signal.signal_type == "BUY" else None,
         )
         if not trade:
+            TradingSignal.objects.filter(id=signal_id).update(is_executed=False)
             return JsonResponse(
                 {
                     'success': False,
@@ -1962,6 +1989,7 @@ def execute_signal_trade(request, signal_id):
             )
 
         if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
+            TradingSignal.objects.filter(id=signal_id).update(is_executed=False)
             err_reason = getattr(trade, 'rejection_reason', None) or f"Broker order status: {trade.status}"
             return JsonResponse({
                 'success': False,
@@ -1971,12 +1999,14 @@ def execute_signal_trade(request, signal_id):
             }, status=400)
 
     except RiskViolationError as rve:
+        TradingSignal.objects.filter(id=signal_id).update(is_executed=False)
         return JsonResponse({
             'success': False,
             'error': f'Risk Guardrail Rejection: {rve.message}',
             'risk_code': rve.risk_code,
         }, status=400)
     except Exception as e:
+        TradingSignal.objects.filter(id=signal_id).update(is_executed=False)
         logger.error(f"Error executing {signal.signal_type} trade for {signal.stock.ticker}: {e}", exc_info=True)
         return JsonResponse({
             'success': False,
@@ -2013,6 +2043,9 @@ def generate_signals(request):
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
 
     from trading.services.autotrader import AutoTraderService
 
@@ -2066,6 +2099,9 @@ def delete_pending_signals(request):
     """Delete every pending (unexecuted) trading signal from the queue."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
 
     # Only the queue.  Executed signals are the record of what became an order;
     # a "clear pending" click used to wipe that history too.
@@ -2081,6 +2117,9 @@ def unpend_signal(request, signal_id):
     """Dismiss/unpend a single pending signal."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
 
     sig = TradingSignal.objects.filter(id=signal_id).first()
     if not sig:
@@ -2653,20 +2692,14 @@ def execute_all_rebalance(request):
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
     is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-    if is_killed:
-        return JsonResponse({
-            'success': False,
-            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
-        }, status=400)
-
     cb_res = risk_mgr.check_circuit_breaker(portfolio)
-    if cb_res['triggered']:
-        return JsonResponse({
-            'success': False,
-            'error': f'Risk Guardrail: {cb_res["reason"]}',
-        }, status=400)
+    buys_blocked_reason = None
+    if is_killed:
+        buys_blocked_reason = f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}'
+    elif cb_res.get('triggered'):
+        buys_blocked_reason = f'Risk Guardrail: {cb_res["reason"]}'
 
-    # 1. Execute SELLs first (harvest gains & free cash)
+    # 1. Execute SELLs first (harvest gains & free cash) even when buys are blocked.
     from trading.services.process_lock import (
         interprocess_lock,
         portfolio_rebalance_lock_name,
@@ -2683,27 +2716,31 @@ def execute_all_rebalance(request):
             portfolio, user_secret, use_broker, trading_executor, risk_mgr
         )
 
-        # Refresh portfolio state if broker is connected and sells executed
-        if use_broker and sold_trades:
-            try:
-                if hasattr(trading_executor, "sync_portfolio_positions"):
-                    trading_executor.sync_portfolio_positions(
-                        portfolio,
-                        user_secret=user_secret,
-                        # This view already holds the per-portfolio
-                        # rebalance lock; without this flag the sync decorator
-                        # tries to re-acquire it, fails, and silently returns
-                        # stale local positions just before the BUY leg.
-                        already_locked=True,
-                    )
-                portfolio.refresh_from_db()
-            except Exception as sync_ex:
-                logger.warning(f"[Rebalance] Post-sell sync note: {sync_ex}")
+        bought_trades, buy_fails, total_invested = [], [], 0
+        if buys_blocked_reason:
+            buy_fails = [{'ticker': '*', 'side': 'BUY', 'error': buys_blocked_reason}]
+        else:
+            # Refresh portfolio state if broker is connected and sells executed
+            if use_broker and sold_trades:
+                try:
+                    if hasattr(trading_executor, "sync_portfolio_positions"):
+                        trading_executor.sync_portfolio_positions(
+                            portfolio,
+                            user_secret=user_secret,
+                            # This view already holds the per-portfolio
+                            # rebalance lock; without this flag the sync decorator
+                            # tries to re-acquire it, fails, and silently returns
+                            # stale local positions just before the BUY leg.
+                            already_locked=True,
+                        )
+                    portfolio.refresh_from_db()
+                except Exception as sync_ex:
+                    logger.warning(f"[Rebalance] Post-sell sync note: {sync_ex}")
 
-        # 2. Execute BUYs next
-        bought_trades, buy_fails, total_invested, _ = _execute_portfolio_buys_batch(
-            portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
-        )
+            # 2. Execute BUYs next
+            bought_trades, buy_fails, total_invested, _ = _execute_portfolio_buys_batch(
+                portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
+            )
 
     total_executed = len(sold_trades) + len(bought_trades)
     all_fails = sell_fails + buy_fails
@@ -2784,7 +2821,7 @@ def sync_portfolio(request, portfolio_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     
-    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id, is_active=True)
     
     # Backend-aware connectivity: the sync/arming endpoint must work for an
     # Alpaca-direct account too, not only for SnapTrade.
@@ -2903,6 +2940,9 @@ def add_custom_stock(request):
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
 
     is_native_html = request.POST.get('format') == 'html'
 
@@ -3224,6 +3264,11 @@ def discover_market_momentum(request):
     Market-Wide Momentum Scanner using Massive's Grouped Daily Aggs.
     Consumes ONLY 2 API calls total, but scans thousands of stocks across the entire market!
     """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
     limit_param = request.GET.get('limit', 50)
     try:
         limit = int(limit_param)
@@ -3393,6 +3438,9 @@ def toggle_stock_status(request, ticker):
     """Toggle stock active status for algorithmic screening."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
     stock = get_object_or_404(Stock, ticker=ticker.upper().strip())
     stock.is_active = not stock.is_active
     stock.save(update_fields=['is_active'])
@@ -3409,6 +3457,9 @@ def delete_stock(request, ticker):
     """Remove an unused stock; pause instead of cascading ledger/history rows."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
     stock = get_object_or_404(Stock, ticker=ticker.upper().strip())
     tk = stock.ticker
     # V8's reference tickers are a production input.  Their bars are the
@@ -3528,6 +3579,9 @@ def refresh_all_stocks(request):
     """Backfill and refresh price data for all tracked stocks in a background thread."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
     
     import threading
     from trading.services.massive_client import get_massive_client
@@ -3602,7 +3656,7 @@ def liquidate_all_positions(request, portfolio_id):
     """Emergency liquidate: Sell 100% of all open positions in portfolio via OrderRouter."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
-    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id)
+    portfolio = get_object_or_404(_visible_portfolios(request), id=portfolio_id, is_active=True)
     positions = list(portfolio.positions.exclude(quantity=0).select_related('stock'))
 
     from trading.services.order_router import OPEN_ORDER_STATUSES, get_order_router
@@ -3833,35 +3887,42 @@ def save_settings(request):
                 s.strategy = chosen_strat
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
-            if val.endswith("s") or val.startswith("sec"):
-                clean_s = re.sub(r"[^\d.]", "", val)
-                sec_val = int(float(clean_s)) if clean_s else 5
-                s.rapid_fire_enabled = True
-                s.rapid_fire_interval_seconds = max(2, min(3600, sec_val))
-                s.execution_interval_minutes = 1
-            elif val in ("0", "rapid", "realtime"):
-                s.rapid_fire_enabled = True
-                s.rapid_fire_interval_seconds = 5
-                s.execution_interval_minutes = 1
-            else:
-                try:
+            try:
+                if val.endswith("s") or val.startswith("sec"):
+                    clean_s = re.sub(r"[^\d.]", "", val)
+                    sec_val = float(clean_s) if clean_s else 5.0
+                    if not math.isfinite(sec_val):
+                        raise ValueError("non-finite interval")
+                    sec_val = int(sec_val)
+                    s.rapid_fire_enabled = True
+                    s.rapid_fire_interval_seconds = max(2, min(3600, sec_val))
+                    s.execution_interval_minutes = 1
+                elif val in ("0", "rapid", "realtime"):
+                    s.rapid_fire_enabled = True
+                    s.rapid_fire_interval_seconds = 5
+                    s.execution_interval_minutes = 1
+                else:
                     clean_m = re.sub(r"[^\d.]", "", val)
                     float_min = float(clean_m) if clean_m else 15.0
+                    if not math.isfinite(float_min):
+                        raise ValueError("non-finite interval")
                     if float_min < 1.0:
                         s.rapid_fire_enabled = True
-                        s.rapid_fire_interval_seconds = max(2, int(round(float_min * 60)))
+                        s.rapid_fire_interval_seconds = max(2, min(3600, int(round(float_min * 60))))
                         s.execution_interval_minutes = 1
                     else:
                         s.rapid_fire_enabled = False
                         s.execution_interval_minutes = max(1, min(1440, int(round(float_min))))
-                except (ValueError, TypeError):
-                    s.execution_interval_minutes = 15
-                    s.rapid_fire_enabled = False
+            except (ValueError, TypeError, OverflowError):
+                # Keep stored cadence on malformed input; never reset to defaults.
+                pass
         if "target_portfolio_id" in request.POST:
-            pid = request.POST.get("target_portfolio_id")
+            pid = str(request.POST.get("target_portfolio_id") or "").strip()
             if pid:
-                tp = _visible_portfolios(request).filter(id=pid, is_active=True).first()
-                s.target_portfolio = tp
+                if pid.isdigit():
+                    tp = _visible_portfolios(request).filter(id=int(pid), is_active=True).first()
+                    s.target_portfolio = tp
+                # else: malformed value - keep stored target
             else:
                 s.target_portfolio = None
         if "execution_mode" in request.POST:
@@ -4327,6 +4388,9 @@ def clear_automation_logs(request):
     """Clear audit logs."""
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+    denied = _staff_only(request)
+    if denied:
+        return denied
 
     count = AutomationLog.objects.all().delete()[0]
     return JsonResponse({"success": True, "message": f"Cleared {count} audit log records."})
@@ -4578,17 +4642,27 @@ def api_recent_trades(request):
         portfolio_id = int(portfolio_id_raw) if (portfolio_id_raw and portfolio_id_raw.isdigit()) else None
         limit = int(limit_raw) if (limit_raw and limit_raw.isdigit()) else 50
 
-        if portfolio_id is not None and not _visible_portfolios(request).filter(id=portfolio_id).exists():
-            return JsonResponse({
-                "success": False,
-                "error": "Portfolio not found.",
-                "latest_id": 0,
-                "has_more": False,
-                "trades": [],
-                "count": 0,
-            }, status=404)
+        visible_ids = list(_visible_portfolios(request).values_list("id", flat=True))
+        if portfolio_id is not None:
+            if portfolio_id not in visible_ids:
+                return JsonResponse({
+                    "success": False,
+                    "error": "Portfolio not found.",
+                    "latest_id": 0,
+                    "has_more": False,
+                    "trades": [],
+                    "count": 0,
+                }, status=404)
+            scoped_ids = [portfolio_id]
+        else:
+            scoped_ids = visible_ids
 
-        data = publisher.get_recent_trades(since_id=since_id, limit=limit, portfolio_id=portfolio_id)
+        data = publisher.get_recent_trades(
+            since_id=since_id,
+            limit=limit,
+            portfolio_id=portfolio_id,
+            portfolio_ids=scoped_ids,
+        )
         return JsonResponse(data)
     except Exception as e:
         logger.error(f"Error in api_recent_trades: {e}", exc_info=True)
@@ -4599,7 +4673,7 @@ def api_recent_trades(request):
             "has_more": False,
             "trades": [],
             "count": 0,
-        })
+        }, status=500)
 
 
 def api_notification_stream(request):
@@ -4619,8 +4693,13 @@ def api_notification_stream(request):
     bus = get_notification_bus()
     portfolio_id_raw = request.GET.get("portfolio_id")
     p_id = int(portfolio_id_raw) if (portfolio_id_raw and portfolio_id_raw.isdigit()) else None
-    if p_id is not None and not _visible_portfolios(request).filter(id=p_id).exists():
-        return JsonResponse({"success": False, "error": "Portfolio not found."}, status=404)
+    visible_ids = list(_visible_portfolios(request).values_list("id", flat=True))
+    if p_id is not None:
+        if p_id not in visible_ids:
+            return JsonResponse({"success": False, "error": "Portfolio not found."}, status=404)
+        allowed_portfolio_ids = {p_id}
+    else:
+        allowed_portfolio_ids = set(visible_ids)
 
     # Determine catch-up ID from Last-Event-ID header or query param
     header_last_id = request.headers.get("Last-Event-ID") or request.META.get("HTTP_LAST_EVENT_ID")
@@ -4646,7 +4725,9 @@ def api_notification_stream(request):
             if since_id > 0:
                 missed = bus.get_history(since_id=since_id, filter_portfolio_id=p_id, limit=50)
                 for ev in missed:
-                    yield ev.to_sse()
+                    ev_pid = (ev.data or {}).get("portfolio_id")
+                    if ev_pid is None or ev_pid in allowed_portfolio_ids:
+                        yield ev.to_sse()
 
             # 3. Non-blocking event check: deliver any queued events immediately and exit to protect WSGI threads
             bus.sync_unbroadcasted_trades(limit=10)
@@ -4654,7 +4735,9 @@ def api_notification_stream(request):
             while time.time() - stream_start < 1.0:
                 event = subscriber.get(timeout=0.2)
                 if event is not None:
-                    yield event.to_sse()
+                    ev_pid = (event.data or {}).get("portfolio_id")
+                    if ev_pid is None or ev_pid in allowed_portfolio_ids:
+                        yield event.to_sse()
                 else:
                     break
             yield ": ping\n\n"
@@ -4679,6 +4762,9 @@ def api_notification_stats(request):
     Returns real-time diagnostics and telemetry on the notification broadcast queue.
     Useful for health checks, backpressure monitoring, and queue profiling.
     """
+    denied = _staff_only(request)
+    if denied:
+        return denied
     from trading.services.notification_queue import get_notification_bus
 
     bus = get_notification_bus()
@@ -4757,6 +4843,9 @@ def api_watchdog_status(request):
 
 def api_bot_activity(request):
     """API endpoint providing the latest bot audit logs for the dashboard live console."""
+    denied = _staff_only(request)
+    if denied:
+        return denied
     limit = _coerce_int(request.GET.get('limit'), 20, minimum=1, maximum=50)
     action_filter = request.GET.get('action')
     qs = AutomationLog.objects.all()

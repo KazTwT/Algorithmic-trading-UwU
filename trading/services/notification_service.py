@@ -447,6 +447,7 @@ class NotificationPublisher:
         since_id: Optional[int] = None,
         limit: int = 50,
         portfolio_id: Optional[int] = None,
+        portfolio_ids: Optional[list[int]] = None,
     ) -> Dict[str, Any]:
         """
         Retrieves recent trade notifications with continuous streaming cursor support.
@@ -460,6 +461,8 @@ class NotificationPublisher:
         qs = Trade.objects.select_related("stock", "portfolio")
         if portfolio_id is not None:
             qs = qs.filter(portfolio_id=portfolio_id)
+        elif portfolio_ids is not None:
+            qs = qs.filter(portfolio_id__in=portfolio_ids)
 
         latest_portfolio_id = qs.order_by("-id").values_list("id", flat=True).first() or 0
 

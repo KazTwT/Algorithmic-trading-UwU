@@ -963,6 +963,25 @@ window.fmtPct = function (v, dp) {
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!form.checkValidity()) {
+        var invalids = Array.prototype.slice.call(form.querySelectorAll(':invalid'));
+        var visibleInvalid = null;
+        for (var i = 0; i < invalids.length; i++) {
+          if (invalids[i].offsetParent !== null) { visibleInvalid = invalids[i]; break; }
+        }
+        if (visibleInvalid) {
+          var section = visibleInvalid.closest('[data-settings-section], details, .settings-section, .card');
+          if (section) {
+            if (section.tagName === 'DETAILS') section.open = true;
+            section.classList.remove('collapsed', 'hidden');
+          }
+          form.reportValidity();
+          return;
+        }
+        // Only hidden invalid fields remain (e.g. stale hidden numeric/email inputs).
+        // Don't block save; the server validates/coerces values anyway.
+        console.warn('Settings save: ignoring hidden invalid fields:', invalids.map(function (el) { return el.name || el.id; }));
+      }
       if (liveRow && modeSel && modeSel.value === 'broker' && !wasBroker) {
         var typed = ((livePhrase && livePhrase.value) || '').trim();
         if (typed !== liveRow.getAttribute('data-phrase')) {

@@ -122,7 +122,7 @@ class MassiveAPIClient:
             # Choose minimum range param to preserve bandwidth (<35KB) while ensuring full historical coverage
             range_param = "2y"
             if s_date:
-                days_back = (datetime.now().date() - s_date).days
+                days_back = (datetime.now(timezone.utc).date() - s_date).days
                 if days_back > 750:
                     range_param = "5y"
                 elif days_back <= 30:
@@ -390,7 +390,7 @@ class MassiveAPIClient:
             Dict with ticker as key and dict with 'price_12m' and 'price_1m' as values
         """
         if calculation_date is None:
-            calculation_date = datetime.now().date()
+            calculation_date = datetime.now(timezone.utc).date()
 
         twelve_months_ago = calculation_date - timedelta(days=365)
         one_month_ago = calculation_date - timedelta(days=30)

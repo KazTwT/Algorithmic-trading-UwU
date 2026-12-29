@@ -653,10 +653,22 @@ def send_digest(
         )
         return {"status": "skipped", "reason": "no_recipient", "period": period}
 
+    from django.core.cache import cache
+    lock_key = f"digest-send:{period}:{slot.isoformat()}"
+    if not force and not cache.add(lock_key, "1", timeout=300):
+        return {"status": "skipped", "reason": "already_sending", "period": period, "slot": slot}
+    if force:
+        # Still take a short lock to avoid duplicate forced sends from double-clicks.
+        if not cache.add(lock_key, "1", timeout=60):
+            return {"status": "skipped", "reason": "already_sending", "period": period, "slot": slot}
     try:
+        # Re-check inside the lock window.
+        if not force and DigestDelivery.objects.filter(period=period, window_end=slot, status="SENT").exists():
+            return {"status": "skipped", "reason": "already_sent", "period": period, "slot": slot}
         sent = send_mail(subject, text, None, [to], html_message=html, fail_silently=False)
     except Exception as exc:  # noqa: BLE001 - a mail failure must not kill the daemon
         logger.warning("[Digest] send failed: %s", exc)
+        cache.delete(lock_key)
         DigestDelivery.objects.create(
             period=period,
             window_end=slot,
