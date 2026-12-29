@@ -149,6 +149,11 @@ class AlpacaClient:
                     elif status_code == 422:
                         msg = resp_data.get("message", "Unprocessable entity")
                         raise AlpacaUnprocessableError(f"Alpaca 422: {msg}", error_code=resp_data.get("code"), response_body=resp_data)
+                    elif status_code in (500, 502, 503, 504) and attempt < self.max_retries and idempotent:
+                        # Mirror the real HTTP path: a transient 5xx on an idempotent
+                        # verb is retried; a POST is never retried.
+                        time.sleep(self.backoff_factor * (2 ** attempt))
+                        continue
                     elif status_code >= 400:
                         msg = resp_data.get("message", f"HTTP {status_code} error")
                         raise AlpacaAPIError(f"Alpaca API error ({status_code}): {msg}", status_code=status_code, response_body=resp_data)
