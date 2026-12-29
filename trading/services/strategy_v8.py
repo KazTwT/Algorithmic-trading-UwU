@@ -599,10 +599,15 @@ def stats(returns: pd.Series) -> Dict[str, Any]:
         return {"cagr": 0.0, "sharpe": 0.0, "maxdd": 0.0, "vol": 0.0, "n": 0}
     eq = (1.0 + r).cumprod()
     years = len(r) / 252.0
+    # The curve starts at 1.0 before the first return, so the opening equity is
+    # a peak too: a window that opens at its high must count the drop from it
+    # (a slice of the published book that starts at the 2021 high is -25.85%,
+    # not the -24.70% measured from the second session).
+    peak = eq.cummax().clip(lower=1.0)
     return {
         "cagr": float(eq.iloc[-1] ** (1.0 / years) - 1.0),
         "sharpe": float(r.mean() / r.std() * np.sqrt(252.0)),
-        "maxdd": float((eq / eq.cummax() - 1.0).min()),
+        "maxdd": float((eq / peak - 1.0).min()),
         "vol": float(r.std() * np.sqrt(252.0)),
         "n": int(len(r)),
         "start": str(r.index[0].date()),

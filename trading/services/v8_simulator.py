@@ -95,7 +95,7 @@ SCENARIOS: Tuple[Dict[str, Any], ...] = (
             "from the 2021 high back to the same level."
         ),
         "look_for": (
-            "Return +0.03%, Sharpe 0.15, max drawdown -24.7%, 75 rebalances at "
+            "Return +0.03%, Sharpe 0.15, max drawdown -25.85%, 75 rebalances at "
             "avg gross 1.03x -- the regime gate keeps the book near 1x and it "
             "never gets back above its old high."
         ),

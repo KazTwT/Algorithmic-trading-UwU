@@ -18,7 +18,7 @@ from django.urls import reverse
 
 from trading.models import SimulationRun, SystemSettings
 from trading.services import v8_simulator
-from trading.services.strategy_v8 import V8Panel
+from trading.services.strategy_v8 import V8Panel, stats
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from trading.tests.support import enable_dev_tool
 
@@ -178,6 +178,20 @@ class PublishedSliceTests(TestCase):
             self._slice(self.start, self.panel.dates[-30].date())
 
         self.assertEqual(replay.call_count, 1)
+
+
+class SliceDrawdownTests(TestCase):
+    """A slice that opens at its peak must count the drop from that peak."""
+
+    def test_stats_counts_the_opening_equity_as_a_peak(self):
+        r = pd.Series([-0.20, 0.125], index=pd.bdate_range("2024-01-02", periods=2))
+
+        self.assertAlmostEqual(stats(r)["maxdd"], -0.20, places=9)
+
+    def test_stats_keeps_the_drawdown_from_a_later_peak(self):
+        r = pd.Series([0.10, -0.50, 0.10], index=pd.bdate_range("2024-01-02", periods=3))
+
+        self.assertAlmostEqual(stats(r)["maxdd"], -0.50, places=9)
 
 
 class ScenarioApiTests(TestCase):
