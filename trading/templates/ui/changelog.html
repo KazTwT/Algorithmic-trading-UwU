@@ -1,0 +1,18 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+    <section class="panel span12" aria-labelledby="changelog">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="changelog">What's new</h2>
+            <div class="card-sub">Release notes for each shipped version. The same notes
+              live in <code>CHANGELOG.md</code> at the repo root.</div>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="{% url 'ui:help' %}">Help</a>
+        </div>
+        <pre class="digest-preview" style="white-space:pre-wrap">{{ changelog }}</pre>
+      </div>
+    </section>
+{% endblock %}

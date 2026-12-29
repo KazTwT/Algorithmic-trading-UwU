@@ -6,12 +6,15 @@ Guarantees zero silent drops during rapid burst execution.
 """
 
 from collections import deque
+import hashlib
+import json
 import threading
 import logging
 import re
 from typing import List, Dict, Optional, Any, Tuple
 from decimal import Decimal
 from django.core.cache import cache
+from django.core.mail import send_mail
 from django.utils import timezone
 from django.utils.timesince import timesince
 
@@ -22,6 +25,10 @@ logger = logging.getLogger(__name__)
 CACHE_KEY_RECENT_NOTIFICATIONS = "quanttrader_recent_trade_notifications"
 # Reduce cache TTL to 5 minutes (300s) to keep UI fresh
 MAX_QUEUE_CAPACITY = 1000  # Bound memory consumption to prevent leaks under rapid fire
+
+# Dedupe window for external alert delivery: the same alert title+type is
+# mailed at most once per window so a 15-minute cycle does not spam the inbox.
+ALERT_DEDUPE_SECONDS = 600
 
 _UUID_REGEX = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -440,7 +447,77 @@ class NotificationPublisher:
         except Exception as e:
             logger.debug(f"[NotificationPublisher] Broadcast alert note: {e}")
 
+        # External delivery: email the same alert, deduped per title+type so a
+        # 15-minute cycle that keeps failing does not spam the inbox.
+        try:
+            self._send_external_alert(title, message, alert_type, details)
+        except Exception as e:  # noqa: BLE001 - an alert must not kill a cycle
+            logger.debug(f"[NotificationPublisher] External alert delivery note: {e}")
+
         return payload
+
+    def _send_external_alert(
+        self,
+        title: str,
+        message: str,
+        alert_type: str,
+        details: Optional[Dict[str, Any]],
+    ) -> None:
+        """Send one external alert (email) with dedupe per title+type.
+
+        The dedupe key is ``alert:<sha1(title|type)>`` with a TTL of
+        ``ALERT_DEDUPE_SECONDS``; within that window only the first alert of a
+        given title+type is mailed.  Details are redacted before they reach the
+        wire.
+        """
+        dedupe_key = "alert:" + hashlib.sha1(
+            f"{title}|{alert_type}".encode("utf-8")
+        ).hexdigest()
+        try:
+            if not cache.add(dedupe_key, "1", timeout=ALERT_DEDUPE_SECONDS):
+                return
+        except Exception as exc:  # noqa: BLE001 - cache is best effort
+            logger.debug("[NotificationPublisher] Alert dedupe cache note: %s", exc)
+
+        recipient = self._alert_recipient()
+        if not recipient:
+            logger.debug(
+                "[NotificationPublisher] External alert skipped: no recipient configured."
+            )
+            return
+
+        subject = f"[{alert_type}] {title}"
+        body = message
+        if details:
+            body += "\n\nDetails:\n" + "\n".join(
+                f"{k}: {v}" for k, v in redact_secrets_in_obj(details).items()
+            )
+
+        send_mail(
+            subject,
+            body,
+            None,
+            [recipient],
+            fail_silently=False,
+        )
+
+    def _alert_recipient(self) -> str:
+        """The configured alert recipient, else the first superuser's email."""
+        from django.contrib.auth import get_user_model
+        from trading.models import SystemSettings
+
+        configured = (SystemSettings.get_settings().digest_recipient or "").strip()
+        if configured:
+            return configured
+        User = get_user_model()
+        return (
+            User.objects.filter(is_superuser=True)
+            .exclude(email="")
+            .order_by("id")
+            .values_list("email", flat=True)
+            .first()
+            or ""
+        )
 
     def get_recent_trades(
         self,

@@ -483,6 +483,16 @@ def backup_if_due(
         result = create_backup(dest_dir=dest, keep=keep)
     except Exception as exc:  # noqa: BLE001 - must not kill the daemon
         logger.warning("[Backup] nightly backup failed: %s", exc)
+        try:
+            from trading.services.notification_service import get_notification_publisher
+            get_notification_publisher().publish_alert(
+                title="Nightly backup failed",
+                message=f"The nightly database backup failed: {exc}",
+                alert_type="DANGER",
+                details={"dest_dir": str(dest)},
+            )
+        except Exception as alert_err:  # noqa: BLE001 - alert must not mask the backup error
+            logger.debug("[Backup] failure alert note: %s", alert_err)
         return {"attempted": True, "error": str(exc)}
     return {"attempted": True, **result}
 

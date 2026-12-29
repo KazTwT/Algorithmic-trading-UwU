@@ -571,6 +571,24 @@ class TradingWatchdogThread(threading.Thread):
                     details=f"[WATCHDOG WARNING] Autotrader thread frozen for {silence_duration:.1f}s. "
                             f"Stack trace sample: {stack_lines[-3:] if frame else 'N/A'}",
                 )
+                try:
+                    from trading.services.notification_service import get_notification_publisher
+                    get_notification_publisher().publish_alert(
+                        title="Autotrader thread frozen",
+                        message=(
+                            f"The worker thread '{self.target_thread.name}' has been silent for "
+                            f"{silence_duration:.1f}s (threshold {self.hang_threshold}s). "
+                            "Check the stack trace in the server log."
+                        ),
+                        alert_type="DANGER",
+                        details={
+                            "thread": self.target_thread.name,
+                            "silence_seconds": round(silence_duration, 1),
+                            "threshold_seconds": self.hang_threshold,
+                        },
+                    )
+                except Exception as alert_err:
+                    logger.debug(f"[Watchdog] External alert note: {alert_err}")
             except Exception as log_err:
                 logger.debug(f"[Watchdog] Failed to write AutomationLog: {log_err}")
             finally:

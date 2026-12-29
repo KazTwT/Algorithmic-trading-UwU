@@ -59,6 +59,7 @@ urlpatterns = [
     path("help/", ui_views.help_page, name="help"),
     path("digest/", ui_views.digest_page, name="digest"),
     path("digest/send-test/", ui_views.digest_send_test, name="digest_send_test"),
+    path("changelog/", ui_views.changelog_page, name="changelog"),
     path("tour/done/", ui_views.tour_done, name="tour_done"),
     path("compare/", ui_views.compare, name="compare"),
     path("compare/promote/", ui_views.compare_promote, name="compare_promote"),

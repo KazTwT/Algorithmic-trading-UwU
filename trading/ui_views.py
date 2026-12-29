@@ -36,6 +36,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
+from django.conf import settings as django_settings
 
 from portfolio.models import (
     MAX_PAPER_CASH,
@@ -2380,6 +2381,34 @@ _DIGEST_WEEKDAYS = (
     "Saturday",
     "Sunday",
 )
+
+
+@login_required
+def changelog_page(request):
+    """What's new: the release notes for each shipped version.
+
+    The notes live in ``CHANGELOG.md`` at the repo root and are rendered as
+    plain text so the page never depends on a markdown library being present.
+    """
+    from pathlib import Path
+
+    notes = ""
+    changelog_path = Path(django_settings.BASE_DIR) / "CHANGELOG.md"
+    if changelog_path.exists():
+        notes = changelog_path.read_text(encoding="utf-8")
+    else:
+        notes = "No changelog found."
+
+    shell = _shell(
+        request,
+        page="changelog",
+        title="What's new",
+        chip="Release notes",
+        statusbar_left="Changelog · release notes",
+        statusbar_right="",
+    )
+    shell.update({"changelog": notes})
+    return render(request, "ui/changelog.html", shell)
 
 
 @login_required
