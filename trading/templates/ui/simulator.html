@@ -70,6 +70,20 @@
             <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>
             Pick random date
           </button>
+          {% if v8_scenarios %}
+          <div class="field" id="sim-scenarios" style="margin-top:14px">
+            <span class="field-k">V8 scenarios</span>
+            <div class="btn-row" style="flex-wrap:wrap;gap:6px">
+              {% for s in v8_scenarios %}
+              <button type="button" class="btn btn-ghost btn-sm" data-scenario="{{ s.key }}"
+                      data-start="{{ s.start|date:'Y-m-d' }}" data-days="{{ s.days }}"
+                      data-look="{{ s.look_for }}"
+                      title="{{ s.description }}">{{ s.label }}</button>
+              {% endfor %}
+            </div>
+            <p class="note" style="margin-top:6px">Each scenario replays the published 2017-2025 V8 curve and slices it — the four beta caps are the published ones, not re-estimated on the window.</p>
+          </div>
+          {% endif %}
           <p class="note" id="sim-status" role="status" style="margin-top:10px" hidden></p>
         </form>
         <p class="note" id="sim-note" style="margin-top:12px">Data through <b>{{ bounds.max|date:"d M Y" }}</b>

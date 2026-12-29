@@ -1183,6 +1183,8 @@ window.fmtPct = function (v, dp) {
     var strategy = document.getElementById('sim-strategy');
     var dateInput = form.querySelector('input[name="start_date"]');
     var note = document.getElementById('sim-note');
+    var scenarioBox = document.getElementById('sim-scenarios');
+    var scenarioButtons = form.querySelectorAll('[data-scenario]');
     var chart = null;
     var emptyText = empty && empty.querySelector('p')
       ? empty.querySelector('p').textContent : '';
@@ -1205,6 +1207,8 @@ window.fmtPct = function (v, dp) {
       }
       var text = opt.getAttribute('data-note');
       if (note && text) note.textContent = text;
+      /* the scenarios are windows on the published V8 curve only */
+      if (scenarioBox) scenarioBox.hidden = strategy.value !== 'v8';
     }
     if (strategy) {
       strategy.addEventListener('change', applyStrategy);
@@ -1361,25 +1365,58 @@ window.fmtPct = function (v, dp) {
       if (box) box.hidden = false;
     }
 
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
+    /* one post/render path for the form and the scenario chips; resolves to
+       true when the run rendered so a caller can add its own follow-up text */
+    function run(payload, pendingText) {
       var label = submit ? submit.innerHTML : '';
       if (submit) { submit.disabled = true; submit.textContent = 'Running…'; }
-      if (status) { status.hidden = false; status.textContent = 'Replaying stored bars…'; }
+      Array.prototype.forEach.call(scenarioButtons, function (b) { b.disabled = true; });
+      if (status) { status.hidden = false; status.textContent = pendingText || 'Replaying stored bars…'; }
 
-      post(form.action, {
+      return post(form.action, payload, true).then(function (data) {
+        if (status) status.hidden = true;
+        render(data.result);
+        return true;
+      }).catch(function (err) {
+        if (status) { status.hidden = false; status.textContent = err.message; }
+        clearResult('The last run failed \u2014 no result to show.');
+        return false;
+      }).then(function (ok) {
+        if (submit) { submit.disabled = false; submit.innerHTML = label; }
+        Array.prototype.forEach.call(scenarioButtons, function (b) { b.disabled = false; });
+        return ok;
+      });
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      run({
         strategy: strategy ? strategy.value : 'v8',
         start_date: form.start_date.value,
         duration_days: form.duration_days.value,
         initial_capital: form.initial_capital.value
-      }, true).then(function (data) {
-        if (status) status.hidden = true;
-        render(data.result);
-      }).catch(function (err) {
-        if (status) { status.hidden = false; status.textContent = err.message; }
-        clearResult('The last run failed \u2014 no result to show.');
-      }).then(function () {
-        if (submit) { submit.disabled = false; submit.innerHTML = label; }
+      });
+    });
+
+    /* a scenario chip fills the form with its window and runs the published
+       slice: the server owns the dates, the chip only shows them */
+    Array.prototype.forEach.call(scenarioButtons, function (btn) {
+      btn.addEventListener('click', function () {
+        var start = btn.getAttribute('data-start');
+        var days = btn.getAttribute('data-days');
+        var look = btn.getAttribute('data-look');
+        if (dateInput && start) dateInput.value = start;
+        if (form.duration_days && days) form.duration_days.value = days;
+        run({
+          strategy: 'v8',
+          scenario: btn.getAttribute('data-scenario'),
+          initial_capital: form.initial_capital.value
+        }, 'Replaying the published curve…').then(function (ok) {
+          if (ok && status && look) {
+            status.hidden = false;
+            status.textContent = look;
+          }
+        });
       });
     });
 

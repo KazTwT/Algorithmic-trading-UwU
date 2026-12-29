@@ -4497,18 +4497,21 @@ def api_run_v8_simulation(request):
                 {"success": False, "error": "Invalid JSON body."}, status=400
             )
 
+    scenario_key = str(data.get("scenario") or "").strip().lower()
     start_date_str = str(data.get("start_date") or "").strip()
-    if not start_date_str:
+    if not start_date_str and not scenario_key:
         return JsonResponse(
             {"success": False, "error": "Start date is required."}, status=400
         )
-    try:
-        start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
-    except (TypeError, ValueError):
-        return JsonResponse(
-            {"success": False, "error": "Start date must be a valid YYYY-MM-DD date."},
-            status=400,
-        )
+    start_date = None
+    if start_date_str:
+        try:
+            start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"success": False, "error": "Start date must be a valid YYYY-MM-DD date."},
+                status=400,
+            )
     try:
         duration_days = int(data.get("duration_days", "60"))
     except (TypeError, ValueError):
@@ -4551,56 +4554,110 @@ def api_run_v8_simulation(request):
             status=400,
         )
 
-    if not v8_simulator.panel_available():
-        return JsonResponse(
-            {
-                "success": False,
-                "error": (
-                    "V8 needs the research panel "
-                    "(data/stage_a, data/tsmom, data/refs/membership.csv) or the "
-                    "stored price table; neither is available on this server."
-                ),
-            },
-            status=400,
-        )
+    if scenario_key:
+        # A scenario is a window on the published 2017-2025 V8 curve: the caps
+        # are the published ones, so the run slices that replay instead of
+        # estimating a fresh book on the window (``run_window``).
+        if strategy != "v8":
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Scenarios replay the published V8 curve; pick strategy v8.",
+                },
+                status=400,
+            )
+        preset = v8_simulator.scenario(scenario_key)
+        if preset is None:
+            return JsonResponse(
+                {"success": False, "error": f"Unknown scenario '{scenario_key}'."},
+                status=400,
+            )
+        if not v8_simulator.scenarios_available():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "Scenarios replay the published 2017-2025 V8 curve, which "
+                        "needs the research CSV panel on this server."
+                    ),
+                },
+                status=400,
+            )
+        scenario_start = preset["start"]
+        scenario_end = preset["end"]
+        start_date = scenario_start
+        end_date = scenario_end
+        try:
+            res = v8_simulator.run_published_slice(
+                scenario_start, scenario_end, initial_capital, scenario_key=scenario_key
+            )
+        except ValueError as exc:
+            return JsonResponse({"success": False, "error": str(exc)}, status=400)
+        except Exception as exc:  # pragma: no cover - defensive, logged below
+            logger.error("V8 scenario simulation failed: %s", exc, exc_info=True)
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Simulation failed. The details were written to the server log.",
+                },
+                status=500,
+            )
+    else:
+        if start_date is None:  # pragma: no cover - guarded above
+            return JsonResponse(
+                {"success": False, "error": "Start date is required."}, status=400
+            )
+        if not v8_simulator.panel_available():
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "V8 needs the research panel "
+                        "(data/stage_a, data/tsmom, data/refs/membership.csv) or the "
+                        "stored price table; neither is available on this server."
+                    ),
+                },
+                status=400,
+            )
 
-    try:
-        bounds = v8_simulator.bounds()
-    except ValueError as exc:
-        return JsonResponse({"success": False, "error": str(exc)}, status=400)
-    if start_date < bounds["min"] or start_date > bounds["max"]:
-        return JsonResponse(
-            {
-                "success": False,
-                "error": (
-                    "Start date must be between "
-                    f"{bounds['min']:%Y-%m-%d} and {bounds['max']:%Y-%m-%d} \u2014 "
-                    "the V8 research panel needs "
-                    f"{v8_simulator.WARMUP_SESSIONS} sessions of history behind "
-                    "the start."
-                ),
-            },
-            status=400,
-        )
-    end_date = min(start_date + timedelta(days=duration_days), bounds["max"])
+        try:
+            bounds = v8_simulator.bounds()
+        except ValueError as exc:
+            return JsonResponse({"success": False, "error": str(exc)}, status=400)
+        if start_date < bounds["min"] or start_date > bounds["max"]:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": (
+                        "Start date must be between "
+                        f"{bounds['min']:%Y-%m-%d} and {bounds['max']:%Y-%m-%d} \u2014 "
+                        "the V8 research panel needs "
+                        f"{v8_simulator.WARMUP_SESSIONS} sessions of history behind "
+                        "the start."
+                    ),
+                },
+                status=400,
+            )
+        end_date = min(start_date + timedelta(days=duration_days), bounds["max"])
 
-    try:
-        if strategy == "v9":
-            res = v8_simulator.run_window_v9(start_date, end_date, initial_capital)
-        else:
-            res = v8_simulator.run_window(start_date, end_date, initial_capital)
-    except ValueError as exc:
-        return JsonResponse({"success": False, "error": str(exc)}, status=400)
-    except Exception as exc:  # pragma: no cover - defensive, logged below
-        logger.error("V8 simulation failed: %s", exc, exc_info=True)
-        return JsonResponse(
-            {
-                "success": False,
-                "error": "Simulation failed. The details were written to the server log.",
-            },
-            status=500,
-        )
+        try:
+            if strategy == "v9":
+                res = v8_simulator.run_window_v9(start_date, end_date, initial_capital)
+            else:
+                res = v8_simulator.run_window(start_date, end_date, initial_capital)
+        except ValueError as exc:
+            return JsonResponse({"success": False, "error": str(exc)}, status=400)
+        except Exception as exc:  # pragma: no cover - defensive, logged below
+            logger.error("V8 simulation failed: %s", exc, exc_info=True)
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Simulation failed. The details were written to the server log.",
+                },
+                status=500,
+            )
 
+    assert start_date is not None  # both branches above set it
     sim_run = SimulationRun.objects.create(
         owner=request.user if request.user.is_authenticated else None,
         name=res["name"],

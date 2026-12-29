@@ -2687,6 +2687,11 @@ def simulator(request):
     shell["v8_available"] = v8_available
     shell["v8_source"] = v8_source
     shell["v8_bounds"] = v8_bounds
+    # The four V8 stress scenarios are windows on the published 2017-2025
+    # curve, so they are only offered when the research CSV panel is staged.
+    shell["v8_scenarios"] = (
+        v8_simulator.scenario_list() if v8_simulator.scenarios_available() else []
+    )
     # V9 is the paper candidate: the selector only offers it while the flag is on.
     shell["v9_enabled"] = bool(settings_obj.v9_enabled)
     # "Re-run" on a saved V9 row carries the strategy so the form opens on it.
