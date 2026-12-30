@@ -210,6 +210,22 @@ class RiskGuardrailService:
         except Exception as e:
             logger.error(f"[RiskManager] Failed to write kill-switch to AutomationLog: {e}")
 
+        # 4. External alert (email/notification queue) so an operator does not miss it.
+        try:
+            from trading.services.notification_service import get_notification_publisher
+
+            get_notification_publisher().publish_alert(
+                title="Emergency kill switch engaged",
+                message=(
+                    f"Trading halted ({anomaly_type}). {reason} "
+                    "Review the dashboard before re-enabling trading."
+                ),
+                alert_type="DANGER",
+                details={"anomaly_type": anomaly_type, "reason": reason},
+            )
+        except Exception as e:
+            logger.error(f"[RiskManager] Failed to publish kill-switch alert: {e}")
+
     @classmethod
     def reset_kill_switch(cls, cleared_by: str = "operator") -> None:
         """Resets the kill-switch and resumes normal operating state."""

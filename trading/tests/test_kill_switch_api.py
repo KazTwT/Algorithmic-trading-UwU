@@ -69,3 +69,19 @@ class KillSwitchAPITests(TestCase):
         self.assertEqual(reset.status_code, 200)
         self.assertFalse(reset.json()["kill_switch_active"])
         self.assertFalse(self.risk.is_kill_switch_active()[0])
+
+    def test_trigger_publishes_external_alert(self):
+        from unittest.mock import Mock, patch
+
+        publisher = Mock()
+        with patch(
+            "trading.services.notification_service.get_notification_publisher",
+            return_value=publisher,
+        ):
+            self.risk.trigger_kill_switch("drawdown breach", anomaly_type="DRAWDOWN")
+
+        publisher.publish_alert.assert_called_once()
+        kwargs = publisher.publish_alert.call_args.kwargs
+        self.assertEqual(kwargs["alert_type"], "DANGER")
+        self.assertIn("kill switch", kwargs["title"].lower())
+        self.assertIn("drawdown breach", kwargs["message"])
