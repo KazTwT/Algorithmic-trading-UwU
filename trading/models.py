@@ -577,6 +577,60 @@ class SystemSettings(models.Model):
         "kill_switch_activated_at",
     )
 
+    #: Editable settings fields exposed to the settings form, in the order they
+    #: are diffed for the settings change history.  Daemon-owned columns and
+    #: ``execution_mode`` are deliberately excluded: a restore must never write
+    #: back daemon state or flip Paper -> Broker without the typed phrase.
+    EDITABLE_FIELDS = (
+        ("max_capital_per_stock", "Max capital per stock"),
+        ("max_signals", "Max signals"),
+        ("strategy", "Strategy"),
+        ("execution_interval_minutes", "Execution interval (minutes)"),
+        ("target_portfolio", "Target portfolio"),
+        ("stop_loss_pct", "Stop loss %"),
+        ("profit_target_pct", "Profit target %"),
+        ("trailing_stop_pct", "Trailing stop %"),
+        ("rapid_fire_interval_seconds", "Rapid fire interval (seconds)"),
+        ("rapid_fire_mode", "Rapid fire mode"),
+        ("circuit_breaker_drawdown_pct", "Circuit breaker drawdown %"),
+        ("max_portfolio_margin_ratio", "Max portfolio margin ratio"),
+        ("max_position_pct_portfolio", "Max position % of portfolio"),
+        ("max_short_exposure_pct", "Max short exposure %"),
+        ("developer_mode", "Developer mode"),
+        ("short_selling_enabled", "Short selling enabled"),
+        ("auto_kill_switch_on_anomaly", "Auto kill switch on anomaly"),
+        ("slippage_alert_cap_bps", "Slippage alert cap (bps)"),
+        ("rapid_fire_enabled", "Rapid fire enabled"),
+        ("auto_trading_enabled", "Auto trading enabled"),
+        ("auto_unpend_signals", "Auto unpend signals"),
+        ("market_hours_only", "Market hours only"),
+        ("low_bandwidth_mode", "Low bandwidth mode"),
+        ("v9_enabled", "V9 enabled"),
+        ("v9_portfolio", "V9 portfolio"),
+        ("digest_enabled", "Digest enabled"),
+        ("digest_frequency", "Digest frequency"),
+        ("digest_hour_et", "Digest hour ET"),
+        ("digest_weekday", "Digest weekday"),
+        ("digest_quiet_start_hour", "Digest quiet start hour"),
+        ("digest_quiet_end_hour", "Digest quiet end hour"),
+        ("digest_recipient", "Digest recipient"),
+    )
+
+    @classmethod
+    def setting_value(cls, instance, field):
+        """JSON-serializable rendering of one editable field for the snapshot."""
+        value = getattr(instance, field)
+        if value is None:
+            return None
+        field_obj = instance._meta.get_field(field)
+        if isinstance(value, Decimal):
+            return str(value)
+        if field_obj.get_internal_type() in ("DateField", "DateTimeField"):
+            return value.isoformat()
+        if field_obj.get_internal_type() == "ForeignKey":
+            return value.pk
+        return value
+
     class Meta:
         verbose_name = "System Settings"
         verbose_name_plural = "System Settings"
@@ -918,3 +972,38 @@ class DigestDelivery(models.Model):
 
     def __str__(self):
         return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.period} digest {self.status} -> {self.recipient or '—'}"
+
+
+class SettingsChange(models.Model):
+    """One committed change to ``SystemSettings`` — the settings change history.
+
+    ``changes`` is the list of ``{"field", "label", "before", "after"}`` dicts
+    that actually moved; ``snapshot`` is the editable-field state *before* the
+    change, so a restore can put it back.  Daemon-owned columns and the
+    execution mode are never in the snapshot: a restore must not clear a kill
+    switch or flip Paper -> Broker without the typed phrase.
+    """
+
+    SOURCE_CHOICES = [
+        ("settings", "Settings save"),
+        ("reset", "Reset to defaults"),
+        ("restore", "Restore"),
+    ]
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    source = models.CharField(max_length=16, choices=SOURCE_CHOICES, default="settings")
+    changes = models.JSONField(default=list)
+    snapshot = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"[{self.created_at:%Y-%m-%d %H:%M}] {self.source} ({len(self.changes)} fields)"

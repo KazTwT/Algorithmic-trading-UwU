@@ -16,7 +16,7 @@ import logging
 from decimal import Decimal
 from django.db import transaction
 from django.db.models import Count, Min, Max, F, Q
-from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
+from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun, SettingsChange
 from trading.services.numeric import (
     parse_finite_decimal,
     parse_positive_finite_decimal,
@@ -3836,6 +3836,32 @@ def settings_view(request):
     return render(request, "trading/settings.html", context)
 
 
+def _record_settings_change(settings_obj, actor, before_snapshot):
+    """Write a SettingsChange row for the editable fields that actually moved.
+
+    ``before_snapshot`` is the editable-field state captured before the form
+    mutations; the diff is computed against the committed object so a value
+    coerced by ``SystemSettings.save()`` (e.g. strategy back to v8) is not
+    recorded as a change that never landed.
+    """
+    changes = []
+    for field, label in SystemSettings.EDITABLE_FIELDS:
+        before = before_snapshot.get(field)
+        after = SystemSettings.setting_value(settings_obj, field)
+        if before != after:
+            changes.append(
+                {"field": field, "label": label, "before": before, "after": after}
+            )
+    if not changes:
+        return None
+    return SettingsChange.objects.create(
+        actor=actor,
+        source="settings",
+        changes=changes,
+        snapshot=before_snapshot,
+    )
+
+
 def save_settings(request):
     """Save global system settings via form POST or AJAX."""
     if request.method != "POST":
@@ -3846,6 +3872,10 @@ def save_settings(request):
         return denied
 
     s = SystemSettings.get_settings()
+    before_snapshot = {
+        field: SystemSettings.setting_value(s, field)
+        for field, _label in SystemSettings.EDITABLE_FIELDS
+    }
 
     def _finite_setting(field: str, current):
         """Keep the stored value when a form field is not a finite number.
@@ -4215,6 +4245,7 @@ def save_settings(request):
                 record_mode_change(
                     mode_change[0], mode_change[1], actor=request.user, source="settings"
                 )
+            _record_settings_change(s, request.user, before_snapshot)
 
         # The DB commit succeeded; only now persist the reading preferences in
         # the session, so a refused or failed save cannot half-apply them.
