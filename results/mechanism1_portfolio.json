@@ -1,6 +1,6 @@
 {
   "status": "RAN",
-  "generated_utc": "2026-12-24T12:47:27Z",
+  "generated_utc": "2026-12-31T13:24:18Z",
   "params": {
     "position_pct_nav": 0.05,
     "max_positions": 20,
@@ -184,11 +184,11 @@
         "champion": {
           "pre_tax_cagr": 0.018621994806214293,
           "pre_tax_max_drawdown": -0.2765543107577022,
-          "after_tax_cagr": -0.02847543611860892,
-          "after_tax_max_drawdown": -0.3011730967258892,
-          "realized_after_tax_cagr": -0.02847543611860892,
+          "after_tax_cagr": -0.028399005863048,
+          "after_tax_max_drawdown": -0.3011716863808199,
+          "realized_after_tax_cagr": -0.028399005863048,
           "avg_names": 3.0,
-          "taxes_paid": 0.22488095954547413,
+          "taxes_paid": 0.22511156459857173,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": true
@@ -286,11 +286,11 @@
       "champion": {
         "pre_tax_cagr": 0.283128263525134,
         "pre_tax_max_drawdown": -0.2509645383153456,
-        "after_tax_cagr": 0.24386996452513054,
+        "after_tax_cagr": 0.24368079115060404,
         "after_tax_max_drawdown": -0.2509645383153456,
-        "realized_after_tax_cagr": 0.26013746332047316,
+        "realized_after_tax_cagr": 0.25994577166621435,
         "avg_names": 3.0,
-        "taxes_paid": 0.14863684933449062,
+        "taxes_paid": 0.14852616117013917,
         "years": 2.915811088295688
       }
     },
@@ -1009,11 +1009,11 @@
         "champion": {
           "pre_tax_cagr": 0.010205627323310429,
           "pre_tax_max_drawdown": -0.27872627557455654,
-          "after_tax_cagr": -0.036482515916588354,
-          "after_tax_max_drawdown": -0.30522337528562626,
-          "realized_after_tax_cagr": -0.036482515916588354,
+          "after_tax_cagr": -0.03640801613229505,
+          "after_tax_max_drawdown": -0.30522196208509644,
+          "realized_after_tax_cagr": -0.03640801613229505,
           "avg_names": 3.0,
-          "taxes_paid": 0.2195600059563199,
+          "taxes_paid": 0.21978763353064903,
           "years": 3.915126625598905
         },
         "mechanism1_wins_after_tax_cagr": true
@@ -1111,11 +1111,11 @@
       "champion": {
         "pre_tax_cagr": 0.27336695021784707,
         "pre_tax_max_drawdown": -0.25208977936945365,
-        "after_tax_cagr": 0.234318148381651,
+        "after_tax_cagr": 0.23413252192334233,
         "after_tax_max_drawdown": -0.25208977936945365,
-        "realized_after_tax_cagr": 0.2505009120019499,
+        "realized_after_tax_cagr": 0.2503128058230226,
         "avg_names": 3.0,
-        "taxes_paid": 0.1462077547926619,
+        "taxes_paid": 0.14609880927477098,
         "years": 2.915811088295688
       }
     },
