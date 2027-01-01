@@ -73,7 +73,7 @@ Optional names the code reads (unset on the live service today):
 | `TRADING_KILL_SWITCH`, `EMERGENCY_HALT` | emergency stop (no DB needed) |
 | `PERSISTENT_DATA_DIR`, `AUDIT_LOG_DIR`, `DATA_DIR`, `BACKUP_DIR`, `SQLITE_PATH`, `USE_SQLITE` | storage paths |
 | `QUANTTRADER_LOCK_NAMESPACE`, `HEALTH_COUNTER_DIR` | cross-process lock namespace, health counters |
-| `TRADING_SESSION_MODE`, `ALLOWED_HOSTS`, `SECURE_HTTPS`, `PORT`, `RENDER`, `RENDER_EXTERNAL_HOSTNAME`, `RENDER_EXTERNAL_URL`, `AUTOTRADER_STANDALONE`, `TZ`, `CONN_MAX_AGE` | runtime |
+| `TRADING_SESSION_MODE`, `ALLOWED_HOSTS`, `SECURE_HTTPS`, `PORT`, `RENDER`, `RENDER_EXTERNAL_HOSTNAME`, `RENDER_EXTERNAL_URL`, `AUTOTRADER_STANDALONE`, `AUTOTRADER_TICK_SECRET`, `TZ`, `CONN_MAX_AGE` | runtime |
 
 Rules: never echo a value (`snaptrade_check` prints a masked client id and the
 secret length only); never commit `.env`; `.env.example` carries names and

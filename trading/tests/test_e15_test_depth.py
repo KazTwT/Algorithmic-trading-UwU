@@ -633,7 +633,7 @@ def _trading_routes():
 
 
 #: The only routes that stay public: liveness probes and robots.txt.
-PUBLIC_TRADING_ROUTES = {"ping", "api_ping", "health_check", "healthz", "api_health"}
+PUBLIC_TRADING_ROUTES = {"ping", "api_ping", "health_check", "healthz", "api_health", "autotrader_tick"}
 PUBLIC_UI_ROUTES = {"robots"}
 
 
@@ -681,7 +681,8 @@ class AnonymousRouteMatrixTests(TestCase):
             url = reverse(f"trading:{name}", args=args)
             response = self.anonymous.get(url)
             if name in PUBLIC_TRADING_ROUTES:
-                self.assertIn(response.status_code, (200, 503), f"trading:{name}")
+                # autotrader_tick returns 401 when secret is configured but token missing/wrong.
+                self.assertIn(response.status_code, (200, 401, 503), f"trading:{name}")
             else:
                 self._assert_login_redirect(response, f"trading:{name} {pattern}")
 
