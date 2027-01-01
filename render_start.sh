@@ -32,9 +32,6 @@ if [ -d "/var/data" ]; then
     echo "[Render Notice] Persisting audit/data under /var/data"
 fi
 
-echo "Running deployment checks..."
-python manage.py check --deploy
-
 echo "Applying database migrations..."
 # `set -e` aborts the deploy if the configured database is unreachable; do not
 # fall back to SQLite here (split-brain ledgers).
@@ -47,26 +44,25 @@ if [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:
     python manage.py ensure_superuser
 fi
 
-# A rejected SnapTrade client id/secret (401 code 1076) makes every broker
-# read, sync and revoke fail, so surface the verdict in the deploy log instead
-# of waiting for a 2am autotrader cycle.  The command prints only a masked
-# client id and the secret length; it never prints key material.  It must not
-# block the boot.
-echo "Verifying SnapTrade API credentials (masked)..."
-python manage.py snaptrade_check 2>/dev/null || \
-    echo "[Render Warning] SnapTrade credential check failed; the masked client id and verdict are in the line above."
-
-echo "Checking and restoring connected portfolio state..."
-# V10.1 was retired on 2026-12-25: the four-ETF rotation history is no longer
-# seeded.  The V8 panel is refreshed by the daemon itself (refresh_v8_panel).
-# Never hide a failure here: a bad restore alias must be visible in the deploy
-# log.
-if ! python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing()"; then
-    echo "[Render Error] Portfolio restore failed; the daemon will refuse to plan until the state is repaired." >&2
-fi
-
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
+
+# Non-blocking best-effort boot tasks (kept out of the critical path so gunicorn
+# binds fast on 512MB free tier and Render health checks don't time out).
+(
+    set +e
+    echo "Running deployment checks (background)..."
+    python manage.py check --deploy || echo "[Render Warning] deploy check reported issues"
+
+    echo "Verifying SnapTrade API credentials (masked)..."
+    python manage.py snaptrade_check 2>/dev/null || \
+        echo "[Render Warning] SnapTrade credential check failed; the masked client id and verdict are in the line above."
+
+    echo "Checking and restoring connected portfolio state..."
+    if ! python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing()"; then
+        echo "[Render Error] Portfolio restore failed; the daemon will refuse to plan until the state is repaired." >&2
+    fi
+) &
 
 # 100% free Render 512MB: running a second always-on autotrader daemon in the
 # same dyno as gunicorn causes memory pressure and health-check timeouts (502
