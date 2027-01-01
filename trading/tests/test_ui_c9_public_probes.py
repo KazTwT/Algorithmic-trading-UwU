@@ -59,6 +59,7 @@ class AnonymousHealthProbeTests(TestCase):
             self.assertNotIn(leaked, serialized)
 
     def test_degraded_probe_still_returns_503_with_the_minimal_payload(self):
+        # Schema/DB unreadable is a hard failure (not boot-safe) so it still returns 503.
         with patch.object(
             SystemSettings,
             "get_settings",

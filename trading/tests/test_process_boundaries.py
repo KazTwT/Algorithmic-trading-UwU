@@ -135,8 +135,12 @@ class ProcessBoundaryCounterTests(TestCase):
         self.assertEqual(health["order_cancels"]["consecutive_unconfirmed"], 3)
         self.assertFalse(health["order_cancels"]["healthy"])
         self.assertEqual(health["audit_lock_degraded"], 1)
+        # Default liveness stays 200 when DB is up (boot-safe); degraded is in body.
         self.assertEqual(health["status"], "degraded")
-        self.assertEqual(health["http_status"], 503)
+        self.assertEqual(health["http_status"], 200)
+
+        strict = check_system_health(strict=True)
+        self.assertEqual(strict["http_status"], 503)
 
     def test_daemon_success_clears_the_shared_counter(self):
         _run_child(DAEMON_FAILURES)

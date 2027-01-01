@@ -78,12 +78,20 @@ class BrokerSyncHealthTests(TestCase):
         ):
             health = check_system_health()
 
+        # Default liveness stays 200 when DB is up (boot-safe); degraded is in body.
         self.assertEqual(health["status"], "degraded")
-        self.assertEqual(health["http_status"], 503)
+        self.assertEqual(health["http_status"], 200)
         self.assertFalse(health["broker_sync"]["fresh"])
         self.assertGreater(health["broker_sync"]["age_seconds"], 60)
         self.assertTrue(health["broker_sync"]["session_open"])
         self.assertFalse(health["broker_sync"]["stale_expected"])
+
+        with patch(
+            "trading.services.watchdog._autotrader_session_open",
+            return_value=True,
+        ):
+            strict = check_system_health(strict=True)
+        self.assertEqual(strict["http_status"], 503)
 
     def test_stale_broker_sync_while_market_closed_is_healthy(self):
         # Weekend/holiday: the daemon sleeps, so the last good sync ages past
@@ -120,8 +128,15 @@ class BrokerSyncHealthTests(TestCase):
             health = check_system_health()
 
         self.assertEqual(health["status"], "degraded")
-        self.assertEqual(health["http_status"], 503)
+        self.assertEqual(health["http_status"], 200)
         self.assertFalse(health["broker_sync"]["stale_expected"])
+
+        with patch(
+            "trading.services.watchdog._autotrader_session_open",
+            return_value=False,
+        ):
+            strict = check_system_health(strict=True)
+        self.assertEqual(strict["http_status"], 503)
 
     def test_autotrader_session_open_follows_the_market_calendar(self):
         from trading.services import watchdog as watchdog_mod
@@ -155,12 +170,16 @@ class BrokerSyncHealthTests(TestCase):
 
         health = check_system_health()
 
+        # Default liveness stays 200 when DB is up (boot-safe); degraded is in body.
         self.assertEqual(health["status"], "degraded")
-        self.assertEqual(health["http_status"], 503)
+        self.assertEqual(health["http_status"], 200)
         self.assertFalse(health["broker_sync"]["fresh"])
         # Public probe says an explanation exists, not what it says.
         self.assertTrue(health["broker_sync"]["error_present"])
         self.assertNotIn("balance", str(health["broker_sync"]))
+
+        strict = check_system_health(strict=True)
+        self.assertEqual(strict["http_status"], 503)
 
     def test_stale_sync_is_not_unhealthy_when_auto_trading_is_paused(self):
         self.settings.auto_trading_enabled = False

@@ -165,8 +165,16 @@ class VerifyAuditTrailCommandTests(TestCase):
         ):
             health = check_system_health()
 
+        # Default liveness stays 200 when DB is up (boot-safe); degraded is in body.
         self.assertEqual(health["status"], "degraded")
-        self.assertEqual(health["http_status"], 503)
+        self.assertEqual(health["http_status"], 200)
         self.assertFalse(health["audit_chain"]["valid"])
         self.assertNotIn("file", health["audit_chain"])
         self.assertNotIn("TAMPERED", str(health))
+
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            strict = check_system_health(strict=True)
+        self.assertEqual(strict["http_status"], 503)

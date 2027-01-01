@@ -74,13 +74,17 @@ class V8PanelHealthTests(TestCase):
     def test_health_degrades_when_v8_panel_is_missing(self):
         health = check_system_health()
 
+        # Default liveness stays 200 when DB is up (boot-safe); degraded is in body.
         self.assertEqual(health["status"], "degraded")
-        self.assertEqual(health["http_status"], 503)
+        self.assertEqual(health["http_status"], 200)
         self.assertTrue(health["v8_panel"]["stale"])
         self.assertIsNone(health["v8_panel"]["last_session"])
         self.assertEqual(
             health["v8_panel"]["expected_session"], EXPECTED.isoformat()
         )
+
+        strict = check_system_health(strict=True)
+        self.assertEqual(strict["http_status"], 503)
 
     def test_health_degrades_when_v8_panel_is_behind(self):
         _seed_v8_panel(expected=EXPECTED - timedelta(days=3))
