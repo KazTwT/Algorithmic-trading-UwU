@@ -1,8 +1,8 @@
-﻿name: Keep Render awake
+﻿name: Keep Render Warm (free)
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/5 * * * *"   # every 5 minutes
   workflow_dispatch:
 
 jobs:
@@ -10,5 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Ping healthz
-        run: curl -fsS -m 20 https://algorithmic-trading-bot-uxw8.onrender.com/healthz/ > /dev/null
+      - name: Ping health endpoint
+        run: |
+          curl -sS -o /dev/null -w "health=%{http_code} time=%{time_total}\n" \
+            --max-time 30 \
+            https://algorithmic-trading-bot-uxw8.onrender.com/healthz/
