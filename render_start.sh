@@ -68,24 +68,33 @@ fi
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
 
-echo "Starting AutoTrader daemon in background (24/7 Rapid-Fire)..."
-mkdir -p logs
-# Rotate the daemon log once it exceeds 50 MB; keep the three newest archives.
-if [ -f logs/autotrader.log ] && [ "$(wc -c < logs/autotrader.log)" -gt 52428800 ]; then
-    mv logs/autotrader.log "logs/autotrader.log.$(date +%Y%m%d%H%M%S)"
-    ls -1t logs/autotrader.log.* 2>/dev/null | tail -n +4 | xargs -r rm -f
+# 100% free Render 512MB: running a second always-on autotrader daemon in the
+# same dyno as gunicorn causes memory pressure and health-check timeouts (502
+# restart loop). Default to web-only. Enable only when you have enough memory,
+# or (preferred free fix) run autotrader as scheduled one-shot ticks externally.
+START_AUTOTRADER_DAEMON="${START_AUTOTRADER_DAEMON:-0}"
+if [ "$START_AUTOTRADER_DAEMON" = "1" ]; then
+    echo "Starting AutoTrader daemon in background (24/7 Rapid-Fire)..."
+    mkdir -p logs
+    # Rotate the daemon log once it exceeds 50 MB; keep the three newest archives.
+    if [ -f logs/autotrader.log ] && [ "$(wc -c < logs/autotrader.log)" -gt 52428800 ]; then
+        mv logs/autotrader.log "logs/autotrader.log.$(date +%Y%m%d%H%M%S)"
+        ls -1t logs/autotrader.log.* 2>/dev/null | tail -n +4 | xargs -r rm -f
+    fi
+    # The daemon is its own OS process, never a thread inside gunicorn.  The loop
+    # restarts it if it exits (a previous instance may still hold the singleton
+    # lock during a deploy, in which case the child exits 1 and retries).
+    (
+        set +e
+        while true; do
+            env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 15 --standalone >> logs/autotrader.log 2>&1
+            echo "[Render] autotrader exited ($?); restarting in 30s" >> logs/autotrader.log
+            sleep 30
+        done
+    ) &
+else
+    echo "AutoTrader daemon disabled (START_AUTOTRADER_DAEMON=0). Web-only mode for 512MB stability."
 fi
-# The daemon is its own OS process, never a thread inside gunicorn.  The loop
-# restarts it if it exits (a previous instance may still hold the singleton
-# lock during a deploy, in which case the child exits 1 and retries).
-(
-    set +e
-    while true; do
-        env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 15 --standalone >> logs/autotrader.log 2>&1
-        echo "[Render] autotrader exited ($?); restarting in 30s" >> logs/autotrader.log
-        sleep 30
-    done
-) &
 
 # Free-tier 512MB: keep memory stable (single worker, few threads, recycle).
 export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
