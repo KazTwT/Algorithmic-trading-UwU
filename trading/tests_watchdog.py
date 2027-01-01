@@ -199,11 +199,17 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
 
         response = self.client.get("/health/")
 
-        self.assertEqual(response.status_code, 503)
+        # Default liveness is 200 when DB is reachable so Render can boot/route;
+        # the body still reports degraded. Strict mode preserves status-code gating.
+        self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["status"], "degraded")
         self.assertFalse(body["autotrader"]["active"])
         self.assertEqual(body["autotrader"]["status"], "OFFLINE")
+
+        strict = self.client.get("/health/?strict=true")
+        self.assertEqual(strict.status_code, 503)
+        self.assertEqual(strict.json()["status"], "degraded")
 
     def test_sustained_hang_alerts_once_per_episode(self):
         """#205: one CRITICAL/AutomationLog alert per hang, not one per sample."""
@@ -264,7 +270,7 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
             self.assertIn("portfolio", data)
 
     def test_health_check_strict_mode(self):
-        """Verifies strict mode returns 503 if autotrader is DEAD while auto-trading is enabled."""
+        """Default liveness stays 200 on degraded (boot-safe); strict fails with 503."""
         # Inject dead heartbeat
         mock_state = {
             "source": "run_autotrader",
@@ -274,12 +280,12 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
         }
         write_heartbeat_file(mock_state)
 
-        # A dead autotrader with auto-trading enabled must fail a default
-        # status-code-only probe, not only ?strict=true.
+        # Default probe: DB is up so liveness is 200, but body reports degraded.
         res_lenient = self.client.get("/health/")
-        self.assertEqual(res_lenient.status_code, 503)
+        self.assertEqual(res_lenient.status_code, 200)
         self.assertEqual(res_lenient.json()["status"], "degraded")
 
+        # Strict probe: status-code gating for operators/monitors that opt in.
         res_strict = self.client.get("/health/?strict=true")
         self.assertEqual(res_strict.status_code, 503)
         self.assertEqual(res_strict.json()["status"], "degraded")

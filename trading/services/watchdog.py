@@ -924,10 +924,14 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     else:
         overall_status = "healthy"
 
-    # A dead/stalled autotrader while auto-trading is enabled is a production
-    # incident, not a 200 with a note: status-code-only probes must see it.
-    # ``strict`` remains accepted for API compatibility.
-    if overall_status != "healthy":
+    # Liveness: DB must be reachable and schema readable. Other degraded states
+    # (stale autotrader heartbeat, broker sync lag, v8 panel warmup) are reported
+    # in the JSON body but do NOT return 503 by default — on a 512MB free instance
+    # the autotrader daemon can lag boot, and a 503 liveness loop prevents Render
+    # from ever routing traffic (deadlock). Use ?strict=true for status-code probes
+    # that must fail on any degraded state.
+    hard_unhealthy = (not db_ok) or (not model_inspection_ok)
+    if hard_unhealthy or (strict and overall_status != "healthy"):
         http_status = 503
     else:
         http_status = 200
