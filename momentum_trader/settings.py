@@ -229,13 +229,11 @@ if _use_postgres:
             "PASSWORD": urllib.parse.unquote(parsed_db.password or ""),
             "HOST": parsed_db.hostname,
             "PORT": str(parsed_db.port or "5432"),
-            # A fresh connection through the Supabase pooler costs ~0.6s (TCP +
-            # TLS + SCRAM + pooler routing) while a warm round trip is ~62ms.
-            # At CONN_MAX_AGE=60 every visit after a minute's idle paid that
-            # reconnect.  Hold the connection for ten minutes and let Django
-            # verify it with a cheap SELECT 1 before reuse, so a connection the
-            # pooler dropped is replaced instead of raising on the first query.
-            "CONN_MAX_AGE": 600,
+            # Supabase session-mode pooler caps clients (often 15). A long-lived
+            # CONN_MAX_AGE leaks connections across gunicorn + autotrader processes
+            # and can exhaust the pool (EMAXCONNSESSION => 503 health). Default to a
+            # short reuse window; override via env for dedicated Postgres.
+            "CONN_MAX_AGE": config("CONN_MAX_AGE", default=60, cast=int),
             "CONN_HEALTH_CHECKS": True,
             "OPTIONS": db_options,
         }
