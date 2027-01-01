@@ -81,11 +81,14 @@ fi
 (
     set +e
     while true; do
-        env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --standalone >> logs/autotrader.log 2>&1
-        echo "[Render] autotrader exited ($?); restarting in 10s" >> logs/autotrader.log
-        sleep 10
+        env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 15 --standalone >> logs/autotrader.log 2>&1
+        echo "[Render] autotrader exited ($?); restarting in 30s" >> logs/autotrader.log
+        sleep 30
     done
 ) &
 
-echo "Binding Gunicorn web server to port ${PORT:-8000} with high concurrency..."
-exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 4 --timeout 60 --keep-alive 5
+# Free-tier 512MB: keep memory stable (single worker, few threads, recycle).
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export WEB_CONCURRENCY="${WEB_CONCURRENCY:-1}"
+echo "Binding Gunicorn web server to port ${PORT:-8000} (low-memory profile)..."
+exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 2 --timeout 120 --keep-alive 2 --max-requests 300 --max-requests-jitter 50
