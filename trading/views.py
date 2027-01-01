@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.utils import timezone
 from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
+from django.views.decorators.csrf import csrf_exempt
 from django.urls import reverse
 from django.core.cache import cache
 from datetime import timedelta
@@ -4927,6 +4928,39 @@ def health_check(request):
     if not request.user.is_authenticated:
         health = public_health_payload(health)
     return JsonResponse(health, status=http_status)
+
+
+@login_not_required
+@csrf_exempt
+def autotrader_tick(request):
+    """
+    Free-tier scheduled autotrader tick (100% free alternative to an always-on daemon).
+    Protected by AUTOTRADER_TICK_SECRET via X-Autotrader-Tick-Secret header or ?token=.
+    Runs ONE rapid-fire cycle and returns the result. Safe to call from GitHub Actions cron.
+    """
+    import hmac
+    import os
+
+    if request.method not in ("POST", "GET"):
+        return JsonResponse({"error": "method_not_allowed"}, status=405)
+
+    secret = (os.environ.get("AUTOTRADER_TICK_SECRET") or "").strip()
+    if not secret:
+        return JsonResponse({"error": "AUTOTRADER_TICK_SECRET_not_configured"}, status=503)
+
+    provided = (request.headers.get("X-Autotrader-Tick-Secret") or request.GET.get("token") or "").strip()
+    if not provided or not hmac.compare_digest(provided, secret):
+        return JsonResponse({"error": "unauthorized"}, status=401)
+
+    try:
+        from trading.services.autotrader import AutoTraderService
+
+        service = AutoTraderService()
+        result = service.run_rapid_fire_cycle()
+        return JsonResponse({"ok": True, "result": result}, status=200)
+    except Exception as exc:
+        logger.exception("[autotrader_tick] tick failed: %s", exc)
+        return JsonResponse({"ok": False, "error": type(exc).__name__}, status=500)
 
 
 def api_watchdog_status(request):

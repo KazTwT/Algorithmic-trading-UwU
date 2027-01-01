@@ -1,0 +1,25 @@
+﻿name: Autotrader Tick (free cron)
+
+on:
+  schedule:
+    - cron: "*/10 * * * 1-5"   # every 10 min, weekdays (UTC). Adjust as needed.
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger autotrader tick
+        env:
+          TICK_URL: ${{ secrets.AUTOTRADER_TICK_URL }}
+          TICK_SECRET: ${{ secrets.AUTOTRADER_TICK_SECRET }}
+        run: |
+          if [ -z "$TICK_URL" ] || [ -z "$TICK_SECRET" ]; then
+            echo "Missing AUTOTRADER_TICK_URL or AUTOTRADER_TICK_SECRET repo secrets"; exit 1
+          fi
+          curl -sS -X POST "$TICK_URL" \
+            -H "X-Autotrader-Tick-Secret: $TICK_SECRET" \
+            -H "Content-Type: application/json" \
+            --max-time 60 \
+            -w "\nHTTP_CODE:%{http_code}\n"

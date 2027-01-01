@@ -89,6 +89,8 @@ urlpatterns = [
     path('healthz/', views.health_check, name='healthz'),
     path('api/health/', views.health_check, name='api_health'),
     path('api/watchdog/status/', views.api_watchdog_status, name='api_watchdog_status'),
+    # 100% free scheduled autotrader tick (protected by AUTOTRADER_TICK_SECRET)
+    path('internal/autotrader/tick/', views.autotrader_tick, name='autotrader_tick'),
 ]
 
 if getattr(settings, 'LEGACY_UI_ENABLED', False):
